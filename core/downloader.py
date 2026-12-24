@@ -121,6 +121,10 @@ class UniversalDownloader:
         host = parsed.netloc.lower() or "civitai.com"
         qs = parse_qs(parsed.query)
 
+        headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AIStudioT4/1.0"}
+        if self.civitai_token:
+            headers["Authorization"] = f"Bearer {self.civitai_token}"
+
         if "/models/" in parsed.path and "/api/download/" not in parsed.path:
             if "modelVersionId" in qs and qs["modelVersionId"]:
                 ver_id = qs["modelVersionId"][0]
@@ -130,7 +134,12 @@ class UniversalDownloader:
                 if not m:
                     raise ValueError(f"URL Civitai tidak memiliki ID model yang valid: {url_part}")
                 model_id = m.group(1)
-                info_resp = requests.get(f"https://{host}/api/v1/models/{model_id}", timeout=20)
+                info_resp = requests.get(f"https://{host}/api/v1/models/{model_id}", headers=headers, timeout=20)
+                if info_resp.status_code in (401, 403):
+                    raise RuntimeError(
+                        f"Civitai menolak akses metadata model ({info_resp.status_code}). "
+                        "Isi CIVITAI_TOKEN (API Key) di Cell 2 atau Colab Secrets."
+                    )
                 info_resp.raise_for_status()
                 versions = info_resp.json().get("modelVersions", [])
                 if not versions:
@@ -144,12 +153,13 @@ class UniversalDownloader:
             sep = "&" if "?" in api_url else "?"
             api_url = f"{api_url}{sep}token={self.civitai_token}"
 
-        headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AIStudioT4/1.0"}
-        if self.civitai_token:
-            headers["Authorization"] = f"Bearer {self.civitai_token}"
-
         resp = requests.get(api_url, headers=headers, stream=True, allow_redirects=False, timeout=25)
         try:
+            if resp.status_code in (401, 403):
+                raise RuntimeError(
+                    f"Civitai menolak unduhan (HTTP {resp.status_code}) untuk '{url_part}'. "
+                    "Pastikan CIVITAI_TOKEN (API Key dari civitai.com/user/account) valid."
+                )
             if resp.status_code in (301, 302, 303, 307, 308) and "Location" in resp.headers:
                 direct_url = resp.headers["Location"]
             else:
@@ -313,11 +323,16 @@ class UniversalDownloader:
         print(f"✅ Selesai: {path.name} ({size_mb:,.1f} MB)", flush=True)
         return path
 
-    def download_engine(self, engine_id: str) -> List[Path]:
-        """Mengunduh seluruh file yang dibutuhkan oleh `engine_id`."""
+    def download_engine(self, engine_id: str, te_vae_only: bool = False) -> List[Path]:
+        """
+        Mengunduh file untuk `engine_id`.
+        Jika `te_vae_only=True`, hanya mengunduh Text Encoder, VAE, dan CLIP Vision (tanpa UNet/Diffusion & LoRA).
+        """
         if engine_id not in ENGINE_CATALOG:
             raise KeyError(f"Engine '{engine_id}' tidak ditemukan di katalog.")
         specs: List[ModelFileSpec] = ENGINE_CATALOG[engine_id]["files"]  # type: ignore[assignment]
+        if te_vae_only:
+            specs = [s for s in specs if s.role in ("text_encoder", "vae", "clip_vision")]
         downloaded_paths: List[Path] = []
         for spec in specs:
             downloaded_paths.append(self.download_spec(spec))

@@ -271,11 +271,12 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
 def download_selected_bundles(
     selected_engines: List[str],
     install_upscalers: bool = True,
+    te_vae_only: bool = False,
     hf_token: str = "",
     civitai_token: str = "",
     modelscope_token: str = "",
 ) -> None:
-    """Mengunduh seluruh file model dari engine dan upscaler yang dipilih tanpa duplikasi shared files."""
+    """Mengunduh file model dari engine dan upscaler yang dipilih tanpa duplikasi shared files."""
     from core.downloader import UniversalDownloader
 
     downloader = UniversalDownloader(
@@ -285,13 +286,14 @@ def download_selected_bundles(
         modelscope_token=modelscope_token or os.environ.get("MODELSCOPE_TOKEN", ""),
     )
 
+    mode_tag = " [TE + VAE Only]" if te_vae_only else ""
     for eng_id in selected_engines:
         if eng_id not in ENGINE_CATALOG:
             print(f"[WARN] Engine '{eng_id}' tidak dikenal, dilewati.", flush=True)
             continue
         meta = ENGINE_CATALOG[eng_id]
-        print(f"\n📦 Memeriksa & mengunduh paket [{meta['display_name']}]...", flush=True)
-        downloader.download_engine(eng_id)
+        print(f"\n[DOWNLOAD] Memeriksa & mengunduh [{meta['short_name']}]{mode_tag}...", flush=True)
+        downloader.download_engine(eng_id, te_vae_only=te_vae_only)
 
     if install_upscalers:
         print(
@@ -304,7 +306,7 @@ def download_selected_bundles(
 
 
 def print_storage_summary() -> None:
-    """Menampilkan tabel ringkasan status instalasi 6 engine + 3 upscaler dan sisa ruang disk."""
+    """Menampilkan tabel ringkasan status instalasi 8 engine + upscaler dan sisa ruang disk."""
     print("\n" + "=" * 78, flush=True)
     print("📊 RINGKASAN STATUS ENGINE & PENYIMPANAN DISK (/content)", flush=True)
     print("=" * 78, flush=True)
@@ -328,6 +330,7 @@ def print_storage_summary() -> None:
 def run_bootstrap(
     engines: str = "anima",
     upscalers: bool = True,
+    te_vae_only: bool = False,
     skip_pip: bool = False,
     require_gpu: bool = False,
     hf_token: str = "",
@@ -351,6 +354,7 @@ def run_bootstrap(
         download_selected_bundles(
             selected_engines=engines_list,
             install_upscalers=upscalers,
+            te_vae_only=te_vae_only,
             hf_token=hf_token,
             civitai_token=civitai_token,
             modelscope_token=modelscope_token,
@@ -367,7 +371,8 @@ def main() -> None:
         default="anima",
         help="Daftar engine_id dipisahkan koma (anima,moss,qwen21,krea2,chroma,wan21) atau 'none'",
     )
-    parser.add_argument("--upscalers", action="store_true", default=False, help="Unduh 4x-UltraSharp & 4x-AnimeSharp")
+    parser.add_argument("--upscalers", action="store_true", default=False, help="Unduh model upscaler default")
+    parser.add_argument("--te-vae-only", action="store_true", default=False, help="Hanya unduh Text Encoder & VAE (tanpa UNet/LoRA)")
     parser.add_argument("--skip-pip", action="store_true", help="Lewati instalasi pip")
     parser.add_argument("--require-gpu", action="store_true", default=False, help="Gagal jika dijalankan tanpa GPU")
     parser.add_argument("--no-gpu-check", action="store_true", help="Jangan gagal jika dijalankan tanpa GPU")
@@ -379,6 +384,7 @@ def main() -> None:
     run_bootstrap(
         engines=args.engines,
         upscalers=args.upscalers,
+        te_vae_only=args.te_vae_only,
         skip_pip=args.skip_pip,
         require_gpu=bool(args.require_gpu and not args.no_gpu_check),
         hf_token=args.hf_token,
