@@ -16,7 +16,9 @@ from typing import Any, Dict, List, Tuple
 from config.catalog import ENGINE_CATALOG
 from engines.base import BaseEngine
 
-MOSS_DMD_LORA = "moss_sft_8step_dmd.safetensors"
+MOSS_DMD_LORA = "moss_sft_8step_dmd_latest.safetensors"
+MOSS_DMD_LORA_LEGACY = "moss_sft_8step_dmd.safetensors"
+MOSS_DMD_DEFAULT_STRENGTH = 0.7
 
 MOSS_ASPECT_RATIOS: Dict[str, Tuple[int, int]] = {
     "1:1 Square T4 Recommended (768 × 768)": (768, 768),
@@ -75,15 +77,15 @@ class MossEngine(BaseEngine):
                     "use_lazycache": False,
                 },
                 "🚀 Speed (Balanced + LazyCache)": {
-                    "steps": 20,
+                    "steps": 25,
                     "cfg": 2.5,
                     "shift": 5.0,
-                    "sampler": "euler",
-                    "scheduler": "sgm_uniform",
+                    "sampler": "er_sde",
+                    "scheduler": "simple",
                     "use_dmd_lora": False,
                     "use_slg": True,
                     "skip_layer": 22,
-                    "use_lazycache": True,
+                    "use_lazycache": False,
                 },
                 "🎯 High Quality": {
                     "steps": 28,
@@ -137,15 +139,16 @@ class MossEngine(BaseEngine):
         unet_node = (
             {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}}
             if is_gguf
-            else {"class_type": "MOSSImageUNETLoader", "inputs": {"unet_name": unet_name, "weight_dtype": "default"}}
+            else {"class_type": "UNETLoader", "inputs": {"unet_name": unet_name, "weight_dtype": "default"}}
         )
 
         nodes: Dict[str, Any] = {
             "1": unet_node,
             "2": {
-                "class_type": "MOSSImageCLIPLoader",
+                "class_type": "CLIPLoader",
                 "inputs": {
                     "clip_name": clip_name,
+                    "type": "moss_image",
                     "device": "default",
                 },
             },
@@ -168,31 +171,46 @@ class MossEngine(BaseEngine):
         model_ref: List[Any] = ["1", 0]
         clip_ref: List[Any] = ["2", 0]
 
-        lora_chain: List[Tuple[str, float]] = []
-        dmd_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
-        if p.get("use_dmd_lora", True) and (dmd_exists or p.get("assume_turbo_lora", False)):
-            lora_chain.append((MOSS_DMD_LORA, 1.0))
+        # 1. Pasang DMD Turbo LoRA (DiT-only) via LoraLoaderModelOnly
+        dmd_latest_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
+        dmd_legacy_exists = (self.models_dir / "loras" / MOSS_DMD_LORA_LEGACY).is_file()
+        if p.get("use_dmd_lora", True):
+            if dmd_latest_exists or p.get("assume_turbo_lora", False):
+                nodes["19"] = {
+                    "class_type": "LoraLoaderModelOnly",
+                    "inputs": {
+                        "lora_name": MOSS_DMD_LORA,
+                        "strength_model": MOSS_DMD_DEFAULT_STRENGTH,
+                        "model": model_ref,
+                    },
+                }
+                model_ref = ["19", 0]
+            elif dmd_legacy_exists:
+                nodes["19"] = {
+                    "class_type": "LoraLoaderModelOnly",
+                    "inputs": {
+                        "lora_name": MOSS_DMD_LORA_LEGACY,
+                        "strength_model": 1.0,
+                        "model": model_ref,
+                    },
+                }
+                model_ref = ["19", 0]
 
         custom_loras = self.filter_custom_loras(
             p.get("lora_slots", []),
-            exclude_names=[MOSS_DMD_LORA],
+            exclude_names=[MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY],
         )
-        lora_chain.extend(custom_loras)
-
-        for idx, (lora_name, strength) in enumerate(lora_chain):
+        for idx, (lora_name, strength) in enumerate(custom_loras):
             node_id = str(20 + idx)
             nodes[node_id] = {
-                "class_type": "LoraLoader",
+                "class_type": "LoraLoaderModelOnly",
                 "inputs": {
                     "lora_name": lora_name,
                     "strength_model": float(strength),
-                    "strength_clip": float(strength),
                     "model": model_ref,
-                    "clip": clip_ref,
                 },
             }
             model_ref = [node_id, 0]
-            clip_ref = [node_id, 1]
 
         nodes["4"] = {
             "class_type": "CLIPTextEncode",
@@ -201,15 +219,24 @@ class MossEngine(BaseEngine):
                 "clip": clip_ref,
             },
         }
-        nodes["5"] = {
-            "class_type": "CLIPTextEncode",
-            "inputs": {
-                "text": negative,
-                "clip": clip_ref,
-            },
-        }
+        if float(p["cfg"]) <= 1.0:
+            nodes["5"] = {
+                "class_type": "ConditioningZeroOut",
+                "inputs": {
+                    "conditioning": ["4", 0],
+                },
+            }
+        else:
+            nodes["5"] = {
+                "class_type": "CLIPTextEncode",
+                "inputs": {
+                    "text": negative,
+                    "clip": clip_ref,
+                },
+            }
+        # Native ComfyUI MOSS-Image wajib menggunakan ModelSamplingAuraFlow (bukan ModelSamplingSD3)
         nodes["7"] = {
-            "class_type": "ModelSamplingSD3",
+            "class_type": "ModelSamplingAuraFlow",
             "inputs": {
                 "shift": float(p["shift"]),
                 "model": model_ref,

@@ -69,28 +69,28 @@ class AnimaEngine(BaseEngine):
                     "shift": 1.0,
                     "sampler": "euler",
                     "scheduler": "simple",
-                    "use_turbo_lora": True,
+                    "use_turbo_lora": False,
                     "use_lazycache": False,
                     "use_slg": False,
                 },
                 "🚀 Speed (Balanced + LazyCache)": {
+                    "steps": 10,
+                    "cfg": 1.0,
+                    "shift": 1.0,
+                    "sampler": "euler",
+                    "scheduler": "simple",
+                    "use_turbo_lora": False,
+                    "use_lazycache": False,
+                    "use_slg": False,
+                },
+                "🎯 High Quality": {
                     "steps": 12,
                     "cfg": 1.0,
                     "shift": 1.0,
                     "sampler": "euler",
                     "scheduler": "simple",
-                    "use_turbo_lora": True,
-                    "use_lazycache": True,
-                    "use_slg": False,
-                },
-                "🎯 High Quality": {
-                    "steps": 35,
-                    "cfg": 4.5,
-                    "shift": 1.0,
-                    "sampler": "er_sde",
-                    "scheduler": "simple",
                     "use_turbo_lora": False,
-                    "use_lazycache": True,
+                    "use_lazycache": False,
                     "use_slg": False,
                 },
             },
@@ -110,8 +110,12 @@ class AnimaEngine(BaseEngine):
         clean["cfg"] = max(1.0, min(12.0, float(clean.get("cfg", 1.0))))
         clean["seed"] = int(clean.get("seed", 42))
 
+        unet_lower = str(clean.get("unet_name", "")).lower()
         preset_mode = str(clean.get("preset_mode", "⚡ Extreme Turbo"))
-        if "High Quality" in preset_mode or clean["steps"] >= 20 or clean["cfg"] >= 2.5:
+        # Checkpoint standalone Anima-Turbo tidak membutuhkan Turbo LoRA v0.2
+        if "turbo" in unet_lower:
+            clean["use_turbo_lora"] = False
+        elif "High Quality" in preset_mode or clean["steps"] >= 20 or clean["cfg"] >= 2.5:
             clean["use_turbo_lora"] = False
         else:
             clean["use_turbo_lora"] = bool(clean.get("use_turbo_lora", True))
@@ -152,7 +156,7 @@ class AnimaEngine(BaseEngine):
                 },
             },
             "6": {
-                "class_type": "EmptyLatentImage",
+                "class_type": "EmptySD3LatentImage",
                 "inputs": {
                     "width": p["width"],
                     "height": p["height"],

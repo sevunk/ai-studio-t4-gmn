@@ -21,7 +21,7 @@ class UpscalerEngine(BaseEngine):
     """Engine Spandrel Tiled Upscaler untuk mode Standalone maupun Inline Post-Render."""
 
     engine_id = "upscaler"
-    display_name = "🔍 Spandrel Tiled Upscaler (4x-UltraSharp · 4x-AnimeSharp · RealESRGAN 6B)"
+    display_name = "🔍 Spandrel Tiled Upscaler (UltraSharpV2 Lite · UltraSharp · AnimeSharp · RealESRGAN 6B)"
     is_video = False
     supports_ref_images = True
     supports_negative_prompt = False

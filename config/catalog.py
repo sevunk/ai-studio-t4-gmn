@@ -68,27 +68,27 @@ class ModelFileSpec:
 ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
     "anima": {
         "engine_id": "anima",
-        "display_name": "1. Anima 2B (CircleStone Anime/Illustration · Base + Turbo LoRA)",
-        "short_name": "Anima 2B",
+        "display_name": "1. Anima 2B Turbo v1.2 (CircleStone Anime/Illustration · Standalone)",
+        "short_name": "Anima 2B Turbo v1.2",
         "is_video": False,
         "supports_ref_images": False,
         "supports_negative_prompt": True,
         "default_memory_profile": "profile_1_speed",
-        "approx_size_gb": 5.77,
+        "approx_size_gb": 5.62,
         "defaults": {
-            "unet": "anima-base-v1.0.safetensors",
+            "unet": "anima-turbo-v1.2.safetensors",
             "text_encoder": "qwen_3_06b_base.safetensors",
             "vae": "qwen_image_vae.safetensors",
-            "turbo_lora": "anima-turbo-lora-v0.2.safetensors",
+            "turbo_lora": None,
         },
         "files": [
             ModelFileSpec(
                 role="diffusion",
                 subdir="diffusion_models",
-                filename="anima-base-v1.0.safetensors",
-                url="https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors",
+                filename="anima-turbo-v1.2.safetensors",
+                url="https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.2.safetensors",
                 min_bytes=3_600_000_000,  # Aktual HF: 4.18 GB
-                description="Anima 2B Base v1.0 Diffusion (Aktual HF: 4.18 GB)",
+                description="Anima 2B Turbo v1.2 Standalone Diffusion (Aktual HF: 4.18 GB)",
             ),
             ModelFileSpec(
                 role="text_encoder",
@@ -107,63 +107,55 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
                 shared_with=("anima", "krea2"),
                 description="Qwen Image VAE (Aktual HF: 254 MB — Shared dengan Krea 2 Turbo)",
             ),
-            ModelFileSpec(
-                role="lora",
-                subdir="loras",
-                filename="anima-turbo-lora-v0.2.safetensors",
-                url="https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/main/anima-turbo-lora-v0.2.safetensors",
-                min_bytes=120_000_000,  # Aktual HF: 149 MB (148,902,616 bytes)
-                description="Anima Official Turbo LoRA v0.2 (Aktual HF: 149 MB)",
-            ),
         ],
     },
     "moss": {
         "engine_id": "moss",
-        "display_name": "2. MOSS-Image-SFT 5B (OpenMOSS INT8 ConvRot + Qwen3.5 9B W4A8)",
+        "display_name": "2. MOSS-Image-SFT 5B (Native ComfyUI · Comfy-Org INT8 + Qwen3.5 9B W4A8)",
         "short_name": "MOSS-Image-SFT 5B",
         "is_video": False,
         "supports_ref_images": False,
         "supports_negative_prompt": True,
         "default_memory_profile": "profile_1_speed",
-        "approx_size_gb": 12.16,
+        "approx_size_gb": 14.28,
         "defaults": {
             "unet": "moss_image_sft_int8_convrot.safetensors",
-            "text_encoder": "qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
-            "vae": "moss_image_vae_bf16.safetensors",
-            "turbo_lora": "moss_sft_8step_dmd.safetensors",
+            "text_encoder": "qwen3.5_9b_w4a8_gptq.safetensors",
+            "vae": "flux2-vae.safetensors",
+            "turbo_lora": "moss_sft_8step_dmd_latest.safetensors",
         },
         "files": [
             ModelFileSpec(
                 role="diffusion",
                 subdir="diffusion_models",
                 filename="moss_image_sft_int8_convrot.safetensors",
-                url="https://huggingface.co/nif0/MOSS-Image-SFT-ComfyUI/resolve/main/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+                url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/diffusion_models/moss_image_sft_int8_convrot.safetensors",
                 min_bytes=5_000_000_000,  # Aktual HF: 5.41 GB
-                description="MOSS-Image-SFT 5B INT8 ConvRot (Aktual HF: 5.41 GB)",
+                description="MOSS-Image-SFT 5B INT8 ConvRot Resmi Comfy-Org (Aktual HF: 5.41 GB)",
             ),
             ModelFileSpec(
                 role="text_encoder",
                 subdir="text_encoders",
-                filename="qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
-                url="https://huggingface.co/nif0/MOSS-Image-SFT-ComfyUI/resolve/main/text_encoders/qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
-                min_bytes=5_000_000_000,  # Aktual HF: 5.43 GB
-                description="Qwen3.5 9B MOSS W4A8 GPTQ Text Encoder (Aktual HF: 5.43 GB)",
+                filename="qwen3.5_9b_w4a8_gptq.safetensors",
+                url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+                min_bytes=6_500_000_000,  # Aktual HF: 7.34 GB (6.84 GiB)
+                description="Qwen3.5 9B W4A8 GPTQ Text Encoder Resmi Comfy-Org (Aktual HF: 7.34 GB)",
             ),
             ModelFileSpec(
                 role="vae",
                 subdir="vae",
-                filename="moss_image_vae_bf16.safetensors",
-                url="https://huggingface.co/nif0/MOSS-Image-SFT-ComfyUI/resolve/main/vae/moss_image_vae_bf16.safetensors",
-                min_bytes=100_000_000,  # Aktual HF: 125 MB
-                description="MOSS Image VAE BF16 (Aktual HF: 125 MB)",
+                filename="flux2-vae.safetensors",
+                url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/vae/flux2-vae.safetensors",
+                min_bytes=300_000_000,  # Aktual HF: 336 MB (FP32, bebas banding)
+                description="Flux2 FP32 VAE Resmi Comfy-Org untuk MOSS-Image (Aktual HF: 336 MB)",
             ),
             ModelFileSpec(
                 role="lora",
                 subdir="loras",
-                filename="moss_sft_8step_dmd.safetensors",
-                url="https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/main/lora.safetensors",
-                min_bytes=50_000_000,  # Aktual HF: 1.19 GB (Rank 128 FP32)
-                description="MOSS 8-Step DMD Turbo LoRA (Aktual HF: 1.19 GB)",
+                filename="moss_sft_8step_dmd_latest.safetensors",
+                url="https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/main/lora_latest.safetensors",
+                min_bytes=900_000_000,  # Aktual HF: 1.19 GB (Rank 128 FP32, rekomendasi strength 0.7)
+                description="MOSS 8-Step DMD Turbo LoRA Latest (Aktual HF: 1.19 GB · strength 0.7)",
             ),
         ],
     },
@@ -363,6 +355,14 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
 # - Kim2091/AnimeSharp/4x-AnimeSharp.safetensors       : 33.5 MB (33,522,824 bytes, FP16)
 # - amd/realesrgan-x4plus-anime-6b/RealESRGAN...6B.pth : 17.9 MB (17,938,769 bytes, FP32)
 UPSCALER_CATALOG: Dict[str, ModelFileSpec] = {
+    "4x-UltraSharpV2_Lite.safetensors": ModelFileSpec(
+        role="upscaler",
+        subdir="upscale_models",
+        filename="4x-UltraSharpV2_Lite.safetensors",
+        url="https://huggingface.co/Kim2091/UltraSharpV2/resolve/main/4x-UltraSharpV2_Lite.safetensors",
+        min_bytes=25_000_000,  # Aktual HF: 29.6 MB (29,590,776 bytes, RealPLKSR)
+        description="4x-UltraSharpV2 Lite (RealPLKSR Serbaguna Foto/Anime/Teks · Aktual HF: 29.6 MB)",
+    ),
     "4x-UltraSharp.safetensors": ModelFileSpec(
         role="upscaler",
         subdir="upscale_models",

@@ -52,6 +52,7 @@ class HeadlessComfyManager:
         self.process: Optional[subprocess.Popen] = None
         self.memory_manager = memory_manager or WanGPMemoryManager()
         self.active_engine_id: Optional[str] = None
+        self._launched_cli_flags: List[str] = []
         self._lock = threading.Lock()
 
     def is_ready(self) -> bool:
@@ -75,6 +76,7 @@ class HeadlessComfyManager:
                 except Exception:
                     pass
                 self.process = None
+            self._launched_cli_flags = []
 
             if self.pid_file.exists():
                 try:
@@ -116,14 +118,15 @@ class HeadlessComfyManager:
                 "--disable-auto-launch",
             ]
             print(f"[COMFYUI] Menyalakan Headless Daemon: {' '.join(cmd)}", flush=True)
-            log_fh = open(self.log_file, "a", encoding="utf-8", errors="replace")
-            self.process = subprocess.Popen(
-                cmd,
-                cwd=str(self.comfy_dir),
-                stdout=log_fh,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
+            with open(self.log_file, "a", encoding="utf-8", errors="replace") as log_fh:
+                self.process = subprocess.Popen(
+                    cmd,
+                    cwd=str(self.comfy_dir),
+                    stdout=log_fh,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+            self._launched_cli_flags = list(cli_flags)
             try:
                 self.pid_file.write_text(str(self.process.pid), encoding="utf-8")
             except Exception:
@@ -212,13 +215,27 @@ class HeadlessComfyManager:
 
     def prepare_for_engine(self, requested_engine_id: str) -> Tuple[bool, str]:
         """
-        Menjalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
-        sebelum mengirim workflow ke ComfyUI.
+        Menjalankan Engine Transition Guard, Pre-Flight System RAM Watchdog,
+        serta auto-restart daemon bila flag `--lowvram` berubah antara Profile 1 dan Profile 2.
         """
         flushed, msg = self.memory_manager.enforce_engine_transition(
             requested_engine_id=requested_engine_id,
             free_comfy_cb=lambda unload: self.free_memory(unload_models=unload),
         )
+        desired_flags = self.memory_manager.get_comfy_launch_flags(engine_id=requested_engine_id)
+        if self.is_ready() and self._launched_cli_flags:
+            want_lowvram = "--lowvram" in desired_flags
+            has_lowvram = "--lowvram" in self._launched_cli_flags
+            if want_lowvram != has_lowvram:
+                mode_label = "Profile 2 (--lowvram)" if want_lowvram else "Profile 1 (VRAM-Resident Speed)"
+                print(
+                    f"[COMFYUI] Mengganti mode daemon ke {mode_label} untuk engine '{requested_engine_id}'...",
+                    flush=True,
+                )
+                self.restart(engine_id=requested_engine_id)
+                flushed = True
+                msg = f"{msg} | Daemon di-restart ke {mode_label}."
+
         self.active_engine_id = requested_engine_id
         return flushed, msg
 

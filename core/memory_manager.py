@@ -19,7 +19,7 @@ CUDA_ALLOC_CONF_VALUE = (
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = CUDA_ALLOC_CONF_VALUE
 
 # Ambang batas aman System RAM CPU Colab sebelum terkena Linux OOM Killer (3.8 GiB)
-PREFLIGHT_MIN_AVAILABLE_RAM_GIB: float = 1.6
+PREFLIGHT_MIN_AVAILABLE_RAM_GIB: float = 3.8
 
 
 def configure_cuda_alloc_env() -> str:
@@ -238,9 +238,12 @@ class WanGPMemoryManager:
           `free_comfy_cb(False)` (`POST /free`) + `trim_native_memory()` sebelum merender.
         - Jika sama, pertahankan model di VRAM/cache ComfyUI agar render ke-2 dst. instan.
         """
-        # Otomatis aktifkan Profile 2 untuk Wan 2.1 14B
+        # Otomatis aktifkan Profile 2 (--lowvram) untuk Wan 2.1 14B,
+        # dan kembalikan ke Profile 1 (VRAM-Resident Speed) saat berpindah ke engine gambar.
         if requested_engine_id == "wan21":
             self.active_profile_id = "profile_2_lowram"
+        elif self.active_engine_id == "wan21" or self.active_profile_id == "profile_2_lowram":
+            self.active_profile_id = "profile_1_speed"
 
         previous_engine = self.active_engine_id
         if previous_engine is not None and previous_engine != requested_engine_id:

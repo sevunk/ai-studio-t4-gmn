@@ -4,7 +4,7 @@
 Bootstrap Script — Unified Multi-Engine AI Studio (T4 Edition)
 Menginstal paket sistem (aria2c, ffmpeg, git-lfs), meng-clone ComfyUI,
 memasang extra_model_paths.yaml, menginstal ComfyUI_GGUF (beserta patch 'krea2'),
-menginstal custom node resmi OpenMOSS MOSS-Image, dan memasang dependensi Python
+menggunakan dukungan native ComfyUI v0.42+ untuk MOSS-Image, dan memasang dependensi Python
 tanpa menimpa PyTorch/CUDA bawaan Google Colab T4.
 """
 
@@ -170,29 +170,12 @@ def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
         except Exception:
             pass
 
-    # 2. OpenMOSS MOSS-Image Custom Node
-    moss_node_dst = custom_nodes_dir / "moss-image"
-    if not (moss_node_dst / "__init__.py").exists():
-        try:
-            moss_repo_tmp = BASE_DIR / "MOSS-Image"
-            if not (moss_repo_tmp / "comfyui" / "moss-image" / "__init__.py").exists():
-                if moss_repo_tmp.exists():
-                    shutil.rmtree(moss_repo_tmp, ignore_errors=True)
-                print("[SETUP] Meng-clone OpenMOSS/MOSS-Image untuk ekstraksi node ComfyUI...", flush=True)
-                run_cmd(
-                    ["git", "clone", "--depth", "1", "https://github.com/OpenMOSS/MOSS-Image.git", str(moss_repo_tmp)],
-                    check=True,
-                )
-            plugin_src = moss_repo_tmp / "comfyui" / "moss-image"
-            if plugin_src.exists():
-                if moss_node_dst.exists():
-                    shutil.rmtree(moss_node_dst, ignore_errors=True)
-                shutil.copytree(plugin_src, moss_node_dst)
-                print(f"[OK] Custom node MOSS-Image terpasang di {moss_node_dst}.", flush=True)
-        except Exception as exc:
-            print(f"[WARN] Gagal memasang node opsional MOSS-Image: {exc}", flush=True)
-    else:
-        print(f"[OK] Custom node MOSS-Image sudah tersedia di {moss_node_dst}.", flush=True)
+    # 2. MOSS-Image kini didukung secara native oleh ComfyUI v0.42.0+ (PR #17095).
+    # Hapus plugin legacy `moss-image` jika pernah terpasang agar tidak bentrok dengan loader native.
+    legacy_moss_node = custom_nodes_dir / "moss-image"
+    if legacy_moss_node.exists():
+        print("[CLEANUP] Menghapus plugin legacy moss-image (kini native di ComfyUI v0.42+)...", flush=True)
+        shutil.rmtree(legacy_moss_node, ignore_errors=True)
 
 
 def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
@@ -245,7 +228,7 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
         "websocket-client>=1.6.0",
         "requests>=2.31.0",
         "huggingface_hub>=0.24.0",
-        "hf_xet",
+        "hf_xet>=1.2.0",
         "gguf>=0.13.0",
         "imageio>=2.34.0",
         "imageio-ffmpeg>=0.4.9",
@@ -315,7 +298,7 @@ def download_selected_bundles(
             "\n🔍 Memeriksa & mengunduh model Spandrel Tiled Upscaler default (4x-UltraSharp & 4x-AnimeSharp)...",
             flush=True,
         )
-        for up_name in ("4x-UltraSharp.safetensors", "4x-AnimeSharp.safetensors"):
+        for up_name in ("4x-UltraSharpV2_Lite.safetensors", "4x-UltraSharp.safetensors", "4x-AnimeSharp.safetensors"):
             spec = UPSCALER_CATALOG[up_name]
             downloader.download_spec(spec)
 
