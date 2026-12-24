@@ -112,7 +112,6 @@ class AnimaEngine(BaseEngine):
 
         unet_lower = str(clean.get("unet_name", "")).lower()
         preset_mode = str(clean.get("preset_mode", "⚡ Extreme Turbo"))
-        # Checkpoint standalone Anima-Turbo tidak membutuhkan Turbo LoRA v0.2
         if "turbo" in unet_lower:
             clean["use_turbo_lora"] = False
         elif "High Quality" in preset_mode or clean["steps"] >= 20 or clean["cfg"] >= 2.5:

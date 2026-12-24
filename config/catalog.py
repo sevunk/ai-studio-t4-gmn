@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Single Source of Truth: Katalog 6 Engine Utama + 3 Model Upscaler + Shared Files + Validasi Ukuran Byte.
+Single Source of Truth: Katalog 8 Engine Utama + 3 Model Upscaler + Shared Files + Validasi Ukuran Byte.
 Seluruh URL dan `min_bytes` telah diaudit langsung terhadap ukuran file aktual di Hugging Face.
 Target Perangkat Keras: Google Colab Tesla T4 GPU (15 GiB VRAM, ~12.7 GiB System RAM, ~70 GiB Disk).
 """
@@ -63,7 +63,7 @@ class ModelFileSpec:
 
 
 # ==============================================================================
-# A. 6 ENGINE UTAMA (RESMI & TERVALIDASI UKURAN AKTUAL HUGGING FACE)
+# A. 8 ENGINE UTAMA (RESMI & TERVALIDASI UKURAN AKTUAL HUGGING FACE)
 # ==============================================================================
 ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
     "anima": {
@@ -111,16 +111,16 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
     },
     "moss": {
         "engine_id": "moss",
-        "display_name": "2. MOSS-Image-SFT 5B (Native ComfyUI · Comfy-Org INT8 + Qwen3.5 9B W4A8)",
+        "display_name": "2. MOSS-Image-SFT 5B (Native ComfyUI · INT8 ConvRot + nif0 Qwen3.5 9B W4A8)",
         "short_name": "MOSS-Image-SFT 5B",
         "is_video": False,
         "supports_ref_images": False,
         "supports_negative_prompt": True,
         "default_memory_profile": "profile_1_speed",
-        "approx_size_gb": 14.28,
+        "approx_size_gb": 12.37,
         "defaults": {
             "unet": "moss_image_sft_int8_convrot.safetensors",
-            "text_encoder": "qwen3.5_9b_w4a8_gptq.safetensors",
+            "text_encoder": "qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
             "vae": "flux2-vae.safetensors",
             "turbo_lora": "moss_sft_8step_dmd_latest.safetensors",
         },
@@ -136,10 +136,10 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
             ModelFileSpec(
                 role="text_encoder",
                 subdir="text_encoders",
-                filename="qwen3.5_9b_w4a8_gptq.safetensors",
-                url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
-                min_bytes=6_500_000_000,  # Aktual HF: 7.34 GB (6.84 GiB)
-                description="Qwen3.5 9B W4A8 GPTQ Text Encoder Resmi Comfy-Org (Aktual HF: 7.34 GB)",
+                filename="qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
+                url="https://huggingface.co/nif0/MOSS-Image-SFT-ComfyUI/resolve/main/text_encoders/qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
+                min_bytes=5_000_000_000,  # Aktual HF: 5.43 GB (5.06 GiB — hemat 1.78 GiB RAM T4)
+                description="Qwen3.5 9B MOSS W4A8 GPTQ Text Encoder nif0 (Aktual HF: 5.43 GB)",
             ),
             ModelFileSpec(
                 role="vae",
@@ -246,18 +246,18 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
     },
     "chroma": {
         "engine_id": "chroma",
-        "display_name": "5. Chroma1-HD 8.9B (De-Distilled FLUX GGUF Q5_K_M + Real CFG)",
+        "display_name": "5. Chroma1-HD 8.9B (GGUF Q5_K_M + Flash 8-Step LoRA & Real CFG)",
         "short_name": "Chroma1-HD 8.9B",
         "is_video": False,
         "supports_ref_images": False,
         "supports_negative_prompt": True,
         "default_memory_profile": "profile_1_speed",
-        "approx_size_gb": 12.15,
+        "approx_size_gb": 12.32,
         "defaults": {
             "unet": "Chroma1-HD-Q5_K_M.gguf",
             "text_encoder": "t5xxl_fp8_e4m3fn_scaled.safetensors",
             "vae": "ae.safetensors",
-            "turbo_lora": None,
+            "turbo_lora": "Chroma1-Flash_r12-fp32.safetensors",
         },
         "files": [
             ModelFileSpec(
@@ -274,7 +274,8 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
                 filename="t5xxl_fp8_e4m3fn_scaled.safetensors",
                 url="https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn_scaled.safetensors",
                 min_bytes=4_500_000_000,  # Aktual HF: 5.16 GB
-                description="T5-XXL FP8 Scaled Text Encoder (Aktual HF: 5.16 GB)",
+                shared_with=("chroma", "flux_fusion"),
+                description="T5-XXL FP8 Scaled Text Encoder (Aktual HF: 5.16 GB — Shared dengan Flux-Fusion V2)",
             ),
             ModelFileSpec(
                 role="vae",
@@ -282,13 +283,118 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
                 filename="ae.safetensors",
                 url="https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors",
                 min_bytes=300_000_000,  # Aktual HF: 335 MB
-                description="FLUX AutoEncoder VAE (Aktual HF: 335 MB)",
+                shared_with=("chroma", "z_image", "flux_fusion"),
+                description="FLUX AutoEncoder VAE (Aktual HF: 335 MB — Shared dengan Z-Image & Flux-Fusion V2)",
+            ),
+            ModelFileSpec(
+                role="lora",
+                subdir="loras",
+                filename="Chroma1-Flash_r12-fp32.safetensors",
+                url="https://huggingface.co/silveroxides/Chroma-LoRAs/resolve/main/Chroma1-Flash/Chroma1-Flash_r12-fp32.safetensors",
+                min_bytes=150_000_000,  # Aktual HF: 169 MB
+                description="Chroma1-Flash r12 Fast CFG=1.0 Turbo LoRA (Aktual HF: 169 MB)",
+            ),
+        ],
+    },
+    "z_image": {
+        "engine_id": "z_image",
+        "display_name": "6. Z-Image-Turbo 6B (Tongyi-MAI INT8 ConvRot + Qwen3 4B FP8 · Bilingual Text & Photo)",
+        "short_name": "Z-Image-Turbo 6B",
+        "is_video": False,
+        "supports_ref_images": False,
+        "supports_negative_prompt": True,
+        "default_memory_profile": "profile_1_speed",
+        "approx_size_gb": 12.16,
+        "defaults": {
+            "unet": "z_image_turbo_int8_convrot.safetensors",
+            "text_encoder": "qwen_3_4b_fp8_mixed.safetensors",
+            "vae": "ae.safetensors",
+            "turbo_lora": None,
+        },
+        "files": [
+            ModelFileSpec(
+                role="diffusion",
+                subdir="diffusion_models",
+                filename="z_image_turbo_int8_convrot.safetensors",
+                url="https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+                min_bytes=5_800_000_000,  # Aktual HF: 6.20 GB
+                description="Tongyi Z-Image-Turbo 6B INT8 ConvRot (Aktual HF: 6.20 GB)",
+            ),
+            ModelFileSpec(
+                role="text_encoder",
+                subdir="text_encoders",
+                filename="qwen_3_4b_fp8_mixed.safetensors",
+                url="https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+                min_bytes=5_200_000_000,  # Aktual HF: 5.63 GB
+                description="Qwen3 4B FP8 Mixed Lumina2 Text Encoder (Aktual HF: 5.63 GB)",
+            ),
+            ModelFileSpec(
+                role="vae",
+                subdir="vae",
+                filename="ae.safetensors",
+                url="https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/ae.safetensors",
+                min_bytes=300_000_000,  # Aktual HF: 335 MB
+                shared_with=("chroma", "z_image", "flux_fusion"),
+                description="FLUX AutoEncoder VAE (Aktual HF: 335 MB — Shared dengan Chroma & Flux-Fusion V2)",
+            ),
+        ],
+    },
+    "flux_fusion": {
+        "engine_id": "flux_fusion",
+        "display_name": "7. Flux-Fusion V2 12B (Anibaaal 4-Step Schnell/Dev/Hyper Merge GGUF Q4_K_M)",
+        "short_name": "Flux-Fusion V2 12B",
+        "is_video": False,
+        "supports_ref_images": False,
+        "supports_negative_prompt": True,
+        "default_memory_profile": "profile_1_speed",
+        "approx_size_gb": 12.66,
+        "defaults": {
+            "unet": "FluxFusionV2-Q4_K_M.gguf",
+            "text_encoder": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+            "clip_l": "clip_l.safetensors",
+            "vae": "ae.safetensors",
+            "turbo_lora": None,
+        },
+        "files": [
+            ModelFileSpec(
+                role="diffusion",
+                subdir="diffusion_models",
+                filename="FluxFusionV2-Q4_K_M.gguf",
+                url="https://huggingface.co/Anibaaal/Flux-Fusion-V2-4step-merge-gguf-nf4/resolve/main/GGUF/FluxFusionV2-Q4_K_M.gguf",
+                min_bytes=6_500_000_000,  # Aktual HF: 6.92 GB
+                description="Anibaaal Flux-Fusion V2 12B 4-Step Merge GGUF Q4_K_M (Aktual HF: 6.92 GB)",
+            ),
+            ModelFileSpec(
+                role="text_encoder",
+                subdir="text_encoders",
+                filename="t5xxl_fp8_e4m3fn_scaled.safetensors",
+                url="https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn_scaled.safetensors",
+                min_bytes=4_500_000_000,  # Aktual HF: 5.16 GB
+                shared_with=("chroma", "flux_fusion"),
+                description="T5-XXL FP8 Scaled Text Encoder (Aktual HF: 5.16 GB — Shared dengan Chroma1-HD)",
+            ),
+            ModelFileSpec(
+                role="text_encoder",
+                subdir="text_encoders",
+                filename="clip_l.safetensors",
+                url="https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
+                min_bytes=230_000_000,  # Aktual HF: 246 MB
+                description="CLIP-L FLUX Dual Text Encoder (Aktual HF: 246 MB)",
+            ),
+            ModelFileSpec(
+                role="vae",
+                subdir="vae",
+                filename="ae.safetensors",
+                url="https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors",
+                min_bytes=300_000_000,  # Aktual HF: 335 MB
+                shared_with=("chroma", "z_image", "flux_fusion"),
+                description="FLUX AutoEncoder VAE (Aktual HF: 335 MB — Shared dengan Chroma & Z-Image)",
             ),
         ],
     },
     "wan21": {
         "engine_id": "wan21",
-        "display_name": "6. Wan 2.1 I2V 14B 480P (Image-to-Video GGUF Q4_K_S + Lightx2v 4-Step)",
+        "display_name": "8. Wan 2.1 I2V 14B 480P (Image-to-Video GGUF Q4_K_S + Lightx2v 4-Step)",
         "short_name": "Wan 2.1 I2V 14B",
         "is_video": True,
         "supports_ref_images": True,
@@ -350,10 +456,6 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
 # ==============================================================================
 # B. 3 MODEL UPSCALER HEMAT MEMORI (SPANDREL TILED UPSCALER <350MB VRAM)
 # ==============================================================================
-# Hasil Audit HF:
-# - Kim2091/UltraSharp/4x-UltraSharp.safetensors       : 66.9 MB (66,864,028 bytes, FP32)
-# - Kim2091/AnimeSharp/4x-AnimeSharp.safetensors       : 33.5 MB (33,522,824 bytes, FP16)
-# - amd/realesrgan-x4plus-anime-6b/RealESRGAN...6B.pth : 17.9 MB (17,938,769 bytes, FP32)
 UPSCALER_CATALOG: Dict[str, ModelFileSpec] = {
     "4x-UltraSharpV2_Lite.safetensors": ModelFileSpec(
         role="upscaler",
@@ -368,7 +470,7 @@ UPSCALER_CATALOG: Dict[str, ModelFileSpec] = {
         subdir="upscale_models",
         filename="4x-UltraSharp.safetensors",
         url="https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors",
-        min_bytes=60_000_000,  # Aktual HF: 66.9 MB (66,864,028 bytes)
+        min_bytes=60_000_000,  # Aktual HF: 66.9 MB
         description="4x-UltraSharp (Default Foto/Realisme · Aktual HF: 66.9 MB)",
     ),
     "4x-AnimeSharp.safetensors": ModelFileSpec(
@@ -376,7 +478,7 @@ UPSCALER_CATALOG: Dict[str, ModelFileSpec] = {
         subdir="upscale_models",
         filename="4x-AnimeSharp.safetensors",
         url="https://huggingface.co/Kim2091/AnimeSharp/resolve/main/4x-AnimeSharp.safetensors",
-        min_bytes=30_000_000,  # Aktual HF: 33.5 MB (FP16 safetensors di Kim2091/AnimeSharp)
+        min_bytes=30_000_000,  # Aktual HF: 33.5 MB FP16
         description="4x-AnimeSharp (Default Anime/Ilustrasi Detail · Aktual HF: 33.5 MB FP16)",
     ),
     "RealESRGAN_x4plus_anime_6B.pth": ModelFileSpec(
@@ -389,8 +491,12 @@ UPSCALER_CATALOG: Dict[str, ModelFileSpec] = {
     ),
 }
 
-# Daftar file yang dibagi antar-engine (tidak boleh dihapus saat membersihkan engine lain jika engine pasangannya aktif)
-SHARED_FILE_KEYS: Set[str] = {"vae/qwen_image_vae.safetensors"}
+# Daftar file yang dibagi antar-engine
+SHARED_FILE_KEYS: Set[str] = {
+    "vae/qwen_image_vae.safetensors",
+    "vae/ae.safetensors",
+    "text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors",
+}
 
 
 # ==============================================================================
@@ -447,7 +553,7 @@ def get_other_engine_exclusive_files(keep_engine_id: str, models_root: Path = MO
     for eng_id, meta in ENGINE_CATALOG.items():
         if eng_id == keep_engine_id:
             continue
-        for spec in meta["files"]:  # type: ignore[ union-attr ]
+        for spec in meta["files"]:  # type: ignore[union-attr]
             if spec.filename in keep_filenames:
                 continue
             for candidate in spec.candidate_paths(models_root):

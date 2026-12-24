@@ -171,7 +171,6 @@ class MossEngine(BaseEngine):
         model_ref: List[Any] = ["1", 0]
         clip_ref: List[Any] = ["2", 0]
 
-        # 1. Pasang DMD Turbo LoRA (DiT-only) via LoraLoaderModelOnly
         dmd_latest_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
         dmd_legacy_exists = (self.models_dir / "loras" / MOSS_DMD_LORA_LEGACY).is_file()
         if p.get("use_dmd_lora", True):
