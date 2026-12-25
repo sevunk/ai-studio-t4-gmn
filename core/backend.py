@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -55,6 +56,7 @@ class HeadlessComfyManager:
         self.memory_manager = memory_manager or WanGPMemoryManager()
         self.active_engine_id: Optional[str] = None
         self._launched_cli_flags: List[str] = []
+        self._active_prompt_id: Optional[str] = None
         self._lock = threading.Lock()
         # Cache in-memory untuk menghindari request HTTP berulang ke /object_info pada setiap klik Generate
         self._node_cache: Dict[str, bool] = {}
@@ -84,6 +86,7 @@ class HeadlessComfyManager:
                     pass
                 self.process = None
             self._launched_cli_flags = []
+            self.active_engine_id = self.memory_manager.active_engine_id = None
 
             if self.pid_file.exists():
                 try:
@@ -108,11 +111,16 @@ class HeadlessComfyManager:
             if self.is_ready():
                 return
 
+            self._node_cache.clear()
+            self._samplers_cache = None
+            self.active_engine_id = self.memory_manager.active_engine_id = None
             if not (self.comfy_dir / "main.py").exists():
                 raise RuntimeError(
                     f"ComfyUI belum ditemukan di {self.comfy_dir}. Jalankan bootstrap.py terlebih dahulu."
                 )
 
+            if engine_id:
+                self.memory_manager.active_profile_id = self.memory_manager.profile_for_engine(engine_id)
             cli_flags = self.memory_manager.get_comfy_launch_flags(engine_id=engine_id)
             cmd = [
                 sys.executable,
@@ -176,10 +184,13 @@ class HeadlessComfyManager:
 
     def interrupt(self) -> str:
         """Mengirim sinyal `POST /interrupt` ke ComfyUI untuk membatalkan generasi aktif."""
+        prompt_id = self._active_prompt_id
+        if not prompt_id:
+            return "Pembatalan dicatat. Tidak ada prompt aktif untuk diinterupsi."
         try:
             req = urllib.request.Request(
                 f"{self.http_url}/interrupt",
-                data=b"{}",
+                data=json.dumps({"prompt_id": prompt_id}).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
@@ -245,7 +256,7 @@ class HeadlessComfyManager:
                 flushed = True
                 msg = f"{msg} | Daemon di-restart ke {mode_label}."
 
-        self.active_engine_id = requested_engine_id
+        self.active_engine_id = self.memory_manager.active_engine_id = requested_engine_id
         return flushed, msg
 
     def get_samplers_and_schedulers(self) -> Tuple[List[str], List[str]]:
@@ -337,6 +348,7 @@ class HeadlessComfyManager:
         workflow: Dict[str, Any],
         progress_cb: Optional[Callable[[float, str], None]] = None,
         timeout_sec: int = 2400,
+        cancelled: Optional[threading.Event] = None,
     ) -> Tuple[List[bytes], Dict[str, float]]:
         """
         Mengeksekusi workflow JSON ComfyUI dengan:
@@ -344,7 +356,7 @@ class HeadlessComfyManager:
         2. Smart Phase-Aware WebSocket Monitoring:
            - Membedakan fase pemuatan model (`is_sampling_phase = False`) vs fase perhitungan step (`is_sampling_phase = True`)
            - Tidak pernah menampilkan teks 'Cold-load' saat sudah masuk ke tahap Sampling Step 1/N..N/N
-           - Hanya melakukan fallback cek `/history` jika tidak ada pesan WebSocket selama >= 20 detik
+           - Cek riwayat saat koneksi terputus atau WebSocket diam selama >= 20 detik
         3. Auto-Heal Daemon: jika proses ComfyUI mati karena OOM, otomatis `self.start()` ulang
         4. Sequential Flush (jika `Profile 2: Low-RAM Sequential Stage` aktif)
         Mengembalikan `(daftar_bytes_output_image_atau_frame, dict_waktu_tahap)`.
@@ -358,19 +370,54 @@ class HeadlessComfyManager:
         import websocket
 
         client_id = uuid.uuid4().hex
-        ws = websocket.WebSocket()
-        ws.connect(f"{self.ws_url}?clientId={client_id}", timeout=30)
-        ws.settimeout(8.0)
+        ws_url = f"{self.ws_url}?clientId={client_id}"
+        ws = None
+        attempts = 0
+        hist_record = {}
 
         t_start = time.time()
         t_stage1_end = t_start
         t_stage2_end = t_start
         last_ws_msg_time = t_start
         last_ratio = 0.04
+        active_node = ""
+        decoding = False
         is_sampling_phase = False
         stage_desc = f"[{engine_id.upper()}] Menyiapkan model & menyandikan prompt..."
 
+        def check_daemon():
+            if self.process is not None and self.process.poll() is not None:
+                tail_log = self.get_recent_logs(30)
+                print("[AUTO-HEAL] Daemon ComfyUI terdeteksi berhenti! Menyalakan ulang...", flush=True)
+                trim_native_memory()
+                self.start(engine_id=engine_id, force_restart=True)
+                raise RuntimeError(
+                    "Daemon ComfyUI sempat terhenti (kemungkinan kehabisan memori/OOM) dan telah "
+                    f"dinyalakan ulang secara otomatis (Auto-Healed). Silakan klik Generate lagi.\nLog:\n{tail_log}"
+                )
+
+        def connect():
+            # Satu koneksi awal dan maksimal dua percobaan ulang untuk seluruh job.
+            nonlocal attempts
+            while attempts < 3:
+                attempts += 1
+                candidate = websocket.WebSocket()
+                try:
+                    candidate.connect(ws_url, timeout=30 if attempts == 1 else 8)
+                    candidate.settimeout(15.0 if is_sampling_phase else 8.0)
+                    return candidate
+                except (websocket.WebSocketException, OSError):
+                    with suppress(websocket.WebSocketException, OSError):
+                        candidate.close()
+                    check_daemon()
+            return None
+
         try:
+            ws = connect()
+            if ws is None:
+                raise ConnectionError("Gagal membuka WebSocket ComfyUI. Workflow belum dikirim.")
+            if cancelled is not None and cancelled.is_set():
+                raise InterruptedError("Generate dibatalkan.")
             payload = json.dumps({"prompt": workflow, "client_id": client_id}).encode("utf-8")
             req = urllib.request.Request(
                 f"{self.http_url}/prompt",
@@ -382,6 +429,9 @@ class HeadlessComfyManager:
                 with urllib.request.urlopen(req, timeout=45) as resp:
                     resp_data = json.loads(resp.read().decode("utf-8"))
                     prompt_id = resp_data["prompt_id"]
+                    self._active_prompt_id = prompt_id
+                    if cancelled is not None and cancelled.is_set():
+                        self.interrupt()
             except urllib.error.HTTPError as http_err:
                 err_body = http_err.read().decode("utf-8", errors="replace")
                 raise RuntimeError(f"ComfyUI menolak workflow (HTTP {http_err.code}): {err_body}")
@@ -395,40 +445,36 @@ class HeadlessComfyManager:
                 if elapsed_sec > timeout_sec:
                     raise TimeoutError(f"Eksekusi melebihi batas waktu {timeout_sec} detik.")
 
-                try:
-                    raw_msg = ws.recv()
-                    last_ws_msg_time = time.time()
-                except (websocket.WebSocketTimeoutException, TimeoutError, socket.timeout):
-                    # 1. Cek apakah proses daemon ComfyUI mati karena OOM Linux
-                    if self.process is not None and self.process.poll() is not None:
-                        tail_log = self.get_recent_logs(30)
-                        print("[AUTO-HEAL] Daemon ComfyUI terdeteksi berhenti! Menyalakan ulang...", flush=True)
-                        trim_native_memory()
-                        self.start(engine_id=engine_id, force_restart=True)
-                        raise RuntimeError(
-                            "Daemon ComfyUI sempat terhenti (kemungkinan kehabisan memori/OOM) dan telah "
-                            f"dinyalakan ulang secara otomatis (Auto-Healed). Silakan klik Generate lagi.\nLog:\n{tail_log}"
-                        )
+                raw_msg = None
+                disconnected = True
+                if ws is None:
+                    # Batas reconnect tercapai. Pantau prompt lama tanpa POST baru.
+                    time.sleep(5)
+                else:
+                    try:
+                        raw_msg = ws.recv()
+                    except (websocket.WebSocketTimeoutException, socket.timeout):
+                        disconnected = False
+                    except (websocket.WebSocketException, OSError):
+                        pass
 
-                    # 2. Hanya cek /history/{prompt_id} jika benar-benar tidak ada pesan WebSocket selama >= 20 detik
-                    #    agar tidak mengganggu event loop ComfyUI di tengah-tengah step sampling!
-                    if time.time() - last_ws_msg_time >= 20.0:
+                if not raw_msg:
+                    check_daemon()
+                    if disconnected or time.time() - last_ws_msg_time >= 20.0:
                         hist_entry = self._fetch_history_entry(prompt_id)
-                        if hist_entry and hist_entry.get("outputs"):
+                        status = hist_entry.get("status", {})
+                        if (status.get("status_str") in ("success", "error", "interrupted")
+                                or status.get("completed") or hist_entry.get("outputs")):
+                            hist_record = hist_entry
                             break
 
-                    # 3. Update progress bar sesuai fase aktual (TANPA label 'Cold-load' saat sedang Sampling!)
+                    if disconnected and ws is not None:
+                        with suppress(websocket.WebSocketException, OSError):
+                            ws.close()
+                        ws = connect()
+
                     if progress_cb is not None:
-                        if is_sampling_phase:
-                            progress_cb(
-                                last_ratio,
-                                f"{stage_desc} ({int(elapsed_sec)} dtk)",
-                            )
-                        else:
-                            progress_cb(
-                                last_ratio,
-                                f"{stage_desc} ({int(elapsed_sec)} dtk...)",
-                            )
+                        progress_cb(last_ratio, f"{stage_desc} ({int(elapsed_sec)} dtk)")
                     continue
 
                 if isinstance(raw_msg, bytes):
@@ -438,49 +484,65 @@ class HeadlessComfyManager:
                 msg_type = msg.get("type")
                 data = msg.get("data", {})
 
-                if msg_type == "executing":
-                    if data.get("node") is None and data.get("prompt_id") == prompt_id:
-                        break
-                    node_id = str(data.get("node", ""))
+                if data.get("prompt_id") != prompt_id:
+                    continue
+                last_ws_msg_time = time.time()
+
+                if msg_type in ("executing", "progress"):
+                    if msg_type == "executing":
+                        if data.get("node") is None:
+                            break
+                        active_node = str(data["node"])
+                    node_id = str(data["node"]) if data.get("node") is not None else active_node
                     node_cls = workflow.get(node_id, {}).get("class_type", "")
-                    if "Encode" in node_cls or "Loader" in node_cls:
+                    step = ""
+                    fraction = 0.0
+                    if msg_type == "progress":
+                        val = float(data.get("value", 0))
+                        max_val = float(data.get("max", 1))
+                        if max_val <= 0:
+                            continue
+                        fraction = min(1.0, max(0.0, val / max_val))
+                        step = f" {int(val)}/{int(max_val)}"
+
+                    if "Decode" in node_cls or "Save" in node_cls or ("Upscale" in node_cls and "Loader" not in node_cls):
+                        if not decoding:
+                            t_stage2_end = time.time()
+                        decoding = True
+                        stage_desc = f"Tahap 3/3: Decoding & Post-Processing ({node_cls}){step}"
+                        # Wan mulai menyusun video pada 94%.
+                        ceiling = 0.94 if engine_id == "wan21" else 0.99
+                        last_ratio = max(last_ratio, 0.90 + (ceiling - 0.90) * fraction)
+                    elif decoding:
+                        continue
+                    elif "Sampler" in node_cls:
+                        if not is_sampling_phase:
+                            is_sampling_phase = True
+                            ws.settimeout(15.0)
+                            t_stage1_end = time.time()
+                        label = f"Step{step}" if step else f"Denoising ({node_cls})..."
+                        stage_desc = f"Tahap 2/3: Sampling {label}"
+                        last_ratio = max(last_ratio, 0.18, 0.15 + 0.73 * fraction)
+                    elif not is_sampling_phase and ("Encode" in node_cls or "Loader" in node_cls):
                         stage_desc = f"Tahap 1/3: Menjalankan {node_cls}..."
                         last_ratio = max(last_ratio, 0.10)
-                    elif "Sampler" in node_cls:
-                        is_sampling_phase = True
-                        ws.settimeout(15.0)  # Perpanjang timeout selama sampling agar tidak memotong step 5-12 dtk
-                        t_stage1_end = time.time()
-                        stage_desc = f"Tahap 2/3: Sampling Denoising ({node_cls})..."
-                        last_ratio = max(last_ratio, 0.18)
-                    elif "Decode" in node_cls or "Upscale" in node_cls or "Save" in node_cls:
-                        is_sampling_phase = True
-                        if t_stage2_end <= t_stage1_end:
-                            t_stage2_end = time.time()
-                        stage_desc = f"Tahap 3/3: Decoding & Post-Processing ({node_cls})..."
-                        last_ratio = max(last_ratio, 0.90)
+                    else:
+                        continue
                     if progress_cb is not None:
                         progress_cb(last_ratio, f"{stage_desc} ({int(elapsed_sec)} dtk)")
 
-                elif msg_type == "progress" and data.get("prompt_id") == prompt_id:
-                    is_sampling_phase = True
-                    ws.settimeout(15.0)
-                    val = float(data.get("value", 0))
-                    max_val = float(data.get("max", 1))
-                    if max_val > 0:
-                        if t_stage1_end == t_start:
-                            t_stage1_end = time.time()
-                        last_ratio = min(0.89, 0.15 + 0.73 * (val / max_val))
-                        stage_desc = f"Tahap 2/3: Sampling Step {int(val)}/{int(max_val)}"
-                        if progress_cb is not None:
-                            progress_cb(last_ratio, f"{stage_desc} ({int(elapsed_sec)} dtk)")
+                elif msg_type == "execution_interrupted":
+                    raise RuntimeError("Eksekusi ComfyUI dibatalkan.")
 
-                elif msg_type == "execution_error" and data.get("prompt_id") == prompt_id:
+                elif msg_type == "execution_error":
                     exc_msg = data.get("exception_message", "Unknown error")
                     node_type = data.get("node_type", "UnknownNode")
                     raise RuntimeError(f"ComfyUI gagal pada node {node_type}: {exc_msg}")
         finally:
+            self._active_prompt_id = None
             try:
-                ws.close()
+                if ws is not None:
+                    ws.close()
             except Exception:
                 pass
 
@@ -491,11 +553,13 @@ class HeadlessComfyManager:
             t_stage2_end = t_start + (t_end - t_start) * 0.85
 
         # Ambil seluruh gambar/frame yang dihasilkan oleh node SaveImage
-        hist_record = self._fetch_history_entry(prompt_id)
+        hist_record = hist_record or self._fetch_history_entry(prompt_id)
         if not hist_record:
             raise RuntimeError("Eksekusi selesai tetapi output tidak ditemukan di /history ComfyUI.")
 
         status_info = hist_record.get("status", {})
+        if status_info.get("status_str") == "interrupted":
+            raise RuntimeError("Eksekusi ComfyUI dibatalkan.")
         if status_info.get("status_str") == "error":
             raise RuntimeError(f"ComfyUI melaporkan error: {status_info.get('messages', [])}")
 
@@ -512,6 +576,9 @@ class HeadlessComfyManager:
                 )
                 with urllib.request.urlopen(f"{self.http_url}/view?{q}", timeout=60) as view_resp:
                     output_bytes_list.append(view_resp.read())
+
+        if not output_bytes_list:
+            raise RuntimeError("Eksekusi ComfyUI selesai tanpa gambar atau frame.")
 
         # Jika Profile 2 (Low-RAM Sequential Stage) aktif, bersihkan cache setelah render selesai
         if self.memory_manager.active_profile.sequential_stage_flush:

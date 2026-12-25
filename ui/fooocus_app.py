@@ -23,6 +23,7 @@ import os
 import random
 import re
 import shutil
+import threading
 import traceback
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -1124,12 +1125,6 @@ def build_fooocus_studio_app(
             if target_scheduler not in schedulers:
                 schedulers.append(target_scheduler)
 
-            # Sesuaikan profil memori WanGP secara otomatis
-            if eng_id == "wan21":
-                backend_mgr.memory_manager.set_profile("profile_2_lowram")
-            else:
-                backend_mgr.memory_manager.set_profile("profile_1_speed")
-
             show_shift = eng_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21")
             show_lazycache = eng_id in ("anima", "z_image", "flux_fusion", "moss", "qwen21", "krea2", "chroma")
             show_moss = eng_id == "moss"
@@ -1179,7 +1174,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras, value="(None)"),
                 # 33-36. Status On-Demand & WanGP Profile & Telemetry Bar & Stepper
                 format_on_demand_status_md(eng_id),
-                gr.update(value=backend_mgr.memory_manager.active_profile_id),
+                gr.update(value=backend_mgr.memory_manager.profile_for_engine(eng_id)),
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
                     banner_msg=(
@@ -1398,9 +1393,19 @@ def build_fooocus_studio_app(
                 render_stepper_html(banner_msg=f"🧠 WanGP Memory Profile diubah ke: {prof.display_name}"),
             )
 
-        def on_stop_execution(selected_eng_val: str):
+        # Satu token per pekerjaan aktif. Jangan biarkan interrupt terlambat mengenai job berikutnya.
+        active_jobs = {}
+        job_lock = threading.Lock()
+
+        def on_stop_execution(selected_eng_val: str, request: gr.Request = None):
             eng_id = resolve_engine_id(selected_eng_val)
-            msg = backend_mgr.interrupt()
+            with job_lock:
+                cancelled = active_jobs.get(request.session_hash if request else None)
+                if cancelled is None:
+                    msg = "Tidak ada pekerjaan aktif di sesi ini."
+                else:
+                    cancelled.set()
+                    msg = backend_mgr.interrupt()
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(banner_msg=f"🛑 {msg}"),
@@ -1429,6 +1434,7 @@ def build_fooocus_studio_app(
             scale_str: str,
             selected_eng_val: str,
             progress=gr.Progress(track_tqdm=False),
+            request: gr.Request = None,
         ):
             eng_id = resolve_engine_id(selected_eng_val)
             if not img_path or not Path(img_path).is_file():
@@ -1450,11 +1456,20 @@ def build_fooocus_studio_app(
                     "upscale_factor": scale_str,
                 }
             )
-            out_bytes_list, timings = backend_mgr.execute_workflow(
-                engine_id="upscaler",
-                workflow=wf,
-                progress_cb=lambda r, d: progress(r, desc=d),
-            )
+            session = request.session_hash if request else None
+            cancelled = threading.Event()
+            with job_lock:
+                active_jobs[session] = cancelled
+            try:
+                out_bytes_list, timings = backend_mgr.execute_workflow(
+                    engine_id="upscaler",
+                    workflow=wf,
+                    progress_cb=lambda r, d: progress(r, desc=d),
+                    cancelled=cancelled,
+                )
+            finally:
+                with job_lock:
+                    active_jobs.pop(session, None)
             if not out_bytes_list:
                 raise RuntimeError("Upscaler tidak mengembalikan output gambar.")
 
@@ -1561,10 +1576,17 @@ def build_fooocus_studio_app(
             qwen_lock_ratio: bool,
             qwen_ref_res: int,
             progress=gr.Progress(track_tqdm=False),
+            request: gr.Request = None,
         ):
             eng_id = resolve_engine_id(selected_eng_val)
             eng = engines[eng_id]
 
+            session = request.session_hash if request else None
+            cancelled = threading.Event()
+            with job_lock:
+                active_jobs[session] = cancelled
+            rendered_gallery_items: List[Tuple[str, str]] = []
+            last_img_path_str = ""
             try:
                 if not prompt or not prompt.strip():
                     raise ValueError("Prompt tidak boleh kosong.")
@@ -1604,9 +1626,12 @@ def build_fooocus_studio_app(
                     workflow = eng.build_workflow(params)
                     ensure_workflow_models(eng_id, workflow, progress)
 
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     frame_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
+                        cancelled=cancelled,
                         progress_cb=lambda r, d: progress(r, desc=d),
                     )
                     target_fps = Wan21Engine.parse_target_fps(wan_fps_choice)
@@ -1679,15 +1704,17 @@ def build_fooocus_studio_app(
                 # CABANG B: 6 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2, CHROMA)
                 # ==============================================================
                 count = max(1, min(4, int(batch_count)))
-                rendered_gallery_items: List[Tuple[str, str]] = []
-                last_img_path_str = ""
                 total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
                 used_seeds: List[int] = []
 
-                has_lazy = backend_mgr.has_node("LazyCache")
-                has_qwen_c = backend_mgr.has_node("QwenImage21Cache")
+                if (eng_id == "qwen21" or use_lazycache) and not backend_mgr.is_ready():
+                    backend_mgr.start(engine_id=eng_id)
+                has_lazy = use_lazycache and backend_mgr.has_node("LazyCache")
+                has_qwen_c = eng_id == "qwen21" and backend_mgr.has_node("QwenImage21Cache")
 
                 for idx in range(count):
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     this_seed = (
                         random.randint(1, 2**31 - 1)
                         if base_seed < 0
@@ -1737,9 +1764,12 @@ def build_fooocus_studio_app(
                     if idx == 0:
                         ensure_workflow_models(eng_id, workflow, progress)
 
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     out_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
+                        cancelled=cancelled,
                         progress_cb=lambda r, d, b_idx=idx: progress(
                             (b_idx + r) / count,
                             desc=f"[Batch {b_idx+1}/{count}] {d}",
@@ -1811,6 +1841,13 @@ def build_fooocus_studio_app(
                     render_telemetry_bar_html(backend_mgr, eng_id),
                 )
             except Exception as exc:
+                if cancelled.is_set():
+                    return (
+                        gr.update(visible=True, value=rendered_gallery_items) if rendered_gallery_items else gr.update(),
+                        gr.update(), last_img_path_str,
+                        render_stepper_html(banner_msg="🛑 Generate dibatalkan."),
+                        render_telemetry_bar_html(backend_mgr, eng_id),
+                    )
                 tb = traceback.format_exc()
                 print(tb, flush=True)
                 err_stepper = render_stepper_html(
@@ -1826,6 +1863,9 @@ def build_fooocus_studio_app(
                     err_stepper,
                     render_telemetry_bar_html(backend_mgr, eng_id),
                 )
+            finally:
+                with job_lock:
+                    active_jobs.pop(session, None)
 
         def on_inspect_history_item(evt: gr.SelectData, media_paths: List[str]):
             if not media_paths or evt is None or evt.index >= len(media_paths):
@@ -2030,6 +2070,7 @@ def build_fooocus_studio_app(
                 stepper_bar_html,
                 telemetry_html,
             ],
+            concurrency_id="comfy_backend",
             concurrency_limit=1,
         )
         upscale_evt.then(
@@ -2067,6 +2108,8 @@ def build_fooocus_studio_app(
                 telemetry_html,
                 stepper_bar_html,
             ],
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
         btn_refresh_disk.click(
             fn=on_refresh_disk,
@@ -2112,11 +2155,13 @@ def build_fooocus_studio_app(
         )
 
         # Sampler & Developer Tab Events
-        wangp_profile_dd.change(
+        # Pembaruan dropdown dari on_engine_change bukan pilihan manual.
+        wangp_profile_dd.input(
             fn=on_wangp_profile_change,
             inputs=[wangp_profile_dd, engine_selector],
             outputs=[telemetry_html, stepper_bar_html],
-            queue=False,
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
         btn_refresh_log.click(
             fn=lambda: backend_mgr.get_recent_logs(40),
@@ -2128,6 +2173,8 @@ def build_fooocus_studio_app(
             fn=on_restart_daemon,
             inputs=[engine_selector],
             outputs=[daemon_log_box, telemetry_html, stepper_bar_html],
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
 
         # Main Generate / Stop / Flush Events
@@ -2187,6 +2234,7 @@ def build_fooocus_studio_app(
                 stepper_bar_html,
                 telemetry_html,
             ],
+            concurrency_id="comfy_backend",
             concurrency_limit=1,
         )
         gen_evt.then(
@@ -2207,7 +2255,8 @@ def build_fooocus_studio_app(
             fn=on_flush_memory,
             inputs=[engine_selector],
             outputs=[telemetry_html, stepper_bar_html],
-            queue=False,
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
 
         # Dedicated Galeri & History Inspector Tab Events (100% Non-Blocking: queue=False)
