@@ -1489,6 +1489,34 @@ def build_fooocus_studio_app(
                 render_telemetry_bar_html(backend_mgr, eng_id),
             )
 
+        def ensure_workflow_models(eng_id, workflow, progress):
+            # Validasi semua override sebelum mengunduh bobot bawaan yang dipakai.
+            specs = list(ENGINE_CATALOG[eng_id]["files"]) + list(UPSCALER_CATALOG.values())
+            required = set()
+            for node in workflow.values():
+                for key, folder in (
+                    ("unet_name", "diffusion_models"),
+                    ("clip_name", "clip_vision" if node["class_type"] == "CLIPVisionLoader" else "text_encoders"),
+                    ("clip_name1", "text_encoders"), ("clip_name2", "text_encoders"),
+                    ("vae_name", "vae"), ("lora_name", "loras"), ("model_name", "upscale_models"),
+                ):
+                    if key in node["inputs"]:
+                        required.add((folder, node["inputs"][key]))
+
+            missing = []
+            for spec in specs:
+                key = (spec.subdir, spec.filename)
+                if key in required:
+                    required.remove(key)
+                    if not check_file_installed(spec, MODELS_DIR)[0]:
+                        missing.append(spec)
+            for folder, name in required:
+                if name not in list_local_models(folder, MODELS_DIR):
+                    raise FileNotFoundError(f"Model lokal tidak tersedia atau belum lengkap: {folder}/{name}")
+            for spec in missing:
+                progress(0.02, desc=f"Mengunduh {spec.filename}...")
+                dl_mgr.download_spec(spec)
+
         def on_main_generate(
             selected_eng_val: str,
             preset_mode: str,
@@ -1538,17 +1566,10 @@ def build_fooocus_studio_app(
             eng = engines[eng_id]
 
             try:
-                # 1. Pastikan seluruh bobot model untuk engine ini sudah ada (On-Demand Auto-Check)
-                ok_installed, missing_specs = check_engine_installed(eng_id, MODELS_DIR)
-                if not ok_installed:
-                    progress(0.02, desc=f"Mengunduh {len(missing_specs)} file model yang belum ada untuk {eng_id}...")
-                    dl_mgr.download_engine(eng_id)
-
-                if auto_upscale and not eng.is_video and upscaler_model in UPSCALER_CATALOG:
-                    up_ok, _ = check_file_installed(UPSCALER_CATALOG[upscaler_model], MODELS_DIR)
-                    if not up_ok:
-                        progress(0.04, desc=f"Mengunduh model Tiled Upscaler {upscaler_model}...")
-                        dl_mgr.download_upscaler(upscaler_model)
+                if not prompt or not prompt.strip():
+                    raise ValueError("Prompt tidak boleh kosong.")
+                if eng.is_video and wan_start_pil is None:
+                    raise ValueError("Wan 2.1 I2V membutuhkan Gambar Frame Awal (Start Frame).")
 
                 lora_slots = [(lora1, float(str1)), (lora2, float(str2)), (lora3, float(str3))]
                 base_seed = int(seed)
@@ -1581,6 +1602,7 @@ def build_fooocus_studio_app(
                     }
                     clean_p = eng.sanitize_params(params)
                     workflow = eng.build_workflow(params)
+                    ensure_workflow_models(eng_id, workflow, progress)
 
                     frame_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
@@ -1675,6 +1697,8 @@ def build_fooocus_studio_app(
 
                     params = {
                         "preset_mode": preset_mode,
+                        # Sertakan LoRA bawaan aktif dalam workflow meski belum diunduh.
+                        "assume_turbo_lora": eng_id in ("moss", "chroma"),
                         "prompt": prompt,
                         "negative_prompt": negative_prompt,
                         "width": width,
@@ -1710,6 +1734,8 @@ def build_fooocus_studio_app(
                     }
                     clean_p = eng.sanitize_params(params)
                     workflow = eng.build_workflow(params)
+                    if idx == 0:
+                        ensure_workflow_models(eng_id, workflow, progress)
 
                     out_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,

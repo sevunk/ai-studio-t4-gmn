@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -237,8 +238,15 @@ class UniversalDownloader:
         target_dir.mkdir(parents=True, exist_ok=True)
         final_path = target_dir / filename
 
+        part = target_dir / f"{filename}.part"
+        control = Path(f"{part}.aria2")
+        legacy_control = Path(f"{final_path}.aria2")
         aria_ok = False
         if shutil.which("aria2c"):
+            # Lanjutkan unduhan lama tanpa mengekspos file yang belum lengkap.
+            if legacy_control.is_file() and final_path.is_file() and not part.exists() and not control.exists():
+                final_path.rename(part)
+                legacy_control.rename(control)
             aria_cmd = [
                 "aria2c",
                 "--console-log-level=warn",
@@ -258,16 +266,18 @@ class UniversalDownloader:
                 "-d",
                 str(target_dir),
                 "-o",
-                filename,
+                part.name,
             ]
             if extra_headers:
                 aria_cmd.extend(extra_headers)
             aria_cmd.append(download_url)
             res = self._run_cmd(aria_cmd, check=False)
-            aria_ok = res.returncode == 0 and final_path.is_file()
+            aria_ok = res.returncode == 0 and part.is_file() and not control.exists()
 
-        if not aria_ok:
-            if not self._try_hf_hub_fallback(download_url, final_path):
+        # Pisahkan fallback dari data resume aria2. Publikasikan hanya setelah validasi.
+        with tempfile.TemporaryDirectory(dir=target_dir) as tmp:
+            candidate = part if aria_ok else Path(tmp) / part.name
+            if not aria_ok and not self._try_hf_hub_fallback(download_url, candidate):
                 print(f"[FALLBACK] Mengunduh {filename} via requests stream...", flush=True)
                 req_headers: Dict[str, str] = {"User-Agent": "Mozilla/5.0 AIStudioT4/1.0"}
                 for h in extra_headers or []:
@@ -277,19 +287,30 @@ class UniversalDownloader:
                         req_headers[k.strip()] = v.strip()
                 with requests.get(download_url, headers=req_headers, stream=True, timeout=120) as r:
                     r.raise_for_status()
-                    with open(final_path, "wb") as fh:
+                    with open(candidate, "wb") as fh:
                         for chunk in r.iter_content(chunk_size=1024 * 1024):
                             if chunk:
                                 fh.write(chunk)
+                    expected = r.headers.get("Content-Length")
+                    # iter_content dapat mendekompresi isi, sedangkan Content-Length menghitung byte di jaringan.
+                    encoded = r.headers.get("Content-Encoding", "identity").lower() != "identity"
+                    if r.status_code == 206 or (
+                        expected is not None and not encoded and candidate.stat().st_size != int(expected)
+                    ):
+                        raise RuntimeError(f"Respons HTTP tidak lengkap untuk '{filename}'.")
 
-        self.validate_anti_html(final_path, source_url=download_url)
-
-        if min_bytes > 0 and final_path.stat().st_size < min_bytes:
-            actual = final_path.stat().st_size
-            raise RuntimeError(
-                f"File '{filename}' belum lengkap ({actual:,} bytes < minimal {min_bytes:,} bytes). "
-                "Silakan ulangi unduhan untuk melanjutkan (resume)."
-            )
+            self.validate_anti_html(candidate, source_url=download_url)
+            actual = candidate.stat().st_size
+            if actual < max(1, min_bytes):
+                raise RuntimeError(
+                    f"File '{filename}' belum lengkap ({actual:,} bytes < minimal {max(1, min_bytes):,} bytes). "
+                    "Silakan ulangi unduhan untuk melanjutkan (resume)."
+                )
+            candidate.replace(final_path)
+        legacy_control.unlink(missing_ok=True)
+        if not aria_ok:
+            part.unlink(missing_ok=True)
+            control.unlink(missing_ok=True)
         return final_path
 
     def download_spec(self, spec: ModelFileSpec) -> Path:

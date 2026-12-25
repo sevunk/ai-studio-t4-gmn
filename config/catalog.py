@@ -515,7 +515,11 @@ def check_file_installed(spec: ModelFileSpec, models_root: Path = MODELS_DIR) ->
     dan memiliki ukuran >= spec.min_bytes.
     """
     for candidate in spec.candidate_paths(models_root):
-        if candidate.is_file() and candidate.stat().st_size >= spec.min_bytes:
+        if (
+            candidate.is_file()
+            and not Path(f"{candidate}.aria2").exists()
+            and candidate.stat().st_size >= spec.min_bytes
+        ):
             return True, candidate
     return False, None
 
@@ -585,6 +589,7 @@ def list_local_models(role_or_subdir: str, models_root: Path = MODELS_DIR, min_b
                 p.is_file()
                 and not p.name.startswith(".")
                 and p.suffix.lower() in valid_exts
+                and not Path(f"{p}.aria2").exists()
                 and p.stat().st_size >= min_bytes
             ):
                 found.add(p.name)

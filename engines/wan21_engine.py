@@ -326,12 +326,15 @@ class Wan21Engine(BaseEngine):
                 "clip_vision_output": ["6", 0],
             },
         }
-        nodes["9"] = {
-            "class_type": "UnetLoaderGGUF",
-            "inputs": {
-                "unet_name": unet_name,
-            },
-        }
+        if unet_name.lower().endswith(".gguf"):
+            nodes["9"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}}
+        elif unet_name.lower().endswith(".safetensors"):
+            nodes["9"] = {
+                "class_type": "UNETLoader",
+                "inputs": {"unet_name": unet_name, "weight_dtype": "default"},
+            }
+        else:
+            raise ValueError("UNet Wan harus berupa file .gguf atau .safetensors.")
 
         model_ref: List[Any] = ["9", 0]
 

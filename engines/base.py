@@ -124,7 +124,7 @@ class BaseEngine(ABC):
             from engines.upscaler_engine import UpscalerEngine
 
             upscaler_model = str(params.get("upscaler_model") or "4x-UltraSharp.safetensors")
-            upscale_factor = float(params.get("upscale_factor") or 2.0)
+            upscale_factor = UpscalerEngine.parse_scale_factor(params.get("upscale_factor", 2.0))
             UpscalerEngine.append_inline_nodes(
                 nodes=nodes,
                 image_ref=decoded_image_ref,
