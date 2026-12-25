@@ -715,10 +715,11 @@ def build_fooocus_studio_app(
                                     ),
                                 )
                                 seed_number = _safe_component(
-                                    gr.Number,
+                                    gr.Textbox,  # Angka JavaScript kehilangan presisi di atas 2**53 - 1.
                                     label="🎲 Seed (-1 = Acak Setiap Render)",
-                                    value=-1,
-                                    precision=0,
+                                    value="-1",
+                                    lines=1,
+                                    max_lines=1,
                                 )
 
                             # --------------------------------------------------
@@ -1556,7 +1557,7 @@ def build_fooocus_studio_app(
             width: int,
             height: int,
             batch_count: int,
-            seed: int,
+            seed: str,
             steps: int,
             cfg: float,
             shift: float,
@@ -1608,15 +1609,27 @@ def build_fooocus_studio_app(
                     raise ValueError("Prompt tidak boleh kosong.")
                 if eng.is_video and wan_start_pil is None:
                     raise ValueError("Wan 2.1 I2V membutuhkan Gambar Frame Awal (Start Frame).")
+                if eng_id == "chroma" and scheduler not in SCHEDULER_CHOICES:
+                    if scheduler not in backend_mgr.get_samplers_and_schedulers()[1]:
+                        raise ValueError("Scheduler Chroma tidak didukung oleh ComfyUI.")
 
                 lora_slots = [(lora1, float(str1)), (lora2, float(str2)), (lora3, float(str3))]
+                count = 1 if eng.is_video else max(1, min(4, int(batch_count)))
+                if isinstance(seed, float):
+                    if not seed.is_integer() or abs(seed) >= 2**53:
+                        raise ValueError("Seed tidak presisi. Masukkan bilangan bulat sebagai teks.")
+                    seed = int(seed)
+                if not re.fullmatch(r"-1|[0-9]+", str(seed).strip()):
+                    raise ValueError("Seed harus bilangan bulat nonnegatif atau -1 untuk acak.")
                 base_seed = int(seed)
+                if base_seed + count - 1 > 2**64 - 1:
+                    raise ValueError("Seed terakhir dalam batch melebihi batas ComfyUI (18446744073709551615).")
 
                 # ==============================================================
                 # CABANG A: ENGINE VIDEO (WAN 2.1 I2V 14B 480P)
                 # ==============================================================
                 if eng.is_video:
-                    actual_seed = random.randint(1, 2**31 - 1) if base_seed < 0 else base_seed
+                    actual_seed = random.randint(1, 2**31 - 1) if base_seed == -1 else base_seed
                     params = {
                         "prompt": prompt,
                         "negative_prompt": negative_prompt,
@@ -1638,8 +1651,10 @@ def build_fooocus_studio_app(
                         "start_image": wan_start_pil,
                         "auto_aspect_crop": wan_auto_crop,
                     }
-                    clean_p = eng.sanitize_params(params)
                     workflow = eng.build_workflow(params)
+                    video_node = workflow["8"]["inputs"]
+                    sampler_node = workflow["11"]["inputs"]
+                    actual_seed = sampler_node["seed"]
                     download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
@@ -1658,14 +1673,20 @@ def build_fooocus_studio_app(
                         output_dir=gal_mgr.gallery_dir,
                         seed=actual_seed,
                     )
-                    actual_fps = round(iio.immeta(mp4_tmp, plugin="FFMPEG")["fps"])
+                    video_info = iio.immeta(mp4_tmp, plugin="FFMPEG")
+                    actual_fps = round(video_info["fps"])
+                    output_w, output_h = video_info["size"]
+                    # MP4 CFR 16–32 FPS. Durasi header FFmpeg presisi 0,01 s (< setengah frame).
+                    output_frames = round(video_info.get("duration", true_dur) * actual_fps)
+                    true_dur = output_frames / actual_fps
                     if actual_fps != target_fps:
                         gr.Warning(f"Interpolasi {target_fps} FPS gagal. Video disimpan pada {actual_fps} FPS.")
 
                     active_loras = [
-                        {"name": n, "strength": s}
-                        for n, s in BaseEngine.filter_custom_loras(lora_slots)
+                        {"name": node["inputs"]["lora_name"], "strength": node["inputs"]["strength_model"]}
+                        for node in workflow.values() if node["class_type"] == "LoraLoaderModelOnly"
                     ]
+                    lightx2v = workflow.get("19", {}).get("inputs", {}).get("strength_model", 0.0)
                     saved_mp4, saved_jpg, _ = gal_mgr.save_video_item(
                         mp4_src_path=mp4_tmp,
                         thumbnail_jpg_src_path=jpg_tmp,
@@ -1675,20 +1696,30 @@ def build_fooocus_studio_app(
                             "engine_display": eng.display_name,
                             "prompt": prompt,
                             "negative_prompt": negative_prompt,
-                            "width": clean_p["width"],
-                            "height": clean_p["height"],
-                            "frames": clean_p["frames"],
+                            "requested": {
+                                "width": width, "height": height, "frames": wan_frames,
+                                "fps": target_fps, "seed": base_seed, "lightx2v_strength": wan_lightx2v_str,
+                                "loras": [{"name": n, "strength": s} for n, s in lora_slots if n and n != "(None)"],
+                            },
+                            "workflow": {
+                                "width": video_node["width"], "height": video_node["height"],
+                                "frames": video_node["length"],
+                            },
+                            "source_frames": len(frame_bytes_list),
+                            "width": output_w,
+                            "height": output_h,
+                            "frames": output_frames,
                             "fps": actual_fps,
                             "duration_sec": true_dur,
-                            "steps": clean_p["steps"],
-                            "cfg": clean_p["cfg"],
-                            "shift": clean_p["shift"],
-                            "sampler": clean_p["sampler"],
-                            "scheduler": clean_p["scheduler"],
-                            "unet_name": unet_name,
-                            "clip_name": clip_name,
-                            "vae_name": vae_name,
-                            "lightx2v_strength": wan_lightx2v_str,
+                            "steps": sampler_node["steps"],
+                            "cfg": sampler_node["cfg"],
+                            "shift": workflow["10"]["inputs"]["shift"],
+                            "sampler": sampler_node["sampler_name"],
+                            "scheduler": sampler_node["scheduler"],
+                            "unet_name": workflow["9"]["inputs"]["unet_name"],
+                            "clip_name": workflow["1"]["inputs"]["clip_name"],
+                            "vae_name": workflow["7"]["inputs"]["vae_name"],
+                            "lightx2v_strength": lightx2v,
                             "loras": active_loras,
                             **timings,
                         },
@@ -1696,16 +1727,16 @@ def build_fooocus_studio_app(
                     stepper_done = render_stepper_html(
                         s1_state="done",
                         s1_val=f"✔️ {timings['t_stage1']}s",
-                        s1_sub=f"UMT5-XXL + CLIP Vision ({clean_p['width']}×{clean_p['height']})",
+                        s1_sub=f"UMT5-XXL + CLIP Vision ({output_w}×{output_h})",
                         s2_state="done",
                         s2_val=f"✔️ {timings['t_stage2']}s",
-                        s2_sub=f"Wan 14B ({clean_p['steps']} Steps, Lightx2v {wan_lightx2v_str})",
+                        s2_sub=f"Wan 14B ({sampler_node['steps']} Steps, Lightx2v {lightx2v})",
                         s3_state="done",
                         s3_val=f"✔️ {timings['t_stage3']}s",
-                        s3_sub=f"{true_dur}s Video @ {actual_fps} FPS",
+                        s3_sub=f"{true_dur:.6g}s Video @ {actual_fps} FPS",
                         banner_msg=(
                             f"✅ Video Wan 2.1 selesai dalam {timings['total_elapsed_sec']} detik · "
-                            f"Durasi: {true_dur} dtk ({actual_fps} FPS) · Seed: {actual_seed}"
+                            f"Durasi: {true_dur:.6g} dtk ({actual_fps} FPS) · Seed: {actual_seed}"
                         ),
                     )
                     return (
@@ -1719,7 +1750,6 @@ def build_fooocus_studio_app(
                 # ==============================================================
                 # CABANG B: 6 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2, CHROMA)
                 # ==============================================================
-                count = max(1, min(4, int(batch_count)))
                 total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
                 used_seeds: List[int] = []
 
@@ -1735,8 +1765,8 @@ def build_fooocus_studio_app(
                         raise InterruptedError("Generate dibatalkan.")
                     this_seed = (
                         random.randint(1, 2**31 - 1)
-                        if base_seed < 0
-                        else (base_seed + idx) % (2**31 - 1)
+                        if base_seed == -1
+                        else base_seed + idx
                     )
                     used_seeds.append(this_seed)
 
@@ -1835,7 +1865,8 @@ def build_fooocus_studio_app(
                                 "cfg": clean_p["cfg"],
                                 "shift": clean_p.get("shift", 1.0),
                                 "sampler": clean_p["sampler"],
-                                "scheduler": clean_p["scheduler"],
+                                "scheduler": (workflow["751"]["inputs"].get("scheduler", "beta")
+                                              if eng_id == "chroma" else clean_p["scheduler"]),
                                 "unet_name": unet_name,
                                 "clip_name": clip_name,
                                 "vae_name": vae_name,
@@ -1939,7 +1970,7 @@ def build_fooocus_studio_app(
                 gr.update(value=int(meta.get("steps", 8))),
                 gr.update(value=float(meta.get("cfg", 1.0))),
                 gr.update(value=float(meta.get("shift", 1.0))),
-                gr.update(value=int(meta.get("seed", -1))),
+                gr.update(value=str(meta.get("seed", -1))),
                 render_stepper_html(
                     banner_msg=f"♻️ Parameter dari `{meta.get('file_name', '')}` berhasil disalin ke Studio Workspace!"
                 ),

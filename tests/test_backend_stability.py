@@ -2,6 +2,7 @@
 import inspect
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -208,6 +209,116 @@ class CallbackTests(unittest.TestCase):
         self.backend.execute_workflow.assert_called_once()
         self.assertTrue(result[2], result[3])
         self.dl.download_spec.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "Memerlukan FFmpeg untuk membandingkan dua mode")
+    def test_16_wan_metadata_and_native_fallback(self):
+        from engines.wan21_engine import LIGHTX2V_LORA
+        from contextlib import nullcontext
+        import imageio.v3 as iio
+
+        # Simulasikan frame hasil backend yang berbeda dari permintaan dan graph.
+        self.backend.execute_workflow.return_value = (self.result[0] * 17, self.result[1])
+        for fallback in (False, True):
+            offline = patch("shutil.which", return_value=None) if fallback else nullcontext()
+            with self.subTest(fallback=fallback), offline, patch.object(ui.gr, "Warning") as warning:
+                result = self.generate("wan21", width=640, height=368, wan_auto_crop=True,
+                                       wan_start_pil=Image.new("RGB", (320, 480)), wan_frames=18,
+                                       seed=str(2**64 - 1), wan_fps_choice="24 FPS",
+                                       wan_lightx2v_str=0.85, lora1=LIGHTX2V_LORA, str1=0.25)
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                path = Path(result[2]).with_suffix(".mp4")
+                meta = json.loads(path.with_suffix(".json").read_text())
+                video = iio.immeta(path, plugin="FFMPEG")
+                self.assertEqual((meta["width"], meta["height"]), video["size"])
+                self.assertEqual(meta["seed"], graph["11"]["inputs"]["seed"])
+                self.assertEqual(meta["seed"], 2**64 - 1)
+                self.assertEqual(meta["fps"], video["fps"])
+                self.assertEqual(meta["fps"], 16 if fallback else 24)
+                self.assertEqual(meta["frames"], 17 if fallback else 26)
+                self.assertEqual(meta["duration_sec"], meta["frames"] / meta["fps"])
+                self.assertEqual(meta["source_frames"], 17)
+                self.assertEqual(meta["workflow"], dict(width=400, height=592, frames=17))
+                self.assertEqual(meta["workflow"]["width"], graph["8"]["inputs"]["width"])
+                self.assertEqual(meta["loras"], [dict(name=LIGHTX2V_LORA, strength=0.85)])
+                self.assertEqual(meta["lightx2v_strength"], graph["19"]["inputs"]["strength_model"])
+                requested = meta["requested"]
+                self.assertEqual((requested["width"], requested["height"]), (640, 368))
+                self.assertEqual((requested["frames"], requested["fps"]), (18, 24))
+                self.assertEqual(requested["loras"][0]["strength"], 0.25)
+                self.assertEqual(warning.called, fallback)
+                md = GalleryManager.format_metadata_markdown(meta)
+                self.assertIn("64 × 64", md)
+                self.assertIn(f'{meta["fps"]} FPS', md)
+                self.assertIn(f'{meta["frames"]}', md)
+                self.assertIn("0.85", md)
+                self.assertIn("64×64", result[3])
+                items, paths, _ = self.events["list_items"].fn()
+                caption = items[paths.index(str(path))][1]
+                self.assertIn(f'{meta["duration_sec"]:.6g}s @ {meta["fps"]}fps', caption)
+                self.assertIn(str(meta["seed"]), caption)
+
+    def test_17_seed_round_trip(self):
+        event = self.events["on_main_generate"]
+        field = event.inputs[list(inspect.signature(event.fn).parameters).index("seed")]
+        self.assertIsInstance(field, ui.gr.Textbox)
+        for seed in (0, 42, 2**31-1, 2**32, 2**53-1, 2**53, 2**53+1, 2**64-1):
+            with self.subTest(seed=seed):
+                result = self.generate(seed=field.preprocess(str(seed)))
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                node = next(n for n in graph.values() if n["class_type"] == "KSampler")
+                self.assertEqual(node["inputs"]["seed"], seed)
+                self.assertEqual(json.loads(Path(result[2]).with_suffix(".json").read_text())["seed"], seed)
+                restored = self.events["on_copy_history_params"].fn(result[2])[7]["value"]
+                self.assertEqual(restored, str(seed))
+
+    def test_17_batch_and_random(self):
+        for seed in (2**31-2, 2**53-1, 2**64-3):
+            for _ in range(2):
+                self.backend.execute_workflow.reset_mock()
+                self.generate("chroma", seed=seed, batch_count=3)
+                seeds = [c.kwargs["workflow"]["718"]["inputs"]["noise_seed"]
+                         for c in self.backend.execute_workflow.call_args_list]
+                self.assertEqual(seeds, [seed, seed+1, seed+2])
+        self.backend.execute_workflow.reset_mock()
+        with patch("ui.fooocus_app.random.randint", side_effect=[123, 456]):
+            self.generate("chroma", seed="-1", batch_count=2)
+        self.assertEqual([c.kwargs["workflow"]["718"]["inputs"]["noise_seed"]
+                          for c in self.backend.execute_workflow.call_args_list], [123, 456])
+
+    def test_17_invalid_batch_rejected_before_work(self):
+        for seed, count in (("2.5", 1), (-2, 1), (2**64, 1), (2**64-1, 2), (float(2**53), 1)):
+            with self.subTest(seed=seed, count=count), patch("builtins.print"):
+                self.backend.execute_workflow.reset_mock()
+                self.dl.download_spec.reset_mock()
+                result = self.generate(seed=seed, batch_count=count)
+                self.backend.execute_workflow.assert_not_called()
+                self.dl.download_spec.assert_not_called()
+                self.assertIn("seed", result[3].lower())
+                self.assertIn("gagal", result[3])
+
+    def test_18_unsupported_scheduler(self):
+        with patch("builtins.print"):
+            result = self.generate("chroma", scheduler="missing_scheduler")
+        self.backend.execute_workflow.assert_not_called()
+        self.dl.download_spec.assert_not_called()
+        self.assertIn("tidak didukung", result[3])
+
+    def test_18_chroma_schedulers(self):
+        for scheduler in ui.SCHEDULER_CHOICES:
+            with self.subTest(scheduler=scheduler):
+                result = self.generate("chroma", scheduler=scheduler, chroma_alpha=.4, chroma_beta=.6)
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                node = graph["751"]
+                self.assertEqual(graph["747"]["inputs"]["sigmas"], ["751", 0])
+                if scheduler == "beta":
+                    self.assertEqual(node["class_type"], "BetaSamplingScheduler")
+                    self.assertEqual((node["inputs"]["alpha"], node["inputs"]["beta"]), (.4, .6))
+                else:
+                    self.assertEqual(node["class_type"], "BasicScheduler")
+                    self.assertEqual(node["inputs"]["scheduler"], scheduler)
+                    self.assertEqual(node["inputs"]["denoise"], 1.0)
+                meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+                self.assertEqual(meta["scheduler"], scheduler)
 
 
 class MemoryTests(unittest.TestCase):

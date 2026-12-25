@@ -199,7 +199,7 @@ class Wan21Engine(BaseEngine):
         clean["shift"] = max(1.0, min(10.0, float(clean.get("shift", 5.0))))
         clean["lightx2v_strength"] = max(0.0, min(1.5, float(clean.get("lightx2v_strength", 1.0))))
         clean["target_fps"] = self.parse_target_fps(clean.get("fps_choice", WAN21_FPS_CHOICES[0]))
-        clean["duration_sec"] = round(clean["frames"] / float(NATIVE_WAN_FPS), 1)
+        clean["duration_sec"] = clean["frames"] / NATIVE_WAN_FPS
         clean["seed"] = int(clean.get("seed", 42))
         return clean
 
@@ -440,7 +440,7 @@ class Wan21Engine(BaseEngine):
                 first_pil = pil_f
             frames_np.append(np.array(pil_f, dtype=np.uint8))
 
-        true_duration_sec = round(len(frames_np) / float(NATIVE_WAN_FPS), 2)
+        true_duration_sec = len(frames_np) / NATIVE_WAN_FPS
         ts = time.strftime("%Y%m%d_%H%M%S")
         uid = uuid.uuid4().hex[:5]
         stem = f"wan21_{ts}_{seed}_{uid}"
@@ -458,13 +458,17 @@ class Wan21Engine(BaseEngine):
         # Langkah 2: Motion Interpolation ke 24 / 32 FPS jika diminta
         clean_fps = cls.parse_target_fps(target_fps)
         if clean_fps > NATIVE_WAN_FPS and shutil.which("ffmpeg"):
+            # Bulatkan ke frame terdekat, tepat setengah dibulatkan ke atas.
+            target_frames = (len(frames_np) * clean_fps + NATIVE_WAN_FPS // 2) // NATIVE_WAN_FPS
             for mode, options in (
                 ("mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1", ["-preset", "fast"]),
                 ("blend", []),
             ):
                 cmd = [
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw_16fps_mp4),
-                    "-vf", f"minterpolate=fps={clean_fps}:mi_mode={mode}",
+                    # Beri minterpolate frame lookahead agar ujung video tidak terpotong.
+                    "-vf", f"tpad=stop_mode=clone:stop=3,minterpolate=fps={clean_fps}:mi_mode={mode}",
+                    "-frames:v", str(target_frames),
                     "-c:v", "libx264", "-crf", "18", *options, "-pix_fmt", "yuv420p", str(final_mp4),
                 ]
                 try:
@@ -472,15 +476,18 @@ class Wan21Engine(BaseEngine):
                     if not final_mp4.is_file() or not final_mp4.stat().st_size:
                         continue
                     # Decode hingga akhir sebelum membuang satu-satunya sumber yang valid.
-                    subprocess.run(
-                        ["ffmpeg", "-v", "error", "-xerror", "-i", str(final_mp4),
+                    checked = subprocess.run(
+                        ["ffmpeg", "-v", "error", "-xerror", "-progress", "pipe:1", "-i", str(final_mp4),
                          "-map", "0:v:0", "-abort_on", "empty_output", "-f", "null", "-"],
                         check=True, capture_output=True,
                     )
+                    counts = re.findall(rb"^frame=\s*(\d+)", checked.stdout, re.MULTILINE)
+                    if not counts or int(counts[-1]) != target_frames:
+                        continue
                 except (OSError, subprocess.CalledProcessError):
                     continue
                 raw_16fps_mp4.unlink()
-                return final_mp4, thumb_jpg, true_duration_sec
+                return final_mp4, thumb_jpg, target_frames / clean_fps
 
         # Ganti juga file parsial yang ditinggalkan FFmpeg saat gagal.
         raw_16fps_mp4.replace(final_mp4)

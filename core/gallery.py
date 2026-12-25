@@ -167,6 +167,8 @@ class GalleryManager:
                 preview = str(jpg_file) if jpg_file.is_file() else str(mp4_file)
                 fps = meta.get("fps", 16)
                 dur = meta.get("duration_sec", "")
+                if isinstance(dur, (float, int)):
+                    dur = f"{dur:.6g}"
                 caption = f"🎬 {eng} · {dur}s @ {fps}fps · seed {seed}"
                 gallery_tuples.append((preview, caption))
                 media_paths.append(str(mp4_file))
@@ -235,8 +237,12 @@ class GalleryManager:
             f"| **Tiled Upscaler** | {upscale_info} |",
         ]
         if meta.get("media_type") == "video":
+            duration = meta.get("duration_sec", "-")
+            if isinstance(duration, (float, int)):
+                duration = f"{duration:.6g}"
+            label = "frame output" if "source_frames" in meta else "Base Frames"
             rows.append(
-                f"| **Durasi & Frame Video** | `{meta.get('frames', 49)}` Base Frames = **{meta.get('duration_sec', '-')} detik** @ `{meta.get('fps', 16)} FPS` |"
+                f"| **Durasi & Frame Video** | `{meta.get('frames', '-')}` {label} · **{duration} detik** @ `{meta.get('fps', 16)} FPS` |"
             )
 
         rows.append(f"\n**Positive Prompt:**\n```text\n{meta.get('prompt', '')}\n```")

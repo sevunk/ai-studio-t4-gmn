@@ -312,15 +312,26 @@ class ChromaEngine(BaseEngine):
                 "batch_size": 1,
             },
         }
-        nodes["751"] = {
-            "class_type": "BetaSamplingScheduler",
-            "inputs": {
-                "model": sampler_model_ref,
-                "steps": int(p["steps"]),
-                "alpha": float(p["beta_alpha"]),
-                "beta": float(p["beta_beta"]),
-            },
-        }
+        if p["scheduler"] == "beta":
+            nodes["751"] = {
+                "class_type": "BetaSamplingScheduler",
+                "inputs": {
+                    "model": sampler_model_ref,
+                    "steps": int(p["steps"]),
+                    "alpha": float(p["beta_alpha"]),
+                    "beta": float(p["beta_beta"]),
+                },
+            }
+        else:
+            nodes["751"] = {
+                "class_type": "BasicScheduler",
+                "inputs": {
+                    "model": sampler_model_ref,
+                    "scheduler": str(p["scheduler"]),
+                    "steps": int(p["steps"]),
+                    "denoise": 1.0,
+                },
+            }
         nodes["747"] = {
             "class_type": "SamplerCustomAdvanced",
             "inputs": {
