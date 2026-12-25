@@ -1,0 +1,141 @@
+name: Build tela-cli Linux sm_75 (Tesla T4)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tela_ref:
+        description: "Tag or commit of sfumato-ai/tela to build"
+        required: true
+        default: "v0.6.0"
+        type: string
+      cuda_ver:
+        description: "CUDA Toolkit version (12.8 recommended for Colab T4 compatibility)"
+        required: true
+        default: "12.8"
+        type: choice
+        options:
+          - "12.8"
+          - "13.0"
+      release_tag:
+        description: "GitHub Release tag in this repo (leave empty to use tela-<tela_ref>-sm75)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-sm75:
+    name: Build tela-cli (${{ inputs.tela_ref }} / sm_75 / CUDA ${{ inputs.cuda_ver }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Free disk space on runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Clone sfumato-ai/tela (${{ inputs.tela_ref }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ inputs.tela_ref }}" https://github.com/sfumato-ai/tela.git tela-src
+          git -C tela-src rev-parse HEAD
+
+      - name: Install g++-13, Ninja, CMake >= 3.28, and CUDA ${{ inputs.cuda_ver }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CUDA_VER="${{ inputs.cuda_ver }}"
+          CUDA_PKG="${CUDA_VER//./-}"
+
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common wget gnupg ca-certificates ninja-build
+
+          # g++-13 from Ubuntu Toolchain PPA
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-13 gcc-13
+
+          # CMake >= 3.28 required by native/CMakeLists.txt
+          python3 -m pip install --upgrade "cmake>=3.28,<4.0"
+          cmake --version
+
+          # NVIDIA CUDA Ubuntu 22.04 APT repo
+          wget -qO /tmp/cuda-keyring.deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i /tmp/cuda-keyring.deb
+          sudo apt-get update
+          sudo apt-get install -y \
+            "cuda-nvcc-${CUDA_PKG}" \
+            "cuda-cudart-dev-${CUDA_PKG}" \
+            "libcublas-dev-${CUDA_PKG}" \
+            "cuda-nvml-dev-${CUDA_PKG}"
+
+          "/usr/local/cuda-${CUDA_VER}/bin/nvcc" --version
+          echo "/usr/local/cuda-${CUDA_VER}/bin" >> "$GITHUB_PATH"
+          echo "CC=gcc-13" >> "$GITHUB_ENV"
+          echo "CXX=g++-13" >> "$GITHUB_ENV"
+          echo "CUDAHOSTCXX=g++-13" >> "$GITHUB_ENV"
+          echo "CUDACXX=/usr/local/cuda-${CUDA_VER}/bin/nvcc" >> "$GITHUB_ENV"
+
+      - name: Configure CMake for Turing sm_75
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S tela-src/native -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CUDA_ARCHITECTURES=75 \
+            -DCMAKE_C_COMPILER=gcc-13 \
+            -DCMAKE_CXX_COMPILER=g++-13 \
+            -DCMAKE_CUDA_HOST_COMPILER=g++-13 \
+            -DTELA_TESTS=OFF \
+            -DTELA_ROOFLINE_BENCH=OFF
+
+      - name: Build tela-cli (sm_75)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build --target tela-cli --parallel "$(nproc)"
+          ls -lh build/tela-cli
+          ldd build/tela-cli || true
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          CUDA_TAG="cu${{ inputs.cuda_ver }}"
+          CUDA_TAG="${CUDA_TAG//./}"
+          ARCHIVE="tela-cli-linux-x86_64-sm75-${CUDA_TAG}.tar.gz"
+          mkdir -p dist
+          cp build/tela-cli dist/tela-cli
+          chmod +x dist/tela-cli
+          if [[ -f tela-src/LICENSE ]]; then
+            cp tela-src/LICENSE dist/LICENSE
+          fi
+          tar -czf "${ARCHIVE}" -C dist .
+          sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256"
+          cat "${ARCHIVE}.sha256"
+          echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+
+          TAG="${{ inputs.release_tag }}"
+          if [[ -z "${TAG}" ]]; then
+            TAG="tela-${{ inputs.tela_ref }}-sm75"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "tela-cli ${{ inputs.tela_ref }} (Linux x86_64 sm_75 / Tesla T4)"
+          body: |
+            Precompiled `tela-cli` from `sfumato-ai/tela` (`${{ inputs.tela_ref }}`) targeting NVIDIA Turing `sm_75` (Tesla T4 / RTX 20-series) with CUDA ${{ inputs.cuda_ver }}.
+
+            Built via GitHub Actions without GPU using `-DCMAKE_CUDA_ARCHITECTURES=75`. Retains upstream `LICENSE`.
+          files: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
