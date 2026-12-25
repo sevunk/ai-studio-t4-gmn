@@ -100,8 +100,8 @@ jobs:
         run: |
           set -euo pipefail
           cmake --build build --target tela-cli --parallel "$(nproc)"
-          ls -lh build/tela-cli
-          ldd build/tela-cli || true
+          ls -lh build/tela
+          ldd build/tela || true
 
       - name: Package release archive
         shell: bash
@@ -111,7 +111,7 @@ jobs:
           CUDA_TAG="${CUDA_TAG//./}"
           ARCHIVE="tela-cli-linux-x86_64-sm75-${CUDA_TAG}.tar.gz"
           mkdir -p dist
-          cp build/tela-cli dist/tela-cli
+          cp build/tela dist/tela-cli
           chmod +x dist/tela-cli
           if [[ -f tela-src/LICENSE ]]; then
             cp tela-src/LICENSE dist/LICENSE
