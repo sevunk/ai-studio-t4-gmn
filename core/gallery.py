@@ -94,6 +94,14 @@ class GalleryManager:
         self.gallery_dir.mkdir(parents=True, exist_ok=True)
         ts = time.strftime("%Y%m%d_%H%M%S")
         stem = f"{engine_id}_{ts}_{seed}_{uuid.uuid4().hex[:5]}"
+        # Encoder Wan sudah membuat pasangan MP4/JPEG di galeri dengan nama unik.
+        if (
+            mp4_src_path.is_file()
+            and mp4_src_path.parent.resolve() == self.gallery_dir.resolve()
+            and thumbnail_jpg_src_path == mp4_src_path.with_suffix(".jpg")
+            and not mp4_src_path.with_suffix(".json").exists()
+        ):
+            stem = mp4_src_path.stem
         mp4_dst = self.gallery_dir / f"{stem}.mp4"
         jpg_dst = self.gallery_dir / f"{stem}.jpg"
         json_path = self.gallery_dir / f"{stem}.json"
@@ -260,18 +268,14 @@ class GalleryManager:
         return deleted
 
     def export_all_to_zip(self) -> Optional[Path]:
-        """Membungkus seluruh isi asli `/content/Studio_Gallery` (tanpa file cache `.thumb.jpg`) ke dalam satu file `.zip`."""
-        valid_exts = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".json"}
-        files = [
-            p
-            for p in self.gallery_dir.iterdir()
-            if (
-                p.is_file()
-                and p.suffix.lower() in valid_exts
-                and not p.name.startswith("_raw_")
-                and not p.name.endswith(".thumb.jpg")
-            )
-        ]
+        """Ekspor hanya entri galeri aktif, tanpa cache atau salinan lama tanpa metadata."""
+        _, media_paths, _ = self.list_items()
+        files: List[Path] = []
+        for media_path in media_paths:
+            media = Path(media_path)
+            files.extend((media, media.with_suffix(".json")))
+            if media.suffix == ".mp4" and media.with_suffix(".jpg").is_file():
+                files.append(media.with_suffix(".jpg"))
         if not files:
             return None
 

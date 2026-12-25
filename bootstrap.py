@@ -106,9 +106,12 @@ def install_system_packages() -> None:
 
 def setup_comfyui_core(comfy_dir: Path = COMFY_DIR) -> None:
     """Meng-clone ComfyUI dan menyalin extra_model_paths.yaml."""
-    if not (comfy_dir / "main.py").exists():
-        if comfy_dir.exists():
-            shutil.rmtree(comfy_dir, ignore_errors=True)
+    if not (comfy_dir / "main.py").is_file():
+        if comfy_dir.exists() and (not comfy_dir.is_dir() or any(comfy_dir.iterdir())):
+            raise RuntimeError(
+                f"Instalasi ComfyUI tidak lengkap di {comfy_dir}. "
+                "Pulihkan main.py atau pilih folder kosong dengan STUDIO_COMFY_DIR."
+            )
         print(f"[SETUP] Meng-clone ComfyUI ke {comfy_dir}...", flush=True)
         run_cmd(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(comfy_dir)])
     else:

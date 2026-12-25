@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import gradio as gr
+import imageio.v3 as iio
 from PIL import Image
 
 from config.catalog import (
@@ -1591,15 +1592,18 @@ def build_fooocus_studio_app(
                     mp4_tmp, jpg_tmp, true_dur = Wan21Engine.encode_frames_to_mp4(
                         frame_bytes_list=frame_bytes_list,
                         target_fps=target_fps,
-                        output_dir=GALLERY_DIR,
+                        output_dir=gal_mgr.gallery_dir,
                         seed=actual_seed,
                     )
+                    actual_fps = round(iio.immeta(mp4_tmp, plugin="FFMPEG")["fps"])
+                    if actual_fps != target_fps:
+                        gr.Warning(f"Interpolasi {target_fps} FPS gagal. Video disimpan pada {actual_fps} FPS.")
 
                     active_loras = [
                         {"name": n, "strength": s}
                         for n, s in BaseEngine.filter_custom_loras(lora_slots)
                     ]
-                    saved_mp4, _, _ = gal_mgr.save_video_item(
+                    saved_mp4, saved_jpg, _ = gal_mgr.save_video_item(
                         mp4_src_path=mp4_tmp,
                         thumbnail_jpg_src_path=jpg_tmp,
                         engine_id=eng_id,
@@ -1611,7 +1615,7 @@ def build_fooocus_studio_app(
                             "width": clean_p["width"],
                             "height": clean_p["height"],
                             "frames": clean_p["frames"],
-                            "fps": target_fps,
+                            "fps": actual_fps,
                             "duration_sec": true_dur,
                             "steps": clean_p["steps"],
                             "cfg": clean_p["cfg"],
@@ -1635,16 +1639,16 @@ def build_fooocus_studio_app(
                         s2_sub=f"Wan 14B ({clean_p['steps']} Steps, Lightx2v {wan_lightx2v_str})",
                         s3_state="done",
                         s3_val=f"✔️ {timings['t_stage3']}s",
-                        s3_sub=f"{true_dur}s Video @ {target_fps} FPS",
+                        s3_sub=f"{true_dur}s Video @ {actual_fps} FPS",
                         banner_msg=(
                             f"✅ Video Wan 2.1 selesai dalam {timings['total_elapsed_sec']} detik · "
-                            f"Durasi: {true_dur} dtk ({target_fps} FPS) · Seed: {actual_seed}"
+                            f"Durasi: {true_dur} dtk ({actual_fps} FPS) · Seed: {actual_seed}"
                         ),
                     )
                     return (
                         gr.update(visible=False),
                         gr.update(visible=True, value=str(saved_mp4)),
-                        str(jpg_tmp) if jpg_tmp.is_file() else "",
+                        str(saved_jpg) if saved_jpg else "",
                         stepper_done,
                         render_telemetry_bar_html(backend_mgr, eng_id),
                     )
