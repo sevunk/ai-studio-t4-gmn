@@ -130,6 +130,85 @@ class CallbackTests(unittest.TestCase):
             self.assertEqual(graph["12"]["inputs"]["model"], ["15", 0])
         self.assertEqual(query.call_count, 2)
 
+    def test_preflight_before_start(self):
+        for engine, args in (("qwen21", dict(unet_name="missing.gguf")),
+                             ("anima", dict(use_lazycache=True, steps=16, clip_name="missing.pt")),
+                             ("qwen21", dict(width="invalid")),
+                             ("qwen21", dict(qwen_img1="missing_reference.png"))):
+            with self.subTest(engine=engine, args=args), patch("builtins.print"):
+                self.backend.start.reset_mock()
+                self.dl.download_spec.reset_mock()
+                result = self.generate(engine, **args)
+                self.backend.start.assert_not_called()
+                self.dl.download_spec.assert_not_called()
+                self.backend.execute_workflow.assert_not_called()
+                self.assertIn("gagal", result[3])
+
+    def test_stop_during_startup(self):
+        def stop(**kw):
+            self.backend.is_ready.return_value = True
+            self.events["on_stop_execution"].fn("qwen21")
+        self.backend.start.side_effect = stop
+        with patch.object(self.backend, "has_node") as probe:
+            self.generate("qwen21", use_lazycache=True, steps=16)
+        self.backend.start.assert_called_once()
+        self.backend.execute_workflow.assert_not_called()
+        self.dl.download_spec.assert_not_called()
+        probe.assert_not_called()
+
+    def test_stop_before_next_download(self):
+        self.dl.download_spec.side_effect = lambda spec: self.events["on_stop_execution"].fn("anima")
+        self.generate(batch_count=2)
+        self.dl.download_spec.assert_called_once()
+        self.backend.execute_workflow.assert_not_called()
+
+    def test_auto_dropdown_and_manual_override(self):
+        event = self.events["on_wangp_profile_change"]
+        dropdown = event.inputs[0]
+        self.assertIn(("Auto", "auto"), dropdown.choices)
+        self.assertEqual(dropdown.value, "auto")
+        mm = self.backend.memory_manager
+        self.addCleanup(mm.set_profile, "auto")
+        event.fn("profile_2_lowram", "anima")
+        for eng in ("anima", "wan21", "moss"):
+            self.assertEqual(self.events["on_engine_change"].fn(eng)[33]["value"], "profile_2_lowram")
+            self.assertIn("--lowvram", mm.get_comfy_launch_flags(eng))
+        event.fn("auto", "wan21")
+        self.assertIsNone(mm.manual_profile_id)
+        self.assertEqual(mm.active_profile_id, "profile_2_lowram")
+        for eng, low in (("anima", False), ("wan21", True), ("anima", False)):
+            self.assertEqual(self.events["on_engine_change"].fn(eng)[33]["value"], "auto")
+            self.assertEqual("--lowvram" in mm.get_comfy_launch_flags(eng), low)
+
+    def test_stop_other_session_during_startup(self):
+        def start(**kw):
+            self.events["on_stop_execution"].fn("qwen21", ui.gr.Request(session_hash="other"))
+            self.backend.is_ready.return_value = True
+        self.backend.start.side_effect = start
+        with patch.object(self.backend, "has_node", return_value=True):
+            self.generate("qwen21", request=ui.gr.Request(session_hash="owner"))
+        self.backend.interrupt.assert_not_called()
+        self.backend.execute_workflow.assert_called_once()
+        self.assertIn("15", self.backend.execute_workflow.call_args.kwargs["workflow"])
+
+    def test_catalog_aliases_no_duplicate(self):
+        from dataclasses import replace
+        from config.catalog import check_file_installed
+        catalog = ui.ENGINE_CATALOG["anima"]
+        specs = [replace(spec, min_bytes=4) for spec in catalog["files"]]
+        aliases = {"diffusion_models": "unet", "text_encoders": "clip"}
+        for spec in specs:
+            folder = aliases.get(spec.subdir, spec.subdir)
+            dest = self.dl.models_root / folder / spec.filename
+            dest.write_bytes(b"test")
+            self.addCleanup(dest.unlink)
+            self.assertEqual(check_file_installed(spec, self.dl.models_root), (True, dest))
+        with patch.dict(catalog, files=specs):
+            result = self.generate("anima")
+        self.backend.execute_workflow.assert_called_once()
+        self.assertTrue(result[2], result[3])
+        self.dl.download_spec.assert_not_called()
+
 
 class MemoryTests(unittest.TestCase):
     def setUp(self):

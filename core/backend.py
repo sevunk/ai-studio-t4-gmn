@@ -164,11 +164,13 @@ class HeadlessComfyManager:
                 f"ComfyUI melewati batas waktu startup {timeout_sec}s. Log:\n{self.get_recent_logs(50)}"
             )
 
-    def restart(self, engine_id: Optional[str] = None) -> str:
+    def restart(self, engine_id: Optional[str] = None, cancelled: Optional[threading.Event] = None) -> str:
         """Me-restart penuh server Headless ComfyUI dan mengosongkan RAM/VRAM."""
         self.stop()
         self.active_engine_id = None
         self.memory_manager.active_engine_id = None
+        if cancelled is not None and cancelled.is_set():
+            raise InterruptedError("Generate dibatalkan.")
         self.start(engine_id=engine_id, force_restart=False)
         return "Server Headless ComfyUI berhasil di-restart dan memori telah disegarkan."
 
@@ -231,7 +233,9 @@ class HeadlessComfyManager:
             self.memory_manager.active_engine_id = None
         return f"RAM & VRAM dibersihkan ({status_note}, C++ malloc_trim={'OK' if trimmed else 'N/A'})."
 
-    def prepare_for_engine(self, requested_engine_id: str) -> Tuple[bool, str]:
+    def prepare_for_engine(
+        self, requested_engine_id: str, cancelled: Optional[threading.Event] = None
+    ) -> Tuple[bool, str]:
         """
         Menjalankan Engine Transition Guard, C++ Page-Cache Eviction (`POSIX_FADV_DONTNEED`),
         Pre-Flight System RAM Watchdog, serta auto-restart daemon bila flag `--lowvram`
@@ -252,7 +256,10 @@ class HeadlessComfyManager:
                     f"[COMFYUI] Mengganti mode daemon ke {mode_label} untuk engine '{requested_engine_id}'...",
                     flush=True,
                 )
-                self.restart(engine_id=requested_engine_id)
+                if cancelled is not None and cancelled.is_set():
+                    self.memory_manager.active_engine_id = self.active_engine_id
+                    raise InterruptedError("Generate dibatalkan.")
+                self.restart(engine_id=requested_engine_id, cancelled=cancelled)
                 flushed = True
                 msg = f"{msg} | Daemon di-restart ke {mode_label}."
 
@@ -361,11 +368,19 @@ class HeadlessComfyManager:
         4. Sequential Flush (jika `Profile 2: Low-RAM Sequential Stage` aktif)
         Mengembalikan `(daftar_bytes_output_image_atau_frame, dict_waktu_tahap)`.
         """
+        def check_cancelled():
+            if cancelled is not None and cancelled.is_set():
+                raise InterruptedError("Generate dibatalkan.")
+
+        check_cancelled()
         if not self.is_ready():
+            check_cancelled()
             self.start(engine_id=engine_id)
+        check_cancelled()
 
         # 1. Jalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
-        self.prepare_for_engine(engine_id)
+        self.prepare_for_engine(engine_id, cancelled=cancelled)
+        check_cancelled()
 
         import websocket
 
@@ -390,6 +405,7 @@ class HeadlessComfyManager:
                 tail_log = self.get_recent_logs(30)
                 print("[AUTO-HEAL] Daemon ComfyUI terdeteksi berhenti! Menyalakan ulang...", flush=True)
                 trim_native_memory()
+                check_cancelled()
                 self.start(engine_id=engine_id, force_restart=True)
                 raise RuntimeError(
                     "Daemon ComfyUI sempat terhenti (kemungkinan kehabisan memori/OOM) dan telah "
@@ -416,8 +432,7 @@ class HeadlessComfyManager:
             ws = connect()
             if ws is None:
                 raise ConnectionError("Gagal membuka WebSocket ComfyUI. Workflow belum dikirim.")
-            if cancelled is not None and cancelled.is_set():
-                raise InterruptedError("Generate dibatalkan.")
+            check_cancelled()
             payload = json.dumps({"prompt": workflow, "client_id": client_id}).encode("utf-8")
             req = urllib.request.Request(
                 f"{self.http_url}/prompt",
@@ -425,6 +440,7 @@ class HeadlessComfyManager:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
+            check_cancelled()
             try:
                 with urllib.request.urlopen(req, timeout=45) as resp:
                     resp_data = json.loads(resp.read().decode("utf-8"))

@@ -199,6 +199,7 @@ def render_telemetry_bar_html(
     eng_meta = ENGINE_CATALOG.get(engine_id, ENGINE_CATALOG["anima"])
     eng_short = str(eng_meta.get("short_name", engine_id))
     snap = backend.get_telemetry_snapshot(current_engine_label=eng_short)
+    snap["wangp_profile"] = WANGP_PROFILES[backend.memory_manager.profile_for_engine(engine_id)].short_badge
 
     vram_pct = snap["vram_pct"]
     ram_pct = snap["ram_pct"]
@@ -383,7 +384,7 @@ def build_fooocus_studio_app(
     engine_radio_choices = [
         (str(ENGINE_CATALOG[eid]["display_name"]), eid) for eid in MAIN_ENGINE_IDS
     ]
-    wangp_profile_choices = [
+    wangp_profile_choices = [("Auto", "auto")] + [
         (prof.display_name, pid) for pid, prof in WANGP_PROFILES.items()
     ]
 
@@ -886,7 +887,7 @@ def build_fooocus_studio_app(
                                     gr.Dropdown,
                                     label="🧠 WanGP Memory Profile (mmgp + C++ Native Allocator)",
                                     choices=wangp_profile_choices,
-                                    value=backend_mgr.memory_manager.active_profile_id,
+                                    value=backend_mgr.memory_manager.manual_profile_id or "auto",
                                 )
                                 with gr.Row():
                                     steps_slider = _safe_component(
@@ -1174,7 +1175,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras, value="(None)"),
                 # 33-36. Status On-Demand & WanGP Profile & Telemetry Bar & Stepper
                 format_on_demand_status_md(eng_id),
-                gr.update(value=backend_mgr.memory_manager.profile_for_engine(eng_id)),
+                gr.update(value=backend_mgr.memory_manager.manual_profile_id or "auto"),
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
                     banner_msg=(
@@ -1387,7 +1388,10 @@ def build_fooocus_studio_app(
 
         def on_wangp_profile_change(profile_id: str, selected_eng_val: str):
             eng_id = resolve_engine_id(selected_eng_val)
-            prof = backend_mgr.memory_manager.set_profile(profile_id)
+            mm = backend_mgr.memory_manager
+            mm.set_profile(profile_id)
+            mm.active_profile_id = mm.profile_for_engine(eng_id)
+            prof = mm.active_profile
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(banner_msg=f"🧠 WanGP Memory Profile diubah ke: {prof.display_name}"),
@@ -1439,28 +1443,33 @@ def build_fooocus_studio_app(
             eng_id = resolve_engine_id(selected_eng_val)
             if not img_path or not Path(img_path).is_file():
                 raise gr.Error("Unggah gambar atau klik 'Kirim Hasil Terakhir ke Upscaler' terlebih dahulu.")
+            if upscaler_model not in UPSCALER_CATALOG:
+                raise gr.Error("Pilih model upscaler yang tersedia.")
 
-            # Pastikan model upscaler terunduh
-            if upscaler_model in UPSCALER_CATALOG:
-                spec = UPSCALER_CATALOG[upscaler_model]
-                ok, _ = check_file_installed(spec, MODELS_DIR)
-                if not ok:
-                    progress(0.05, desc=f"Mengunduh model upscaler {upscaler_model}...")
-                    dl_mgr.download_upscaler(upscaler_model)
-
-            up_eng = engines["upscaler"]
-            wf = up_eng.build_workflow(
-                {
-                    "input_image": img_path,
-                    "upscaler_model": upscaler_model,
-                    "upscale_factor": scale_str,
-                }
-            )
             session = request.session_hash if request else None
             cancelled = threading.Event()
             with job_lock:
                 active_jobs[session] = cancelled
             try:
+                up_eng = engines["upscaler"]
+                wf = up_eng.build_workflow(
+                    {
+                        "input_image": img_path,
+                        "upscaler_model": upscaler_model,
+                        "upscale_factor": scale_str,
+                    }
+                )
+                # Pastikan model upscaler terunduh
+                spec = UPSCALER_CATALOG[upscaler_model]
+                ok, _ = check_file_installed(spec, MODELS_DIR)
+                if not ok:
+                    progress(0.05, desc=f"Mengunduh model upscaler {upscaler_model}...")
+                    if cancelled.is_set():
+                        raise InterruptedError("Upscale dibatalkan.")
+                    dl_mgr.download_upscaler(upscaler_model)
+
+                if cancelled.is_set():
+                    raise InterruptedError("Upscale dibatalkan.")
                 out_bytes_list, timings = backend_mgr.execute_workflow(
                     engine_id="upscaler",
                     workflow=wf,
@@ -1504,7 +1513,7 @@ def build_fooocus_studio_app(
                 render_telemetry_bar_html(backend_mgr, eng_id),
             )
 
-        def ensure_workflow_models(eng_id, workflow, progress):
+        def missing_workflow_models(eng_id, workflow):
             # Validasi semua override sebelum mengunduh bobot bawaan yang dipakai.
             specs = list(ENGINE_CATALOG[eng_id]["files"]) + list(UPSCALER_CATALOG.values())
             required = set()
@@ -1528,8 +1537,15 @@ def build_fooocus_studio_app(
             for folder, name in required:
                 if name not in list_local_models(folder, MODELS_DIR):
                     raise FileNotFoundError(f"Model lokal tidak tersedia atau belum lengkap: {folder}/{name}")
+            return missing
+
+        def download_missing(missing, progress, cancelled):
             for spec in missing:
+                if cancelled.is_set():
+                    raise InterruptedError("Generate dibatalkan.")
                 progress(0.02, desc=f"Mengunduh {spec.filename}...")
+                if cancelled.is_set():
+                    raise InterruptedError("Generate dibatalkan.")
                 dl_mgr.download_spec(spec)
 
         def on_main_generate(
@@ -1624,7 +1640,7 @@ def build_fooocus_studio_app(
                     }
                     clean_p = eng.sanitize_params(params)
                     workflow = eng.build_workflow(params)
-                    ensure_workflow_models(eng_id, workflow, progress)
+                    download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generate dibatalkan.")
@@ -1707,10 +1723,12 @@ def build_fooocus_studio_app(
                 total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
                 used_seeds: List[int] = []
 
-                if (eng_id == "qwen21" or use_lazycache) and not backend_mgr.is_ready():
-                    backend_mgr.start(engine_id=eng_id)
-                has_lazy = use_lazycache and backend_mgr.has_node("LazyCache")
-                has_qwen_c = eng_id == "qwen21" and backend_mgr.has_node("QwenImage21Cache")
+                has_lazy = use_lazycache
+                has_qwen_c = eng_id == "qwen21"
+                if has_qwen_c:
+                    for ref in (qwen_img1, qwen_img2, qwen_img3):
+                        if isinstance(ref, (str, Path)) and ref and not Path(ref).is_file():
+                            raise FileNotFoundError(f"File gambar referensi tidak ditemukan: {ref}")
 
                 for idx in range(count):
                     if cancelled.is_set():
@@ -1760,9 +1778,22 @@ def build_fooocus_studio_app(
                         "upscale_factor": upscale_scale_str,
                     }
                     clean_p = eng.sanitize_params(params)
+                    if idx == 0 and (has_lazy or has_qwen_c):
+                        if not backend_mgr.is_ready():
+                            # Validasi lokal tanpa menyalin gambar referensi dua kali.
+                            preview = eng.build_workflow(dict(params, ref_img1=None, ref_img2=None, ref_img3=None))
+                            missing_workflow_models(eng_id, preview)
+                            if cancelled.is_set():
+                                raise InterruptedError("Generate dibatalkan.")
+                            backend_mgr.start(engine_id=eng_id)
+                            if cancelled.is_set():
+                                raise InterruptedError("Generate dibatalkan.")
+                        has_lazy = has_lazy and backend_mgr.has_node("LazyCache")
+                        has_qwen_c = has_qwen_c and backend_mgr.has_node("QwenImage21Cache")
+                        params.update(has_lazycache=has_lazy, has_qwen_cache=has_qwen_c)
                     workflow = eng.build_workflow(params)
                     if idx == 0:
-                        ensure_workflow_models(eng_id, workflow, progress)
+                        download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generate dibatalkan.")
