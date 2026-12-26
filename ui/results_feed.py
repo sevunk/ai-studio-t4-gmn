@@ -9,13 +9,23 @@ from uuid import uuid4
 import gradio as gr
 
 PAGE_SIZE = 24
-ENGINES = {
+# Active engines selectable for generation (plus the standalone upscaler).
+ACTIVE_ENGINES = {
     "anima": "Anima 2B Turbo v1.2", "moss": "MOSS Image SFT 5B",
     "qwen21": "Qwen Image 2.1 Turbo", "krea2": "Krea 2 Turbo 12B",
-    "chroma": "Chroma1 HD", "z_image": "Z-Image Turbo",
-    "flux_fusion": "Flux Fusion V2", "wan21": "Wan 2.1 I2V",
+    "z_image": "Z-Image Turbo", "wan21": "Wan 2.1 I2V",
     "upscaler": "Standalone Upscaler",
 }
+# Retired engines: historical media keeps its original label and stays
+# viewable/filterable/downloadable/deletable/exportable, but these IDs are
+# never selectable for generation.
+HISTORICAL_ENGINES = {
+    "chroma": "Chroma1 HD",
+    "flux_fusion": "Flux Fusion V2",
+}
+RETIRED_ENGINE_IDS = frozenset(HISTORICAL_ENGINES)
+# Display/filter labels for every engine that may appear in saved media.
+ENGINES = {**ACTIVE_ENGINES, **HISTORICAL_ENGINES}
 ICONS = {
     "studio": "M4 5h16v14H4z M10 5v14",
     "grid": "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
@@ -65,6 +75,10 @@ class Item:
     @property
     def engine(self):
         return str(self.meta.get("engine_id", "unknown"))
+
+    @property
+    def retired(self):
+        return self.engine in RETIRED_ENGINE_IDS
 
     @property
     def name(self):

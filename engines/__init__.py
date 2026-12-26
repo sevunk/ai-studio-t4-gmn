@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Auto-Registry semua class Engine (`engines/__init__.py`)
-Menyediakan akses terpusat ke 8 Engine Utama + 1 Spandrel Tiled Upscaler Engine.
+Menyediakan akses terpusat ke 6 Engine Utama + 1 Spandrel Tiled Upscaler Engine.
 """
 
 from pathlib import Path
@@ -10,8 +10,6 @@ from typing import Dict, List, Type
 from config.catalog import COMFY_DIR
 from engines.anima_engine import AnimaEngine
 from engines.base import BaseEngine
-from engines.chroma_engine import ChromaEngine
-from engines.flux_fusion_engine import FluxFusionEngine
 from engines.krea2_engine import Krea2Engine
 from engines.moss_engine import MossEngine
 from engines.qwen21_engine import Qwen21Engine
@@ -24,9 +22,7 @@ ENGINE_CLASSES: Dict[str, Type[BaseEngine]] = {
     "moss": MossEngine,
     "qwen21": Qwen21Engine,
     "krea2": Krea2Engine,
-    "chroma": ChromaEngine,
     "z_image": ZImageEngine,
-    "flux_fusion": FluxFusionEngine,
     "wan21": Wan21Engine,
     "upscaler": UpscalerEngine,
 }
@@ -36,11 +32,13 @@ MAIN_ENGINE_IDS: List[str] = [
     "moss",
     "qwen21",
     "krea2",
-    "chroma",
     "z_image",
-    "flux_fusion",
     "wan21",
 ]
+
+# Engine yang sudah dipensiunkan: ID dan nama tampil lamanya tidak boleh
+# diam-diam ter-resolve ke engine aktif mana pun.
+RETIRED_ENGINE_TOKENS = ("chroma", "flux_fusion", "flux-fusion", "flux fusion", "anibaaal")
 
 
 def create_engine_registry(comfy_dir: Path = COMFY_DIR) -> Dict[str, BaseEngine]:
@@ -49,11 +47,19 @@ def create_engine_registry(comfy_dir: Path = COMFY_DIR) -> Dict[str, BaseEngine]
 
 
 def resolve_engine_id(id_or_display_name: str) -> str:
-    """Menerjemahkan `display_name` atau `engine_id` menjadi `engine_id` kanonik."""
+    """Menerjemahkan `display_name` atau `engine_id` menjadi `engine_id` kanonik.
+
+    Engine pensiun dan input tak dikenal menimbulkan ValueError agar tidak
+    pernah diam-diam menjalankan engine lain.
+    """
     key = str(id_or_display_name).strip()
     if key in ENGINE_CLASSES:
         return key
     lower = key.lower()
+    if any(token in lower for token in RETIRED_ENGINE_TOKENS):
+        raise ValueError(
+            f"Engine '{id_or_display_name}' sudah dipensiunkan dan tidak lagi didukung."
+        )
     for eng_id, cls in ENGINE_CLASSES.items():
         if eng_id in lower or cls.display_name.lower() == lower:
             return eng_id
@@ -65,17 +71,13 @@ def resolve_engine_id(id_or_display_name: str) -> str:
         return "qwen21"
     if "krea" in lower:
         return "krea2"
-    if "chroma" in lower:
-        return "chroma"
     if "z-image" in lower or "z_image" in lower or "tongyi" in lower:
         return "z_image"
-    if "flux" in lower or "fusion" in lower or "anibaaal" in lower:
-        return "flux_fusion"
     if "wan" in lower:
         return "wan21"
     if "upscale" in lower:
         return "upscaler"
-    return "anima"
+    raise ValueError(f"Engine '{id_or_display_name}' tidak dikenal.")
 
 
 __all__ = [
@@ -84,13 +86,12 @@ __all__ = [
     "MossEngine",
     "Qwen21Engine",
     "Krea2Engine",
-    "ChromaEngine",
     "ZImageEngine",
-    "FluxFusionEngine",
     "Wan21Engine",
     "UpscalerEngine",
     "ENGINE_CLASSES",
     "MAIN_ENGINE_IDS",
+    "RETIRED_ENGINE_TOKENS",
     "WAN21_FPS_CHOICES",
     "QUICK_MOTION_TAGS",
     "create_engine_registry",

@@ -6,7 +6,7 @@ A Gradio workspace for image generation, multi-image editing, image-to-video and
 
 ## Features
 
-- Seven image engines and one image-to-video engine in a single workspace.
+- Five image engines and one image-to-video engine in a single workspace.
 - Image editing with up to three Qwen references; Wan 2.1 video generation from a start frame.
 - Standalone and automatic tiled upscaling with four model options.
 - A responsive studio with a scrollable generation feed, masonry gallery, full-resolution viewer, metadata and parameter reuse.
@@ -33,9 +33,7 @@ The table lists the default model bundles and their estimated download sizes, **
 | MOSS-Image-SFT 5B | Text-to-image | MOSS-Image INT8 ConvRot, nif0 Qwen3.5 9B W4A8, FLUX.2 VAE FP32, `lora_latest` (0.7) | 12.37 GB |
 | Qwen-Image 2.1 Turbo 7B | Text-to-image, multi-image editing | INT8 ConvRot, Qwen3-VL 8B W4A8, RGBA VAE | 14.25 GB |
 | Krea 2 Turbo 12B | Text-to-image | `Krea-2-Turbo-Q4_K_M-4.93bpw.gguf`, Qwen3-VL 4B FP8, Qwen Image VAE | 13.39 GB |
-| Chroma1-HD 8.9B | Text-to-image | `Chroma1-HD-Q5_K_M.gguf`, Chroma1-Flash r12 8-step LoRA, T5-XXL FP8, AE | 12.32 GB |
 | Z-Image-Turbo 6B | Text-to-image | INT8 ConvRot, Qwen3 4B FP8, AE | 12.16 GB |
-| Flux-Fusion V2 12B | Text-to-image | `FluxFusionV2-Q4_K_M.gguf`, T5-XXL FP8, CLIP-L, AE | 12.66 GB |
 | Wan 2.1 I2V 14B 480p | Image-to-video | `wan2.1-i2v-14b-480p-Q4_K_S.gguf`, UMT5-XXL Q4_K_M, LightX2V 4-step LoRA, CLIP Vision H | 16.31 GB |
 
 ### Upscalers

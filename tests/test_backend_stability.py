@@ -298,13 +298,13 @@ class CallbackTests(unittest.TestCase):
         self.addCleanup(mm.set_profile, "auto")
         event.fn("profile_2_lowram", "anima")
         for eng in ("anima", "wan21", "moss"):
-            self.assertEqual(self.events["on_engine_change"].fn(eng)[33]["value"], "profile_2_lowram")
+            self.assertEqual(self.events["on_engine_change"].fn(eng)[29]["value"], "profile_2_lowram")
             self.assertIn("--lowvram", mm.get_comfy_launch_flags(eng))
         event.fn("auto", "wan21")
         self.assertIsNone(mm.manual_profile_id)
         self.assertEqual(mm.active_profile_id, "profile_2_lowram")
         for eng, low in (("anima", False), ("wan21", True), ("anima", False)):
-            self.assertEqual(self.events["on_engine_change"].fn(eng)[33]["value"], "auto")
+            self.assertEqual(self.events["on_engine_change"].fn(eng)[29]["value"], "auto")
             self.assertEqual("--lowvram" in mm.get_comfy_launch_flags(eng), low)
 
     def test_stop_other_session_during_startup(self):
@@ -401,14 +401,14 @@ class CallbackTests(unittest.TestCase):
         for seed in (2**31-2, 2**53-1, 2**64-3):
             for _ in range(2):
                 self.backend.execute_workflow.reset_mock()
-                self.generate("chroma", seed=seed, batch_count=3)
-                seeds = [c.kwargs["workflow"]["718"]["inputs"]["noise_seed"]
+                self.generate("anima", seed=seed, batch_count=3)
+                seeds = [c.kwargs["workflow"]["9"]["inputs"]["seed"]
                          for c in self.backend.execute_workflow.call_args_list]
                 self.assertEqual(seeds, [seed, seed+1, seed+2])
         self.backend.execute_workflow.reset_mock()
         with patch("ui.fooocus_app.random.randint", side_effect=[123, 456]):
-            self.generate("chroma", seed="-1", batch_count=2)
-        self.assertEqual([c.kwargs["workflow"]["718"]["inputs"]["noise_seed"]
+            self.generate("anima", seed="-1", batch_count=2)
+        self.assertEqual([c.kwargs["workflow"]["9"]["inputs"]["seed"]
                           for c in self.backend.execute_workflow.call_args_list], [123, 456])
 
     def test_17_invalid_batch_rejected_before_work(self):
@@ -422,29 +422,6 @@ class CallbackTests(unittest.TestCase):
                 self.assertIn("seed", result[3].lower())
                 self.assertIn("gagal", result[3])
 
-    def test_18_unsupported_scheduler(self):
-        with patch("builtins.print"):
-            result = self.generate("chroma", scheduler="missing_scheduler")
-        self.backend.execute_workflow.assert_not_called()
-        self.dl.download_spec.assert_not_called()
-        self.assertIn("tidak didukung", result[3])
-
-    def test_18_chroma_schedulers(self):
-        for scheduler in ui.SCHEDULER_CHOICES:
-            with self.subTest(scheduler=scheduler):
-                result = self.generate("chroma", scheduler=scheduler, chroma_alpha=.4, chroma_beta=.6)
-                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
-                node = graph["751"]
-                self.assertEqual(graph["747"]["inputs"]["sigmas"], ["751", 0])
-                if scheduler == "beta":
-                    self.assertEqual(node["class_type"], "BetaSamplingScheduler")
-                    self.assertEqual((node["inputs"]["alpha"], node["inputs"]["beta"]), (.4, .6))
-                else:
-                    self.assertEqual(node["class_type"], "BasicScheduler")
-                    self.assertEqual(node["inputs"]["scheduler"], scheduler)
-                    self.assertEqual(node["inputs"]["denoise"], 1.0)
-                meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
-                self.assertEqual(meta["scheduler"], scheduler)
 
 
 class MemoryTests(unittest.TestCase):

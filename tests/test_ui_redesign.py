@@ -147,7 +147,7 @@ class WorkspaceTests(unittest.TestCase):
                      "on_copy_history_params", "on_inspect_history_item", "on_send_selected_to_upscaler",
                      "on_delete_history_item", "on_export_gallery_zip"):
             self.assertFalse(self.events[name].queue)
-        for name, count in (("on_main_generate", 42), ("on_run_standalone_upscale", 4)):
+        for name, count in (("on_main_generate", 39), ("on_run_standalone_upscale", 4)):
             event = self.events[name]
             self.assertEqual(len(event.inputs), count)
             self.assertEqual([type(x).__name__ for x in event.outputs],
@@ -163,11 +163,13 @@ class WorkspaceTests(unittest.TestCase):
             defaults = self.engines[engine].default_params
             self.assertEqual(values[4]["value"], defaults["default_preset"])
             self.assertEqual(values[5]["value"], defaults["default_aspect"])
-            self.assertEqual(values[33]["value"], "auto")
+            self.assertEqual(len(values), 32)
+            self.assertEqual(values[29]["value"], "auto")
             self.assertEqual([u["visible"] for u in values[8:11]],
                              [engine == "wan21", engine != "wan21", engine == "wan21"])
             for key in defaults["presets"]:
                 preset = self.events["on_preset_change"].fn(engine, key)
+                self.assertEqual(len(preset), 10)
                 for index, name in ((0, "steps"), (1, "cfg"), (3, "sampler"), (4, "scheduler")):
                     self.assertEqual(preset[index]["value"], defaults["presets"][key].get(name, defaults[name]))
 

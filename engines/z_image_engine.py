@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-6. Tongyi-MAI Z-Image-Turbo 6B Engine (`engines/z_image_engine.py`)
+5. Tongyi-MAI Z-Image-Turbo 6B Engine (`engines/z_image_engine.py`)
 Spesifikasi Resmi (Tongyi-MAI/Z-Image-Turbo & Comfy-Org/Z-Image-Turbo):
 - Single-Stream Diffusion Transformer (S3-DiT) 6B yang dioptimalkan untuk 8 NFEs:
   - Keunggulan: Fotorealisme tajam, perenderan teks dwibahasa (Inggris & Mandarin) akurat, dan kepatuhan instruksi tinggi.
 - File Resmi Comfy-Org untuk Tesla T4 (15 GiB VRAM):
   - Diffusion: `z_image_turbo_int8_convrot.safetensors` (`6.20 GB`, dimuat via `UNETLoader`)
   - Text Encoder: `qwen_3_4b_fp8_mixed.safetensors` (`5.63 GB`, dimuat via `CLIPLoader` dengan `type="lumina2"`)
-  - VAE: `ae.safetensors` (`335 MB` FLUX VAE — dibagi bersama Chroma1-HD)
+  - VAE: `ae.safetensors` (`335 MB` FLUX VAE — dipakai Z-Image-Turbo)
 - Nodes Workflow Resmi Comfy-Org:
   - `UNETLoader` -> rantai `LoraLoader` (3 slot) -> `ModelSamplingAuraFlow(shift=3.0)` -> `LazyCache` (opsional)
   - `CLIPLoader(type="lumina2")` -> `CLIPTextEncode` (positive) & `ConditioningZeroOut` (jika `cfg <= 1.0`)
