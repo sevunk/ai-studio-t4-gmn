@@ -1,54 +1,105 @@
-# AI Studio T4 (`ai-studio-t4-gmn`)
+# AI Studio T4
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb)
 
-**Unified Multi-Engine AI Studio (T4 Edition)** — an English-language Gradio workspace wrapping **Headless ComfyUI**, designed specifically for **Google Colab Tesla T4** (`15 GiB VRAM`, `~12.7 GiB System RAM`, `~70 GiB Disk`).
+A Gradio workspace for image generation, multi-image editing, image-to-video and upscaling, backed by headless ComfyUI. Designed for Google Colab with a Tesla T4 GPU, with on-demand model downloads and configurable memory profiles.
 
-## Key Features
+## Features
 
-- **8 Generation Engines + 4 Spandrel Tiled Upscalers** in a single UI with *on-demand* model detection & download.
-- **WanGP + Native C++ Memory Guard (`core/memory_manager.py` & `core/studio_native_mem.cpp`):**
-  - Automatically compiles `libstudio_mem.so` (`mallopt`, `malloc_trim(0)`, and `POSIX_FADV_DONTNEED` to evict the VFS page cache of inactive weight files).
-  - **Profile 1 (`profile_1_speed`)**: VRAM-resident for the 7 image engines.
-  - **Profile 2 (`profile_2_lowram`)**: Automatically restarts the ComfyUI daemon with `--lowvram` when switching to **Wan 2.1 I2V 14B**, and automatically returns to `profile_1_speed` when switching back to an image engine.
-- **Smart Phase-Aware Backend (`core/backend.py`):** In-memory `/object_info` cache, *phase-aware WebSocket*, and **Auto-Heal Daemon**.
-- **Fast Thumbnail Gallery (`core/gallery.py`):** `*.thumb.jpg` thumbnail cache (~20 KB) + `default_concurrency_limit=8` so the gallery stays responsive while the GPU is rendering.
-- **Universal Downloader (`core/downloader.py`):** 16-connection `aria2c` + `huggingface_hub` fallback (`hf_xet>=1.2.0`), Hugging Face, Civitai, and ModelScope support, plus an **Anti-HTML Guard**.
+- Seven image engines and one image-to-video engine in a single workspace.
+- Image editing with up to three Qwen references; Wan 2.1 video generation from a start frame.
+- Standalone and automatic tiled upscaling with four model options.
+- A responsive studio with a scrollable generation feed, masonry gallery, full-resolution viewer, metadata and parameter reuse.
+- Quantized model bundles, custom UNet and LoRA support, and model downloads from Hugging Face, Civitai and ModelScope.
 
-## The 8 Engines & Default Weights
+## Quick start on Colab
 
-| # | Engine | Function | Main Weights | Estimated Size |
-| :- | :--- | :--- | :--- | ---: |
-| 1 | **Anima 2B Turbo v1.2** | Image T2I (Anime/Illustration) | `anima-turbo-v1.2.safetensors` + `qwen_3_06b_base` + `qwen_image_vae` *(shared)* | ~5.62 GB |
-| 2 | **MOSS-Image-SFT 5B** *(Native ComfyUI)* | Image T2I (Editorial/Realism) | `Comfy-Org/MOSS-Image` INT8 ConvRot + `nif0` Qwen3.5 9B W4A8 (`5.06 GiB`) + `flux2-vae` FP32 + `lora_latest` (0.7) | ~12.37 GB |
-| 3 | **Qwen-Image 2.1 Turbo 7B** | T2I & 3-Ref Multi-Image Edit | `qwen_image_2.1_turbo_int8_convrot` + `qwen3vl_8b_w4a8` + RGBA VAE (`QwenImage21Cache` CPU+INT8 during editing) | ~14.25 GB |
-| 4 | **Krea 2 Turbo 12B** | Image T2I (Photography/Editorial) | `Krea-2-Turbo-Q4_K_M-4.93bpw.gguf` + `qwen3vl_4b_fp8_scaled` + `qwen_image_vae` *(shared)* | ~13.39 GB |
-| 5 | **Chroma1-HD 8.9B** | Image T2I (De-Distilled FLUX) | `Chroma1-HD-Q5_K_M.gguf` + `Chroma1-Flash_r12` 8-Step LoRA + `t5xxl_fp8` *(shared)* + `ae.safetensors` *(shared)* | ~12.32 GB |
-| 6 | **Z-Image-Turbo 6B** | Image T2I (Photorealism & Bilingual Text) | `z_image_turbo_int8_convrot` + `qwen_3_4b_fp8_mixed` + `ae.safetensors` *(shared)* | ~12.16 GB |
-| 7 | **Flux-Fusion V2 12B** | Image T2I (4-Step FLUX Merge) | `FluxFusionV2-Q4_K_M.gguf` + `t5xxl_fp8` *(shared)* + `clip_l` + `ae.safetensors` *(shared)* | ~12.66 GB |
-| 8 | **Wan 2.1 I2V 14B 480P** | Video Image-to-Video (16→32 FPS) | `wan2.1-i2v-14b-480p-Q4_K_S.gguf` + `umt5-xxl-Q4_K_M` + LightX2V 4-Step LoRA + `clip_vision_h` | ~16.31 GB |
+1. Open the [launcher notebook](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb) and select a T4 GPU under **Runtime > Change runtime type**.
+2. Run **Cell 1: Setup & Base Models**. Select one or two engines to start. Choose **Full Bundle** for the default weights or **TE & VAE Only** if you plan to supply a compatible custom UNet.
+3. Optionally run **Cell 2: Custom Models (UNet & LoRA)** to download your own weights. Keep access tokens in Colab Secrets if required.
+4. Run **Cell 3: Launch Studio** and open the Gradio link printed in the notebook.
 
-**Spandrel Tiled Upscalers (`<350 MB VRAM`):** `4x-UltraSharpV2_Lite.safetensors` (29.6 MB, RealPLKSR), `4x-UltraSharp.safetensors` (66.9 MB), `4x-AnimeSharp.safetensors` (33.5 MB), `RealESRGAN_x4plus_anime_6B.pth` (17.9 MB).
+The Gradio share link is public. Enable `ENABLE_AUTH` in Cell 3 for password protection, especially when working with private images. Keep the link, password and access tokens private.
 
-## How to Use on Google Colab (Tesla T4)
+Available GPU memory, system RAM and disk space depend on the runtime. Check free disk space before downloading additional models.
 
-1. Click the **Open In Colab** button above (make sure **Runtime → Change runtime type → T4 GPU**).
-2. Run **Cell 1 (`Setup & Base Models`)** — pick 1–2 initial engines so the Colab disk space (~70 GiB) stays roomy.
-3. *(Optional)* Run **Cell 2** to download a Custom LoRA or UNet from Hugging Face, Civitai, or ModelScope.
-4. Run **Cell 3 (`Launch Studio`)**, then open the public link `https://xxxx.gradio.live`.
+## Supported models
 
-## Studio and Gallery
+The table lists the default model bundles and their estimated download sizes, **not** their peak VRAM usage. Some text encoders and VAEs are shared across engines. The [model catalogue](config/catalog.py) defines the current files and download sources.
 
-In **Studio**, choose a model and preset on the left. On a phone, open **Settings** in the top bar. Expand **Advanced settings** to choose a memory profile. Auto follows the engine. A manual profile stays active until you select Auto again.
+| Engine | Task | Default weights and components | Approx. download |
+| :--- | :--- | :--- | ---: |
+| Anima 2B Turbo v1.2 | Text-to-image | `anima-turbo-v1.2.safetensors`, `qwen_3_06b_base`, Qwen Image VAE | 5.62 GB |
+| MOSS-Image-SFT 5B | Text-to-image | MOSS-Image INT8 ConvRot, nif0 Qwen3.5 9B W4A8, FLUX.2 VAE FP32, `lora_latest` (0.7) | 12.37 GB |
+| Qwen-Image 2.1 Turbo 7B | Text-to-image, multi-image editing | INT8 ConvRot, Qwen3-VL 8B W4A8, RGBA VAE | 14.25 GB |
+| Krea 2 Turbo 12B | Text-to-image | `Krea-2-Turbo-Q4_K_M-4.93bpw.gguf`, Qwen3-VL 4B FP8, Qwen Image VAE | 13.39 GB |
+| Chroma1-HD 8.9B | Text-to-image | `Chroma1-HD-Q5_K_M.gguf`, Chroma1-Flash r12 8-step LoRA, T5-XXL FP8, AE | 12.32 GB |
+| Z-Image-Turbo 6B | Text-to-image | INT8 ConvRot, Qwen3 4B FP8, AE | 12.16 GB |
+| Flux-Fusion V2 12B | Text-to-image | `FluxFusionV2-Q4_K_M.gguf`, T5-XXL FP8, CLIP-L, AE | 12.66 GB |
+| Wan 2.1 I2V 14B 480p | Image-to-video | `wan2.1-i2v-14b-480p-Q4_K_S.gguf`, UMT5-XXL Q4_K_M, LightX2V 4-step LoRA, CLIP Vision H | 16.31 GB |
 
-Enter your prompt, choose a batch size and select **Generate**. Use **Stop** to cancel the current batch in your session. For Qwen edits, expand **Reference images**. For Wan, upload a **Start frame**. Open **Upscaler** for standalone upscaling or to choose the inline model and scale.
+### Upscalers
 
-The generation feed lists saved results newest first. **Gallery** filters images and videos by engine and loads 24 items at a time. Open a thumbnail for the original, metadata, downloads and confirmed deletion. **Export ZIP** includes all active results, regardless of filters.
+The tiled Spandrel upscaler supports the following weights and output scales of 1.5×, 2× or 4×.
 
-**Reuse Parameters** applies the available prompt, negative prompt, dimensions, steps, CFG, shift and decimal seed. Choose the engine, model, LoRAs, sampler and scheduler separately. A seed of `-1` requests a random seed.
+| Model file | Approx. download |
+| :--- | ---: |
+| `4x-UltraSharpV2_Lite.safetensors` | 29.6 MB |
+| `4x-UltraSharp.safetensors` | 66.9 MB |
+| `4x-AnimeSharp.safetensors` | 33.5 MB |
+| `RealESRGAN_x4plus_anime_6B.pth` | 17.9 MB |
 
-## Tesla T4 Compatibility Notes (`sm_75`)
+## Using the studio
 
-- `requirements.txt` deliberately does not install `torch`/`triton`/`xformers` so it does not overwrite Google Colab's built-in CUDA build.
-- Do not add the `--fast fp16_accumulation` flag to ComfyUI on Turing GPUs (`sm_75`), as it can trigger a `CUDA 719` error on the 3D VAE.
-- If Hugging Face downloads slow down/stall on Colab, set the environment variable `HF_HUB_DISABLE_XET=1`.
+Choose a model and preset in the settings sidebar. On a phone, use the **Settings** button in the top bar. Enter a prompt and select **Generate**. Use **Stop** to cancel the active generation in your session.
+
+- **Qwen 2.1:** Selecting Qwen opens the Input Images panel automatically. Upload one to three references and use `<image1>`, `<image2>` or `<image3>` in the prompt. Leave the slots empty for text-only generation. The reference aspect ratio lock is enabled by default and reference resolution defaults to 992.
+- **Wan 2.1:** Selecting Wan opens its required Start Frame uploader, auto-crop settings, source/target dimensions and motion tags. Choose the source frame count and output frame rate in the sidebar.
+- **Upscaling:** Open **Upscaler** to select a model and scale, upload an image or use the last result. Enable **Auto upscale** in the sidebar to apply the selected upscaler during image generation.
+- **History:** The generation feed displays results newest first in groups of 24. Select **Load older results** to extend the feed.
+- **Gallery:** Filter by media type and engine, sort by date, and open a thumbnail to inspect the original and its metadata. Load additional items in groups of 24. You can download, delete or send an image to the upscaler. **Export ZIP** includes all active results, regardless of the current filters.
+- **Reuse Parameters:** Applies available prompt, negative prompt, width, height, steps, CFG, shift and seed. Engine, model, LoRAs, sampler and scheduler are unchanged. Use `-1` to request a random seed.
+
+### MOSS-Image
+
+Turbo uses eight Euler steps, CFG 1, shift 5 and the `sgm_uniform` scheduler. If no DMD LoRA is selected, the latest adapter is applied automatically at strength 0.7 (legacy adapter: 1.0). Selecting one DMD adapter in a LoRA mixer slot overrides the automatic filename and strength. At strength 0, DMD is disabled and Turbo may not produce suitable results. DMD is only supported in the Turbo preset; negative prompts are inactive at CFG 1.
+
+Balanced uses 25 steps with CFG 2.5 and `er_sde / simple`; Quality uses 50 Euler steps, CFG 3 and negative-branch skip layer 22. Turbo remains the default.
+
+MOSS requests FP32 VAE decoding. The original `flux2-vae.safetensors` remains the default; select `flux2-vae_small.safetensors` under **Model overrides > VAE** to download the alternative on demand. The effect of switching VAE weights or schedulers on image quality has not yet been established by controlled tests.
+
+## Memory management and downloads
+
+Open **Advanced settings > Memory profile** to choose how ComfyUI manages memory.
+
+| Profile | Behaviour |
+| :--- | :--- |
+| Auto (default) | Selects Profile 1 for image engines and Profile 2 for Wan. |
+| Profile 1 | Favours retaining image model weights in VRAM for faster reuse. |
+| Profile 2 | Uses ComfyUI's `--lowvram` mode and sequential memory cleanup for Wan. |
+
+Manual profile selections remain active until you select Auto again. ComfyUI restarts when its required launch flags change, including switching between MOSS's FP32 VAE and the other engines' FP16 VAE. The service requests ComfyUI memory cleanup and uses a native C++ helper for local heap trimming and model-file cache advice; this is not a guarantee of memory release in the separate ComfyUI process. Actual memory usage depends on the model, resolution and settings.
+
+The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Face or HTTP fallback when needed. It checks for incomplete files and HTML error responses before accepting downloaded weights.
+
+## Compatibility and troubleshooting
+
+- The application targets Tesla T4 (`sm_75`). [requirements.txt](requirements.txt) does not explicitly install PyTorch, Triton or xFormers, to avoid replacing the Colab CUDA build.
+- Avoid ComfyUI's `--fast fp16_accumulation` on Turing GPUs; it may cause CUDA errors with 3D VAE decoding.
+- If Hugging Face downloads stall, try setting `HF_HUB_DISABLE_XET=1`.
+- Download only the engines you need. Model downloads, generated outputs and temporary files all use runtime disk space.
+
+## Validation
+
+The following results were reported for the workspace redesign at commit [`0a3e7ac`](https://github.com/sevunk/ai-studio-t4-gmn/commit/0a3e7ac9661d5862c051cc380f21d1b1acc4ae6d), integrated in [PR #7](https://github.com/sevunk/ai-studio-t4-gmn/pull/7).
+
+| Environment | Reported result |
+| :--- | :--- |
+| Cloud, Python 3.12.14 / Gradio 6.34.0 / Chromium | 82 tests and 72 subtests passed, including browser tests at three screen sizes |
+| Colab T4 | 80 tests and 69 subtests passed; two browser tests skipped because Chromium was unavailable |
+
+The MOSS-Image updates in [PR #9](https://github.com/sevunk/ai-studio-t4-gmn/pull/9), commit [`c69e857`](https://github.com/sevunk/ai-studio-t4-gmn/commit/c69e8576fc20511fd18f8b049a7235c4394b2a7d), report 94 tests and 102 subtests passed in the cloud environment, including Chromium. CPU daemon startup verified that switching between MOSS and other engines applies the requested VAE precision flags; this does not establish GPU decode precision or visual quality on every render.
+
+The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Full GPU inference, peak VRAM measurements, controlled VAE/scheduler A/B comparisons, real checkpoint downloads and full Wan video generation have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
+
+See [tests/](tests/) for the regression and opt-in browser suites.
