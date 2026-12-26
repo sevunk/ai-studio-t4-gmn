@@ -2,7 +2,7 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb)
 
-**Unified Multi-Engine AI Studio (T4 Edition)** — a Fooocus-style 2-tab Gradio web interface wrapping **Headless ComfyUI**, designed specifically for **Google Colab Tesla T4** (`15 GiB VRAM`, `~12.7 GiB System RAM`, `~70 GiB Disk`).
+**Unified Multi-Engine AI Studio (T4 Edition)** — an English-language Gradio workspace wrapping **Headless ComfyUI**, designed specifically for **Google Colab Tesla T4** (`15 GiB VRAM`, `~12.7 GiB System RAM`, `~70 GiB Disk`).
 
 ## Key Features
 
@@ -36,6 +36,16 @@
 2. Run **Cell 1 (`Setup & Base Models`)** — pick 1–2 initial engines so the Colab disk space (~70 GiB) stays roomy.
 3. *(Optional)* Run **Cell 2** to download a Custom LoRA or UNet from Hugging Face, Civitai, or ModelScope.
 4. Run **Cell 3 (`Launch Studio`)**, then open the public link `https://xxxx.gradio.live`.
+
+## Studio and Gallery
+
+In **Studio**, choose a model and preset on the left. On a phone, open **Settings** in the top bar. Expand **Advanced settings** to choose a memory profile. Auto follows the engine. A manual profile stays active until you select Auto again.
+
+Enter your prompt, choose a batch size and select **Generate**. Use **Stop** to cancel the current batch in your session. For Qwen edits, expand **Reference images**. For Wan, upload a **Start frame**. Open **Upscaler** for standalone upscaling or to choose the inline model and scale.
+
+The generation feed lists saved results newest first. **Gallery** filters images and videos by engine and loads 24 items at a time. Open a thumbnail for the original, metadata, downloads and confirmed deletion. **Export ZIP** includes all active results, regardless of filters.
+
+**Reuse Parameters** applies the available prompt, negative prompt, dimensions, steps, CFG, shift and decimal seed. Choose the engine, model, LoRAs, sampler and scheduler separately. A seed of `-1` requests a random seed.
 
 ## Tesla T4 Compatibility Notes (`sm_75`)
 
