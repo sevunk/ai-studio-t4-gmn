@@ -1,233 +1,289 @@
-# -*- coding: utf-8 -*-
-"""
-WanGP-Style (`mmgp`) RAM/VRAM Manager & Native C++ Memory Optimizer (`core/memory_manager.py`)
-Khusus untuk Google Colab Tesla T4 (15.0 GiB GPU VRAM & ~12.7 GiB CPU System RAM).
-Dilengkapi akselerator C++ (`core/studio_native_mem.cpp` -> `libstudio_mem.so`):
-- `mallopt(M_MMAP_THRESHOLD, 128 KB)` & `M_ARENA_MAX = 2` (mencegah fragmentasi heap C++ pada GGUF/Safetensors)
-- `malloc_trim(0)` via C++ native bridge
-- `posix_fadvise(..., POSIX_FADV_DONTNEED)` untuk membebaskan Linux VFS page cache dari file bobot yang tidak aktif
-- Fast `/proc/meminfo` C++ reader.
-"""
-
+"""Local glibc helpers, Linux memory headroom and ComfyUI launch profiles."""
 import ctypes
 import gc
+import logging
 import os
 import re
-import shutil
+import stat
 import subprocess
+import tempfile
 from dataclasses import dataclass
+from enum import Enum
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-# 1. Set konfigurasi alokasi CUDA sebelum proses PyTorch dimulai
+from config.catalog import ENGINE_CATALOG
+
+log = logging.getLogger(__name__)
 CUDA_ALLOC_CONF_VALUE = (
     "expandable_segments:True,garbage_collection_threshold:0.8,max_split_size_mb:512"
 )
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = CUDA_ALLOC_CONF_VALUE
-
-# Ambang batas darurat System RAM CPU Colab untuk engine yang sama (1.2 GiB)
-# Agar model tetap hangat (Warm-Cache) pada render ke-2 dst. tanpa di-unload paksa.
-PREFLIGHT_MIN_AVAILABLE_RAM_GIB: float = 1.2
-
-_CORE_DIR = Path(__file__).resolve().parent
-_CPP_SRC_PATH = _CORE_DIR / "studio_native_mem.cpp"
-_SO_LIB_PATH = _CORE_DIR / "libstudio_mem.so"
-_NATIVE_LIB: Optional[ctypes.CDLL] = None
-_NATIVE_INIT_DONE: bool = False
+PREFLIGHT_MIN_AVAILABLE_RAM_GIB = 1.2
+_CPP_SRC_PATH = Path(__file__).with_name("studio_native_mem.cpp")
+_GIB = 1024 ** 3
 
 
+@lru_cache(maxsize=1)
 def load_or_compile_native_mem_lib() -> Optional[ctypes.CDLL]:
-    """
-    Mengompilasi `core/studio_native_mem.cpp` menjadi `core/libstudio_mem.so` secara otomatis
-    menggunakan `g++ -O3 -shared -fPIC` jika belum ada, lalu memuatnya via `ctypes.CDLL`
-    dan menjalankan `studio_init_allocator(128, 128, 2)`.
-    """
-    global _NATIVE_LIB, _NATIVE_INIT_DONE
-    if _NATIVE_INIT_DONE:
-        return _NATIVE_LIB
-
-    _NATIVE_INIT_DONE = True
+    """Build once per process. Never load a stale or partially written checkout .so."""
     try:
-        need_compile = (
-            _CPP_SRC_PATH.is_file()
-            and (
-                not _SO_LIB_PATH.is_file()
-                or _CPP_SRC_PATH.stat().st_mtime > _SO_LIB_PATH.stat().st_mtime
-            )
-        )
-        if need_compile and shutil.which("g++"):
+        with tempfile.TemporaryDirectory(prefix="studio-mem-") as tmp:
+            target = Path(tmp) / "libstudio_mem.so"
             subprocess.run(
-                [
-                    "g++",
-                    "-O3",
-                    "-shared",
-                    "-fPIC",
-                    str(_CPP_SRC_PATH),
-                    "-o",
-                    str(_SO_LIB_PATH),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                ["g++", "-O3", "-Wall", "-Wextra", "-Wpedantic", "-shared", "-fPIC",
+                 str(_CPP_SRC_PATH), "-o", str(target)],
+                check=True, capture_output=True, text=True, timeout=20,
             )
-
-        if _SO_LIB_PATH.is_file():
-            lib = ctypes.CDLL(str(_SO_LIB_PATH))
-            lib.studio_init_allocator.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
-            lib.studio_init_allocator.restype = ctypes.c_int
-            lib.studio_aggressive_trim.argtypes = [ctypes.c_size_t]
-            lib.studio_aggressive_trim.restype = ctypes.c_int
-            lib.studio_evict_file_cache.argtypes = [ctypes.c_char_p]
-            lib.studio_evict_file_cache.restype = ctypes.c_int
-            lib.studio_read_meminfo_kib.argtypes = [
-                ctypes.POINTER(ctypes.c_long),
-                ctypes.POINTER(ctypes.c_long),
-            ]
-            lib.studio_read_meminfo_kib.restype = ctypes.c_int
-
-            # Set M_MMAP_THRESHOLD=128KB, M_TRIM_THRESHOLD=128KB, M_ARENA_MAX=2
-            lib.studio_init_allocator(128, 128, 2)
-            _NATIVE_LIB = lib
-    except Exception:
-        _NATIVE_LIB = None
-
-    return _NATIVE_LIB
-
-
-# Inisialisasi C++ allocator sejak modul diimpor
-load_or_compile_native_mem_lib()
+            # Linux keeps the mapping alive after the temporary file is unlinked.
+            lib = ctypes.CDLL(str(target))
+        lib.studio_init_allocator.argtypes = [ctypes.c_int] * 3
+        lib.studio_aggressive_trim.argtypes = [ctypes.c_size_t]
+        lib.studio_evict_file_cache.argtypes = [ctypes.c_char_p]
+        lib.studio_read_meminfo_kib.argtypes = [ctypes.POINTER(ctypes.c_long)] * 2
+        for fn in (lib.studio_init_allocator, lib.studio_aggressive_trim,
+                   lib.studio_evict_file_cache, lib.studio_read_meminfo_kib):
+            fn.restype = ctypes.c_int
+        if lib.studio_init_allocator(128, 128, 2) != 1:
+            log.warning("Local mallopt rejected one or more settings")
+        return lib
+    except (OSError, AttributeError, subprocess.SubprocessError) as exc:
+        log.warning("Native memory helper unavailable: %s %s", exc, (getattr(exc, "stderr", "") or "")[:500])
+        return None
 
 
 def configure_cuda_alloc_env() -> str:
-    """Memastikan environment variable PYTORCH_CUDA_ALLOC_CONF dan C++ allocator aktif."""
+    """Set inherited CUDA configuration without importing torch in Studio."""
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = CUDA_ALLOC_CONF_VALUE
     load_or_compile_native_mem_lib()
-    return os.environ["PYTORCH_CUDA_ALLOC_CONF"]
+    return CUDA_ALLOC_CONF_VALUE
+
+
+class TrimStatus(str, Enum):
+    RELEASED = "released"
+    NO_OP = "no release"
+    UNAVAILABLE = "unavailable"
+    ERROR = "error"
+
+    def __bool__(self):
+        return self is TrimStatus.RELEASED
+
+
+def trim_native_memory() -> TrimStatus:
+    """Collect and trim only the caller's CPU heap."""
+    gc.collect()
+    lib = load_or_compile_native_mem_lib()
+    if lib is None:
+        try:
+            trim = ctypes.CDLL("libc.so.6").malloc_trim
+            trim.argtypes = [ctypes.c_size_t]
+            trim.restype = ctypes.c_int
+        except (OSError, AttributeError):
+            return TrimStatus.UNAVAILABLE
+    else:
+        trim = lib.studio_aggressive_trim
+    try:
+        return {0: TrimStatus.NO_OP, 1: TrimStatus.RELEASED}.get(trim(0), TrimStatus.ERROR)
+    except (OSError, ctypes.ArgumentError, RuntimeError) as exc:
+        log.warning("Local malloc_trim failed: %s", exc)
+        return TrimStatus.ERROR
 
 
 def evict_file_page_cache(filepath: Path) -> bool:
-    """
-    Memanggil fungsi C++ `studio_evict_file_cache` (`posix_fadvise(POSIX_FADV_DONTNEED)`)
-    untuk membebaskan Linux VFS page cache dari file bobot model berukuran besar.
-    """
+    """True only for accepted advice, with no assertion about reclaimed bytes."""
     lib = load_or_compile_native_mem_lib()
-    if lib is None or not filepath.is_file():
+    if lib is None:
         return False
     try:
-        rc = lib.studio_evict_file_cache(str(filepath).encode("utf-8"))
-        return rc == 0
-    except Exception:
+        return lib.studio_evict_file_cache(os.fsencode(filepath)) == 0
+    except (OSError, ctypes.ArgumentError):
         return False
 
 
-def evict_models_page_cache(models_dir: Path) -> int:
-    """
-    Melepas VFS page cache Linux untuk seluruh file bobot `.safetensors` / `.gguf` di `models_dir`
-    saat transisi engine agar tidak memakan kuota System RAM cgroup Colab.
-    """
-    if not models_dir.exists():
+def workflow_weights(workflow):
+    """Bounded list of weight references in a Studio graph, including overrides."""
+    if not workflow or len(workflow) > 256:
+        return set()
+    keys = {"unet_name", "clip_name", "clip_name1", "clip_name2", "clip_vision_name",
+            "vae_name", "lora_name", "model_name"}
+    return {value for node in workflow.values() for key, value in node.get("inputs", {}).items()
+            if key in keys and isinstance(value, str)}
+
+
+def evict_models_page_cache(models_dir: Path, *, previous=None, incoming=None,
+                            previous_weights=None, incoming_weights=None, threshold=PREFLIGHT_MIN_AVAILABLE_RAM_GIB) -> int:
+    """Only call after confirmed daemon exit. Return a count of accepted hints."""
+    if (previous == incoming or previous not in ENGINE_CATALOG or incoming not in ENGINE_CATALOG
+            or not previous_weights or not incoming_weights):
         return 0
-    evicted = 0
-    for ext in ("*.safetensors", "*.gguf", "*.pth", "*.pt"):
-        for fp in models_dir.rglob(ext):
-            if fp.is_file() and fp.stat().st_size >= 50_000_000:
-                if evict_file_page_cache(fp):
-                    evicted += 1
-    return evicted
-
-
-def trim_native_memory() -> bool:
-    """
-    Membersihkan garbage collector Python, mengosongkan CUDA caching allocator,
-    dan memanggil C++ `studio_aggressive_trim(0)` (atau fallback `libc.so.6:malloc_trim(0)`)
-    agar fragmen heap C++ dari GGUF/Safetensors segera dikembalikan ke kernel Linux Google Colab.
-    """
-    gc.collect()
+    budget = ram_budget()
+    if not budget or budget.available >= threshold:
+        return 0
+    # Unknown overrides can alias another model. Skip the entire operation in that case.
+    defaults = ENGINE_CATALOG[incoming]["files"]
+    if not incoming_weights.issubset({s.filename for s in defaults}):
+        return 0
+    # A standard incoming filename may itself be a symlink to a previous weight.
     try:
-        import torch
+        for spec in defaults:
+            if spec.filename in incoming_weights:
+                for path in spec.candidate_paths(models_dir):
+                    if path.is_symlink() or path.parent.is_symlink():
+                        return 0
+    except OSError:
+        return 0
+    protected = {s.filename for key, engine in ENGINE_CATALOG.items() if key != previous
+                 for s in engine["files"]}
+    accepted = 0
+    for spec in ENGINE_CATALOG[previous]["files"]:
+        if spec.shared_with or spec.filename in protected or spec.filename not in previous_weights:
+            continue
+        try:
+            paths = [p for p in spec.candidate_paths(models_dir) if p.exists()]
+            if len(paths) != 1:  # missing or ambiguous loader search order
+                continue
+            path = paths[0]
+            info = path.lstat()
+            if (stat.S_ISREG(info.st_mode) and info.st_size >= 50_000_000
+                    and info.st_nlink == 1 and not path.parent.is_symlink()):
+                accepted += int(evict_file_page_cache(path))
+        except OSError:
+            continue
+    return accepted
 
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-            torch.cuda.ipc_collect()
-    except Exception:
-        pass
 
+def _read(path: Path, limit=65536) -> str:
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(limit + 1)
+        return os.fsdecode(data).strip() if len(data) <= limit else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def _number(value):
+    if re.fullmatch(r"[0-9]{1,20}", value) and int(value) < 2**64:
+        return int(value)
+    return None
+
+
+def _cgroup_dirs(proc: Path):
+    """Map the process membership to a mounted subtree, including namespace-relative roots."""
+    memberships = {}
+    for line in _read(proc / "self/cgroup").splitlines():
+        parts = line.split(":", 2)
+        if len(parts) == 3 and parts[2].startswith("/") and ".." not in Path(parts[2]).parts:
+            if parts[:2] == ["0", ""]:
+                memberships["cgroup2"] = Path(parts[2])
+            elif "memory" in parts[1].split(","):
+                memberships["cgroup"] = Path(parts[2])
+    seen = set()
+    for line in _read(proc / "self/mountinfo", 1024 * 1024).splitlines():
+        left, _, right = line.partition(" - ")
+        fields, fs = left.split(), right.split()
+        if len(fields) < 6 or len(fs) < 3 or fs[0] not in memberships:
+            continue
+        v1 = fs[0] == "cgroup"
+        if v1 and "memory" not in fs[2].split(","):
+            continue
+        root, mount = [Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), x)) for x in fields[3:5]]
+        if not root.is_absolute() or not mount.is_absolute():
+            continue
+        member = memberships[fs[0]]
+        if member.is_relative_to(root):
+            path = mount / member.relative_to(root)
+        else:
+            # Namespace-relative membership under a host subtree. For a nested
+            # path verify the PID to avoid counting an unrelated bind mount.
+            path = mount / member.relative_to("/")
+            if member != Path("/") and str(os.getpid()) not in _read(path / "cgroup.procs").splitlines():
+                continue
+        for _ in range(64):
+            if (path, v1) in seen:
+                break
+            seen.add((path, v1))
+            yield path, v1
+            if path == mount or len(seen) >= 128:
+                break
+            path = path.parent
+        if len(seen) >= 128:
+            return
+
+
+@dataclass(frozen=True)
+class RamBudget:
+    source: str
+    available: float
+    total: float
+
+    def describe(self):
+        return f"{self.source} estimated headroom {self.available:.2f}/{self.total:.2f} GiB"
+
+
+def _cgroup_budget(path, v1):
+    limit = _number(_read(path / ("memory.limit_in_bytes" if v1 else "memory.max"), 64))
+    if limit is None or limit >= 2**60:  # v2 max, missing, or v1 unlimited sentinel
+        return None
+    usage = _number(_read(path / ("memory.usage_in_bytes" if v1 else "memory.current"), 64))
+    if usage is None:
+        return None
+    stats = {}
+    for line in _read(path / "memory.stat").splitlines():
+        pair = line.split()
+        if len(pair) == 2:
+            value = _number(pair[1])
+            if value is not None:
+                stats[pair[0]] = value
+    # Credit only the clean inactive file estimate, never the entire file cache.
+    prefix = "total_" if v1 and "total_inactive_file" in stats else ""
+    inactive = stats.get(prefix + "inactive_file", 0)
+    dirty = stats.get(prefix + ("dirty" if v1 else "file_dirty"), 0)
+    writeback = stats.get(prefix + ("writeback" if v1 else "file_writeback"), 0)
+    credit = max(0, inactive - dirty - writeback) if inactive <= usage else 0
+    available = max(0, limit - usage + credit)
+    return RamBudget("cgroup v1" if v1 else "cgroup v2", available / _GIB, limit / _GIB)
+
+
+def get_system_ram_metrics() -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    """Host used, available and total GiB, or unknown."""
     lib = load_or_compile_native_mem_lib()
     if lib is not None:
+        total, available = ctypes.c_long(), ctypes.c_long()
         try:
-            lib.studio_aggressive_trim(0)
-            return True
-        except Exception:
+            rc = lib.studio_read_meminfo_kib(ctypes.byref(total), ctypes.byref(available))
+            if rc == 0 and 0 <= available.value <= total.value and total.value > 0:
+                return tuple(v / 1024**2 for v in (total.value - available.value, available.value, total.value))
+        except (OSError, ctypes.ArgumentError):
             pass
-
-    try:
-        libc = ctypes.CDLL("libc.so.6")
-        libc.malloc_trim(0)
-        return True
-    except Exception:
-        return False
-
-
-def get_system_ram_metrics() -> Tuple[float, float, float]:
-    """
-    Membaca `/proc/meminfo` (`MemTotal` & `MemAvailable`) melalui C++ native reader
-    (atau fallback Python). Mengembalikan tuple: `(used_gib, available_gib, total_gib)`.
-    """
-    lib = load_or_compile_native_mem_lib()
-    if lib is not None:
-        try:
-            t_kib = ctypes.c_long(0)
-            a_kib = ctypes.c_long(0)
-            if lib.studio_read_meminfo_kib(ctypes.byref(t_kib), ctypes.byref(a_kib)) == 0 and t_kib.value > 0:
-                total_gib = t_kib.value / (1024**2)
-                avail_gib = a_kib.value / (1024**2)
-                used_gib = max(0.0, total_gib - avail_gib)
-                return used_gib, avail_gib, total_gib
-        except Exception:
-            pass
-
-    meminfo_path = Path("/proc/meminfo")
-    if meminfo_path.exists():
-        try:
-            text = meminfo_path.read_text(encoding="utf-8", errors="ignore")
-            m_total = re.search(r"^MemTotal:\s+(\d+)\s+kB", text, flags=re.MULTILINE)
-            m_avail = re.search(r"^MemAvailable:\s+(\d+)\s+kB", text, flags=re.MULTILINE)
-            if m_total and m_avail:
-                total_gib = int(m_total.group(1)) / (1024**2)
-                avail_gib = int(m_avail.group(1)) / (1024**2)
-                used_gib = max(0.0, total_gib - avail_gib)
-                return used_gib, avail_gib, total_gib
-        except Exception:
-            pass
-
-    try:
-        page_size = os.sysconf("SC_PAGE_SIZE")
-        total_pages = os.sysconf("SC_PHYS_PAGES")
-        avail_pages = os.sysconf("SC_AVPHYS_PAGES")
-        total_gib = (page_size * total_pages) / (1024**3)
-        avail_gib = (page_size * avail_pages) / (1024**3)
-        used_gib = max(0.0, total_gib - avail_gib)
-        return used_gib, avail_gib, total_gib
-    except Exception:
-        return 2.5, 10.2, 12.7
+    info = _read(Path("/proc/meminfo"))
+    fields = dict(re.findall(r"^(MemTotal|MemAvailable):\s+(\d{1,20}) kB", info, re.M))
+    t, a = int(fields.get("MemTotal", 0)), int(fields.get("MemAvailable", -1))
+    if t > 0 and 0 <= a <= t:
+        return (t - a) / 1024**2, a / 1024**2, t / 1024**2
+    return None, None, None
 
 
-def get_gpu_vram_metrics() -> Tuple[float, float, float, str]:
-    """
-    Mengembalikan tuple `(used_gib, free_gib, total_gib, gpu_name)` dari PyTorch CUDA.
-    """
-    try:
-        import torch
+def ram_budget(proc=Path("/proc")) -> Optional[RamBudget]:
+    """Use the tightest measured headroom across the host and visible ancestors."""
+    _, available, total = get_system_ram_metrics()
+    budgets = [RamBudget("System", available, total)] if available is not None else []
+    for path, v1 in _cgroup_dirs(proc):
+        budget = _cgroup_budget(path, v1)
+        if budget is not None:
+            budgets.append(budget)
+    return min(budgets, key=lambda b: b.available, default=None)
 
-        if torch.cuda.is_available():
-            props = torch.cuda.get_device_properties(0)
-            total_gib = props.total_memory / (1024**3)
-            used_gib = torch.cuda.memory_allocated(0) / (1024**3)
-            free_gib = max(0.0, total_gib - used_gib)
-            return used_gib, free_gib, total_gib, torch.cuda.get_device_name(0)
-    except Exception:
-        pass
-    return 0.0, 15.0, 15.0, "NVIDIA Tesla T4 (Standby)"
+
+def get_gpu_vram_metrics(devices=()):
+    """Primary ComfyUI GPU estimate in GiB. CPU stats are not VRAM."""
+    for dev in devices:
+        if dev.get("type") in ("cpu", "mps"):
+            continue
+        total, free = dev.get("vram_total"), dev.get("vram_free")
+        if isinstance(total, int) and isinstance(free, int) and total > 0 and 0 <= free <= total:
+            return (total - free) / _GIB, free / _GIB, total / _GIB, dev.get("name") or "GPU"
+    return None, None, None, "Unavailable"
 
 
 @dataclass(frozen=True)
@@ -268,7 +324,7 @@ WANGP_PROFILES: Dict[str, WanGPMemoryProfile] = {
     ),
     "profile_2_lowram": WanGPMemoryProfile(
         profile_id="profile_2_lowram",
-        display_name="Profile 2: Low-RAM Sequential Stage (Otomatis Wan 2.1 14B / Anti-OOM)",
+        display_name="Profile 2: Low-RAM Sequential Stage (Auto for Wan 2.1 14B)",
         short_badge="WanGP P2 · Low-RAM + C++ Guard",
         comfy_cli_flags=(
             "--lowvram",
@@ -281,8 +337,7 @@ WANGP_PROFILES: Dict[str, WanGPMemoryProfile] = {
         ),
         sequential_stage_flush=True,
         description=(
-            "Eksekusi bertahap ala WanGP: melakukan flush model & C++ malloc_trim(0) di antara "
-            "Conditioning, Sampling, dan Tiled VAE Decode / Upscaling."
+            "ComfyUI low-VRAM mode with local CPU heap trim after each workflow."
         ),
     ),
 }
@@ -339,68 +394,41 @@ class WanGPMemoryManager:
             flags[flags.index("--fp16-vae")] = "--fp32-vae"
         return flags
 
-    def check_preflight_ram(
-        self,
-        free_comfy_cb: Optional[Callable[[bool], None]] = None,
-    ) -> Tuple[bool, str]:
-        """
-        Pre-Flight System RAM Watchdog:
-        Membaca `/proc/meminfo` (`MemAvailable`). Jika `< 1.2 GiB`, otomatis memanggil
-        `free_comfy_cb(False)` + `trim_native_memory()` untuk mencegah Linux OOM Killer
-        tanpa membuang model yang sedang hangat.
-        """
-        _, avail_before, total_gib = get_system_ram_metrics()
-        if avail_before < self.min_available_ram_gib:
-            if free_comfy_cb is not None:
-                try:
-                    free_comfy_cb(False)
-                except Exception:
-                    pass
-            trim_native_memory()
-            _, avail_after, _ = get_system_ram_metrics()
-            msg = (
-                f"[WanGP C++ Watchdog] System RAM rendah ({avail_before:.2f}/{total_gib:.1f} GiB < "
-                f"{self.min_available_ram_gib:.1f} GiB). Otomatis mem-flush cache & "
-                f"C++ malloc_trim(0) -> Tersedia: {avail_after:.2f} GiB."
-            )
-            print(msg, flush=True)
-            return True, msg
-        return False, f"System RAM aman ({avail_before:.2f}/{total_gib:.1f} GiB tersedia)."
+    def check_preflight_ram(self, free_comfy_cb: Optional[Callable[[bool], str]] = None) -> Tuple[bool, str]:
+        """One attempt under pressure. True means measured recovery, never just an attempt."""
+        before = ram_budget()
+        if before is None:
+            return False, "RAM headroom unavailable"
+        if before.available >= self.min_available_ram_gib:
+            return False, before.describe()
+        # The upstream /free endpoint cannot guarantee a cache-only operation.
+        # Keep a same-engine model warm and only trim this process.
+        try:
+            action = free_comfy_cb(False) if free_comfy_cb else f"local CPU trim ({trim_native_memory().value})"
+        except InterruptedError:
+            raise
+        except (OSError, RuntimeError) as exc:
+            action = f"cleanup failed ({exc})"
+        after = ram_budget()
+        recovered = after is not None and after.available >= self.min_available_ram_gib
+        outcome = "recovered" if recovered else "still low" if after else "unverified"
+        msg = (f"Low RAM | {before.describe()} | {action} | "
+               f"{outcome} | {after.describe() if after else 'headroom unavailable'}")
+        log.warning(msg)
+        return recovered, msg
 
     def enforce_engine_transition(
         self,
         requested_engine_id: str,
-        free_comfy_cb: Optional[Callable[[bool], None]] = None,
-        models_dir: Optional[Path] = None,
+        free_comfy_cb: Optional[Callable[[bool], str]] = None,
+        models_dir: Optional[Path] = None,  # legacy callers, advice now requires process exit
     ) -> Tuple[bool, str]:
-        """
-        Engine Transition Guard:
-        - Jika `requested_engine_id != self.active_engine_id`, WAJIB memanggil
-          `free_comfy_cb(True)` (`POST /free`) + `evict_models_page_cache()` + `trim_native_memory()`
-          sebelum merender.
-        - Jika sama, pertahankan model di VRAM/cache ComfyUI agar render ke-2 dst. instan.
-        """
+        """Request unload only on transitions. A request is not evidence of inactive weights."""
+        previous = self.active_engine_id
+        message = ""
+        if previous and previous != requested_engine_id and free_comfy_cb:
+            message = f"{previous} → {requested_engine_id}: {free_comfy_cb(True)}. "
         self.active_profile_id = self.profile_for_engine(requested_engine_id)
-        previous_engine = self.active_engine_id
-        if previous_engine is not None and previous_engine != requested_engine_id:
-            if free_comfy_cb is not None:
-                try:
-                    free_comfy_cb(True)
-                except Exception:
-                    pass
-            if models_dir is not None:
-                evict_models_page_cache(models_dir)
-            trim_native_memory()
-            self.active_engine_id = requested_engine_id
-            msg = (
-                f"[WanGP C++ Transition Guard] Transisi arsitektur '{previous_engine}' -> "
-                f"'{requested_engine_id}': model lama di-unload, page cache & heap C++ dibersihkan."
-            )
-            print(msg, flush=True)
-            return True, msg
-
         self.active_engine_id = requested_engine_id
-        flushed_by_watchdog, watchdog_msg = self.check_preflight_ram(free_comfy_cb=free_comfy_cb)
-        if flushed_by_watchdog:
-            return True, watchdog_msg
-        return False, f"Engine '{requested_engine_id}' tetap hangat di memori ({watchdog_msg})"
+        recovered, report = self.check_preflight_ram(free_comfy_cb)
+        return recovered, message + report
