@@ -204,6 +204,12 @@ BIND_UI = """() => {
   if (!root || root.dataset.view) return;
   const find = selector => root.querySelector(selector);
   const settings = find("#settings");
+  // Gradio 6.34 measures on open and resize but misses nested panel scrolls.
+  // Blur closes its listbox without changing the selection. Option scrolling stays native.
+  const expandedCombo = '[role="combobox"][aria-expanded="true"]';
+  for (const panel of root.querySelectorAll("#sidebar, #inputs")) {
+    panel.addEventListener("scroll", () => panel.querySelector(expandedCombo)?.blur());
+  }
   function drawer(open) {
     settings.setAttribute("aria-expanded", String(open));
     root.classList.toggle("expanded", open);
@@ -233,6 +239,7 @@ BIND_UI = """() => {
   }).observe(find("#viewer"), {childList:true, subtree:true});
   root.addEventListener("keydown", event => {
     if (event.key === "Escape" && root.classList.contains("expanded")) {
+      if (event.target.matches(expandedCombo)) return;
       drawer(false);
       settings.focus();
     }
