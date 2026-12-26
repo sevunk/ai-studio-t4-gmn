@@ -49,6 +49,11 @@ class BrowserTests(unittest.TestCase):
         dl = cls.dl = UniversalDownloader(root / "models")
         dl.download_spec = Mock()
         dl.download_upscaler = Mock()
+        for folder in ("loras", "diffusion_models", "text_encoders", "vae"):
+            directory = root / "models" / folder
+            directory.mkdir(parents=True, exist_ok=True)
+            for n in range(9):
+                (directory / f"Example-{n}.safetensors").write_bytes(bytes(100_000))
         app = ui.build_fooocus_studio_app(backend, dl, gallery)
         app.queue(default_concurrency_limit=8)
         _, cls.url, _ = app.launch(prevent_thread_lock=True, allowed_paths=app._studio_allowed_paths,
@@ -58,6 +63,102 @@ class BrowserTests(unittest.TestCase):
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         cls.addClassCleanup(cls.browser.close)
+
+    def test_dropdown_positioning(self):
+        for width, height in [(1440, 900), (1280, 720), (390, 844)]:
+            with self.subTest(width=width):
+                page = self.browser.new_page(viewport=dict(width=width, height=height))
+                try:
+                    self.check_dropdowns(page, width, height)
+                finally:
+                    page.close()
+
+    def check_dropdowns(self, page, width, height):
+        from playwright.sync_api import expect
+
+        page.set_default_timeout(4000)
+        page.goto(self.url)
+        loc = page.locator
+        expect(loc("#timeline article").first).to_be_visible(timeout=15000)
+        if width < 800:
+            loc("#settings").click()
+        for title in ("Advanced settings", "Model overrides", "LoRA mixer"):
+            page.get_by_text(title, exact=True).click()
+
+        def other_values(combo):
+            return combo.evaluate("""current => Array.from(document.querySelectorAll(
+                '#sidebar input, #seed textarea, #inputs input'
+            )).filter(el => el !== current).map(el => [el.value, el.checked])""")
+
+        def adjacent(combo):
+            menu = loc("#" + combo.get_attribute("aria-controls"))
+            expect(menu).to_be_visible()
+            # Wait for Gradio's opening transition and hit-test both ends.
+            page.wait_for_function("""id => {
+              const box = document.getElementById(id)?.parentElement;
+              return box && !box.getAnimations().length;
+            }""", arg=menu.get_attribute("id"))
+            popup = menu.locator("..")
+            rect = popup.bounding_box()
+            trigger = combo.locator("../..").bounding_box()
+            gap = min(abs(rect["y"] + rect["height"] - trigger["y"]),
+                      abs(trigger["y"] + trigger["height"] - rect["y"]))
+            self.assertLess(gap, 2, (name, rect, trigger))
+            self.assertAlmostEqual(rect["x"], trigger["x"], delta=2)
+            self.assertAlmostEqual(rect["width"], trigger["width"], delta=2)
+            self.assertTrue(popup.evaluate("""el => {
+              const r = el.getBoundingClientRect();
+              return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
+                && [r.top+8,r.bottom-8].every(y =>
+                  el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+            }"""), (name, rect))
+            return menu
+
+        for name in ("LoRA 1", "LoRA 2", "LoRA 3", "Sampler", "Scheduler",
+                     "Diffusion / UNet", "Text encoder", "VAE", "Memory profile", "Upscaler model"):
+            if name == "Upscaler model":
+                if width < 800:
+                    loc("#settings").click()
+                loc("#toggle-upscale").click()
+            combo = page.get_by_role("combobox", name=name, exact=True)
+            expect(combo).to_be_visible()
+            combo.evaluate("e => e.scrollIntoView({block:'center'})")
+            before = other_values(combo)
+            original = combo.input_value()
+            combo.click()
+            menu = adjacent(combo)
+            if name == "LoRA 1":
+                self.assertGreater(combo.bounding_box()["y"], height / 2)
+                if os.getenv("STUDIO_SHOTS"):
+                    page.screenshot(path=f"{os.environ['STUDIO_SHOTS']}/lora-{width}.png")
+                page.set_viewport_size(dict(width=width-20, height=height-40))
+                adjacent(combo)
+                loc("#sidebar").evaluate("e => e.scrollTop += 150")
+                expect(menu).to_be_hidden()
+                page.set_viewport_size(dict(width=width, height=height))
+                combo.click()
+                self.assertLess(combo.bounding_box()["y"], height / 2)
+                adjacent(combo)
+            page.keyboard.press("Escape")
+            expect(menu).to_be_hidden()
+            expect(combo).to_be_visible()
+            expect(combo).to_have_value(original)
+            self.assertEqual(other_values(combo), before)
+            combo.blur()
+            combo.click()
+            adjacent(combo)
+            options = menu.get_by_role("option")
+            if name == "LoRA 1":
+                page.keyboard.press("ArrowDown")
+                selected = "Example-0.safetensors"
+                page.keyboard.press("Enter")
+            else:
+                option = options.nth(1)
+                selected = option.get_attribute("aria-label")
+                option.click()
+            expect(menu).to_be_hidden()
+            expect(combo).to_have_value(selected)
+            self.assertEqual(other_values(combo), before)
 
     def test_panels(self):
         from playwright.sync_api import expect
