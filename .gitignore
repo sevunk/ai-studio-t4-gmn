@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Local runtime (created next to the repo when STUDIO_BASE_DIR is the cwd)
+ComfyUI/
+Studio_Gallery/
+
+# Model weights (downloaded at runtime, never tracked)
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.part
+
+# Secrets and local config
+.env
+
+# Logs
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
