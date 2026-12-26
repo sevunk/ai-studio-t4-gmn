@@ -1234,6 +1234,8 @@ def build_fooocus_studio_app(
                         "upscale_factor": upscale_scale_str,
                     }
                     clean_p = eng.sanitize_params(params)
+                    if idx == 0 and eng_id == "moss" and clean_p.get("dmd_warning"):
+                        gr.Warning(clean_p["dmd_warning"])
                     if idx == 0 and (has_lazy or has_qwen_c):
                         if not backend_mgr.is_ready():
                             # Validasi lokal tanpa menyalin gambar referensi dua kali.

@@ -152,11 +152,66 @@ class CallbackTests(unittest.TestCase):
         legacy.parent.mkdir(parents=True, exist_ok=True)
         legacy.touch()
         self.addCleanup(legacy.unlink)
-        slots = [(MOSS_DMD_LORA, .7), (legacy.name, 1), ("off", 0), ("custom", .3), ("custom", .4)]
+        slots = [("off", 0), ("custom", .3), ("custom", .4)]
         graph = eng.build_workflow(dict(prompt="test", assume_turbo_lora=True, lora_slots=slots))
         self.assertEqual(eng.workflow_metadata(graph)["loras"],
                          [dict(name=legacy.name, strength=1), dict(name="custom", strength=.3)])
         self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 2)
+
+    def test_moss_dmd_strength_reaches_sampler_and_saved_metadata(self):
+        for weight in (1.0, .5, -.25, .00001):
+            with self.subTest(weight=weight):
+                result = self.generate("moss", lora1=MOSS_DMD_LORA, str1=weight)
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                self.assertEqual(graph["7"]["inputs"]["model"], ["19", 0])
+                self.assertEqual(graph["19"]["inputs"], dict(model=["1", 0],
+                                 lora_name=MOSS_DMD_LORA, strength_model=weight))
+                self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 1)
+                meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+                self.assertEqual(meta["loras"], [dict(name=MOSS_DMD_LORA, strength=weight)])
+
+    def test_moss_manual_legacy_preserves_slot_order(self):
+        folder = ui.MODELS_DIR / "loras"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("first.safetensors", MOSS_DMD_LORA_LEGACY, "last.safetensors", MOSS_DMD_LORA):
+            path = folder / name
+            path.write_bytes(bytes(100_001))
+            self.addCleanup(path.unlink)
+        result = self.generate("moss", lora1="first.safetensors", str1=.2,
+                               lora2=MOSS_DMD_LORA_LEGACY, str2=.85, lora3="last.safetensors", str3=.3)
+        graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+        self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 3)
+        meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+        self.assertEqual(meta["loras"], [dict(name="first.safetensors", strength=.2),
+                                         dict(name=MOSS_DMD_LORA_LEGACY, strength=.85),
+                                         dict(name="last.safetensors", strength=.3)])
+        self.assertNotIn(MOSS_DMD_LORA, [c.args[0].filename for c in self.dl.download_spec.call_args_list])
+
+    def test_moss_zero_dmd_warns_once_and_disables_download(self):
+        with patch.object(ui.gr, "Warning") as warning:
+            result = self.generate("moss", lora3=MOSS_DMD_LORA, str3=0, batch_count=2)
+        warning.assert_called_once()
+        self.assertIn("8-step Turbo", warning.call_args.args[0])
+        self.assertEqual(self.backend.execute_workflow.call_count, 2)
+        for call in self.backend.execute_workflow.call_args_list:
+            self.assertNotIn("19", call.kwargs["workflow"])
+        self.assertNotIn(MOSS_DMD_LORA, [c.args[0].filename for c in self.dl.download_spec.call_args_list])
+        self.assertEqual(json.loads(Path(result[2]).with_suffix(".json").read_text())["loras"], [])
+
+    def test_moss_rejects_ambiguous_or_incompatible_dmd_before_work(self):
+        for options, reason in [
+            (dict(lora2=MOSS_DMD_LORA), "only one"),
+            (dict(lora3=MOSS_DMD_LORA_LEGACY, str3=0), "only one"),
+            (dict(preset_mode=ui.PRESET_MODES[1]), "requires Turbo"),
+            (dict(preset_mode=ui.PRESET_MODES[2]), "requires Turbo"),
+            (dict(str1=float("nan")), "finite"),
+        ]:
+            with self.subTest(options=options):
+                result = self.generate("moss", lora1=MOSS_DMD_LORA, **options)
+                self.assertIn(reason, result[3])
+                self.backend.start.assert_not_called()
+                self.backend.execute_workflow.assert_not_called()
+                self.dl.download_spec.assert_not_called()
 
     def test_moss_optional_vae_only_when_selected(self):
         self.assertNotIn(MOSS_SMALL_VAE, get_engine_files("moss"))

@@ -2,12 +2,14 @@
 """
 2. OpenMOSS MOSS-Image-SFT 5B Engine (`engines/moss_engine.py`)
 Native ComfyUI, shift 5, LazyCache off. Turbo uses Euler/sgm_uniform,
-8 steps, CFG 1 (no negative conditioning), DMD latest 0.7 or legacy 1.0.
+8 steps, CFG 1 (no negative conditioning), automatic DMD latest 0.7 or legacy 1.0.
+One explicit DMD slot overrides the automatic choice, including zero to disable.
 Balanced follows the 25-step er_sde/simple template without SLG.
 Quality uses 50 Euler steps, CFG 3 and negative-branch layer 22.
 sgm_uniform approximates the SFT schedule, without claiming Diffusers parity.
 """
 
+import math
 from typing import Any, Dict, List, Tuple
 
 from config.catalog import ENGINE_CATALOG
@@ -16,6 +18,7 @@ from engines.base import BaseEngine
 MOSS_DMD_LORA = "moss_sft_8step_dmd_latest.safetensors"
 MOSS_DMD_LORA_LEGACY = "moss_sft_8step_dmd.safetensors"
 MOSS_DMD_DEFAULT_STRENGTH = 0.7
+MOSS_DMD_NAMES = (MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY)
 
 MOSS_ASPECT_RATIOS: Dict[str, Tuple[int, int]] = {
     "1:1 Square T4 Recommended (768 × 768)": (768, 768),
@@ -115,7 +118,21 @@ class MossEngine(BaseEngine):
         clean["seed"] = int(clean.get("seed", 42))
 
         preset_mode = str(clean.get("preset_mode", "⚡ Extreme Turbo"))
-        if "Turbo" in preset_mode and clean["steps"] <= 10 and clean["cfg"] <= 1.2:
+        # Resolve before filtering: zero is an explicit opt-out, not an empty slot.
+        selected = [(name, float(weight)) for name, weight in clean.get("lora_slots", [])
+                    if name in MOSS_DMD_NAMES]
+        if len(selected) > 1:
+            raise ValueError("Select MOSS DMD in only one LoRA slot, including zero-strength slots.")
+        if selected:
+            if "Turbo" not in preset_mode:
+                raise ValueError("MOSS DMD requires Turbo. Clear the DMD slot or select Turbo.")
+            strength = selected[0][1]
+            if not math.isfinite(strength) or not -100 <= strength <= 100:
+                raise ValueError("MOSS DMD strength must be a finite number between -100 and 100.")
+            clean["use_dmd_lora"] = strength != 0
+            if strength == 0:
+                clean["dmd_warning"] = "DMD disabled by strength 0. 8-step Turbo may be unsuitable without DMD."
+        elif "Turbo" in preset_mode and clean["steps"] <= 10 and clean["cfg"] <= 1.2:
             clean["use_dmd_lora"] = bool(clean.get("use_dmd_lora", True))
         else:
             clean["use_dmd_lora"] = False
@@ -168,40 +185,31 @@ class MossEngine(BaseEngine):
         model_ref: List[Any] = ["1", 0]
         clip_ref: List[Any] = ["2", 0]
 
-        dmd_latest_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
-        dmd_legacy_exists = (self.models_dir / "loras" / MOSS_DMD_LORA_LEGACY).is_file()
-        if p.get("use_dmd_lora", True):
-            if dmd_latest_exists or (not dmd_legacy_exists and p.get("assume_turbo_lora", False)):
-                nodes["19"] = {
-                    "class_type": "LoraLoaderModelOnly",
-                    "inputs": {
-                        "lora_name": MOSS_DMD_LORA,
-                        "strength_model": MOSS_DMD_DEFAULT_STRENGTH,
-                        "model": model_ref,
-                    },
-                }
-                model_ref = ["19", 0]
-            elif dmd_legacy_exists:
-                nodes["19"] = {
-                    "class_type": "LoraLoaderModelOnly",
-                    "inputs": {
-                        "lora_name": MOSS_DMD_LORA_LEGACY,
-                        "strength_model": 1.0,
-                        "model": model_ref,
-                    },
-                }
-                model_ref = ["19", 0]
+        slots = p.get("lora_slots", [])
+        # Keep the original DMD node ID and chain manual LoRAs in slot order.
+        manual = any(name in MOSS_DMD_NAMES for name, _ in slots)
+        if not manual and p["use_dmd_lora"]:
+            folder = self.models_dir / "loras"
+            if (folder / MOSS_DMD_LORA).is_file():
+                slots = [(MOSS_DMD_LORA, MOSS_DMD_DEFAULT_STRENGTH), *slots]
+            elif (folder / MOSS_DMD_LORA_LEGACY).is_file():
+                slots = [(MOSS_DMD_LORA_LEGACY, 1.0), *slots]
+            elif p.get("assume_turbo_lora", False):
+                slots = [(MOSS_DMD_LORA, MOSS_DMD_DEFAULT_STRENGTH), *slots]
 
-        custom_loras = self.filter_custom_loras(
-            p.get("lora_slots", []),
-            exclude_names=[MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY],
-        )
         seen = set()
-        for idx, (lora_name, strength) in enumerate(custom_loras):
-            if lora_name in seen:
-                continue
-            seen.add(lora_name)
-            node_id = str(20 + idx)
+        custom_id = 20
+        for lora_name, strength in slots:
+            if lora_name in MOSS_DMD_NAMES:
+                if float(strength) == 0:
+                    continue
+                node_id = "19"
+            else:
+                if lora_name in seen or not self.filter_custom_loras([(lora_name, strength)]):
+                    continue
+                seen.add(lora_name)
+                node_id = str(custom_id)
+                custom_id += 1
             nodes[node_id] = {
                 "class_type": "LoraLoaderModelOnly",
                 "inputs": {
