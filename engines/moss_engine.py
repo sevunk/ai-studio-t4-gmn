@@ -1,16 +1,15 @@
 # -*- coding: utf-8 -*-
 """
 2. OpenMOSS MOSS-Image-SFT 5B Engine (`engines/moss_engine.py`)
-Spesifikasi Resmi (OpenMOSS/MOSS-Image & lodestones/MOSS-Image-SFT-8-steps-dmd):
-- Resolusi kelipatan 16.
-- Default 8-Step Turbo (DMD LoRA): steps=8, cfg=1.0, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  otomatis memasang `moss_sft_8step_dmd.safetensors` (strength 1.0), use_slg=False.
-- Default Speed (Balanced + LazyCache): steps=20, cfg=2.5, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  use_slg=True (layer 22), use_lazycache=True.
-- Default High Quality (SFT Base): steps=28, cfg=3.0, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  use_slg=True (layer 22), use_lazycache=False.
+Native ComfyUI, shift 5, LazyCache off. Turbo uses Euler/sgm_uniform,
+8 steps, CFG 1 (no negative conditioning), automatic DMD latest 0.7 or legacy 1.0.
+One explicit DMD slot overrides the automatic choice, including zero to disable.
+Balanced follows the 25-step er_sde/simple template without SLG.
+Quality uses 50 Euler steps, CFG 3 and negative-branch layer 22.
+sgm_uniform approximates the SFT schedule, without claiming Diffusers parity.
 """
 
+import math
 from typing import Any, Dict, List, Tuple
 
 from config.catalog import ENGINE_CATALOG
@@ -19,6 +18,7 @@ from engines.base import BaseEngine
 MOSS_DMD_LORA = "moss_sft_8step_dmd_latest.safetensors"
 MOSS_DMD_LORA_LEGACY = "moss_sft_8step_dmd.safetensors"
 MOSS_DMD_DEFAULT_STRENGTH = 0.7
+MOSS_DMD_NAMES = (MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY)
 
 MOSS_ASPECT_RATIOS: Dict[str, Tuple[int, int]] = {
     "1:1 Square T4 Recommended (768 × 768)": (768, 768),
@@ -83,12 +83,12 @@ class MossEngine(BaseEngine):
                     "sampler": "er_sde",
                     "scheduler": "simple",
                     "use_dmd_lora": False,
-                    "use_slg": True,
+                    "use_slg": False,
                     "skip_layer": 22,
                     "use_lazycache": False,
                 },
                 "🎯 High Quality": {
-                    "steps": 28,
+                    "steps": 50,
                     "cfg": 3.0,
                     "shift": 5.0,
                     "sampler": "euler",
@@ -118,7 +118,21 @@ class MossEngine(BaseEngine):
         clean["seed"] = int(clean.get("seed", 42))
 
         preset_mode = str(clean.get("preset_mode", "⚡ Extreme Turbo"))
-        if "Turbo" in preset_mode and clean["steps"] <= 10 and clean["cfg"] <= 1.2:
+        # Resolve before filtering: zero is an explicit opt-out, not an empty slot.
+        selected = [(name, float(weight)) for name, weight in clean.get("lora_slots", [])
+                    if name in MOSS_DMD_NAMES]
+        if len(selected) > 1:
+            raise ValueError("Select MOSS DMD in only one LoRA slot, including zero-strength slots.")
+        if selected:
+            if "Turbo" not in preset_mode:
+                raise ValueError("MOSS DMD requires Turbo. Clear the DMD slot or select Turbo.")
+            strength = selected[0][1]
+            if not math.isfinite(strength) or not -100 <= strength <= 100:
+                raise ValueError("MOSS DMD strength must be a finite number between -100 and 100.")
+            clean["use_dmd_lora"] = strength != 0
+            if strength == 0:
+                clean["dmd_warning"] = "DMD disabled by strength 0. 8-step Turbo may be unsuitable without DMD."
+        elif "Turbo" in preset_mode and clean["steps"] <= 10 and clean["cfg"] <= 1.2:
             clean["use_dmd_lora"] = bool(clean.get("use_dmd_lora", True))
         else:
             clean["use_dmd_lora"] = False
@@ -171,36 +185,31 @@ class MossEngine(BaseEngine):
         model_ref: List[Any] = ["1", 0]
         clip_ref: List[Any] = ["2", 0]
 
-        dmd_latest_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
-        dmd_legacy_exists = (self.models_dir / "loras" / MOSS_DMD_LORA_LEGACY).is_file()
-        if p.get("use_dmd_lora", True):
-            if dmd_latest_exists or p.get("assume_turbo_lora", False):
-                nodes["19"] = {
-                    "class_type": "LoraLoaderModelOnly",
-                    "inputs": {
-                        "lora_name": MOSS_DMD_LORA,
-                        "strength_model": MOSS_DMD_DEFAULT_STRENGTH,
-                        "model": model_ref,
-                    },
-                }
-                model_ref = ["19", 0]
-            elif dmd_legacy_exists:
-                nodes["19"] = {
-                    "class_type": "LoraLoaderModelOnly",
-                    "inputs": {
-                        "lora_name": MOSS_DMD_LORA_LEGACY,
-                        "strength_model": 1.0,
-                        "model": model_ref,
-                    },
-                }
-                model_ref = ["19", 0]
+        slots = p.get("lora_slots", [])
+        # Keep the original DMD node ID and chain manual LoRAs in slot order.
+        manual = any(name in MOSS_DMD_NAMES for name, _ in slots)
+        if not manual and p["use_dmd_lora"]:
+            folder = self.models_dir / "loras"
+            if (folder / MOSS_DMD_LORA).is_file():
+                slots = [(MOSS_DMD_LORA, MOSS_DMD_DEFAULT_STRENGTH), *slots]
+            elif (folder / MOSS_DMD_LORA_LEGACY).is_file():
+                slots = [(MOSS_DMD_LORA_LEGACY, 1.0), *slots]
+            elif p.get("assume_turbo_lora", False):
+                slots = [(MOSS_DMD_LORA, MOSS_DMD_DEFAULT_STRENGTH), *slots]
 
-        custom_loras = self.filter_custom_loras(
-            p.get("lora_slots", []),
-            exclude_names=[MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY],
-        )
-        for idx, (lora_name, strength) in enumerate(custom_loras):
-            node_id = str(20 + idx)
+        seen = set()
+        custom_id = 20
+        for lora_name, strength in slots:
+            if lora_name in MOSS_DMD_NAMES:
+                if float(strength) == 0:
+                    continue
+                node_id = "19"
+            else:
+                if lora_name in seen or not self.filter_custom_loras([(lora_name, strength)]):
+                    continue
+                seen.add(lora_name)
+                node_id = str(custom_id)
+                custom_id += 1
             nodes[node_id] = {
                 "class_type": "LoraLoaderModelOnly",
                 "inputs": {
@@ -242,23 +251,19 @@ class MossEngine(BaseEngine):
             },
         }
 
-        single_layers_val = (
-            str(int(p["skip_layer"]))
-            if (p.get("use_slg", False) and float(p["cfg"]) > 1.0)
-            else ""
-        )
-        nodes["8"] = {
-            "class_type": "SkipLayerGuidanceDiTSimple",
-            "inputs": {
-                "double_layers": "",
-                "single_layers": single_layers_val,
-                "start_percent": 0.0,
-                "end_percent": 1.0,
-                "model": ["7", 0],
-            },
-        }
-
-        sampler_model_ref: List[Any] = ["8", 0]
+        sampler_model_ref: List[Any] = ["7", 0]
+        if p["use_slg"] and p["cfg"] > 1.0:
+            nodes["8"] = {
+                "class_type": "SkipLayerGuidanceDiTSimple",
+                "inputs": {
+                    "double_layers": "",
+                    "single_layers": str(p["skip_layer"]),
+                    "start_percent": 0.0,
+                    "end_percent": 1.0,
+                    "model": sampler_model_ref,
+                },
+            }
+            sampler_model_ref = ["8", 0]
         if p.get("use_lazycache", False) and int(p["steps"]) >= 12 and p.get("has_lazycache", True):
             nodes["12"] = {
                 "class_type": "LazyCache",
@@ -301,3 +306,26 @@ class MossEngine(BaseEngine):
             filename_prefix="MOSS_Studio",
             save_node_id="11",
         )
+
+    @staticmethod
+    def workflow_metadata(workflow: Dict[str, Any]) -> Dict[str, Any]:
+        """Follow the submitted sampler chain, excluding unused override slots."""
+        sampler = workflow["9"]["inputs"]
+        node = workflow[sampler["model"][0]]
+        loras = []
+        skip_layer = None
+        while "model" in node["inputs"]:
+            inputs = node["inputs"]
+            if node["class_type"] == "LoraLoaderModelOnly":
+                loras.append({"name": inputs["lora_name"], "strength": inputs["strength_model"]})
+            elif node["class_type"] == "SkipLayerGuidanceDiTSimple":
+                skip_layer = int(inputs["single_layers"])
+            node = workflow[inputs["model"][0]]
+        return {
+            "loras": loras[::-1], "steps": sampler["steps"], "cfg": sampler["cfg"],
+            "sampler": sampler["sampler_name"], "scheduler": sampler["scheduler"],
+            "shift": workflow["7"]["inputs"]["shift"], "use_slg": skip_layer is not None,
+            "skip_layer": skip_layer, "negative_prompt_active": sampler["cfg"] > 1,
+            "vae_name": workflow["3"]["inputs"]["vae_name"],
+            "vae_precision_requested": "float32",
+        }

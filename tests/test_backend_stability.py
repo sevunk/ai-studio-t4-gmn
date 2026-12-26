@@ -4,6 +4,7 @@ import io
 import json
 import shutil
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -11,6 +12,8 @@ from unittest.mock import MagicMock, Mock, patch
 import websocket
 from PIL import Image
 
+from config.catalog import MOSS_SMALL_VAE, get_engine_files
+from engines.moss_engine import MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY
 from core.backend import HeadlessComfyManager
 from core.downloader import UniversalDownloader
 from core.gallery import GalleryManager
@@ -106,6 +109,129 @@ class CallbackTests(unittest.TestCase):
         self.generate("moss")
         self.backend.execute_workflow.assert_called_once()
         self.assertEqual(self.backend.memory_manager.active_profile_id, "profile_2_lowram")
+
+    def test_moss_presets_and_saved_workflow(self):
+        labels = self.events["on_engine_change"].fn("moss")[4]["choices"]
+        self.assertEqual(labels, list(zip(["Turbo", "Balanced", "Quality"], ui.PRESET_MODES)))
+        for preset, expected in zip(ui.PRESET_MODES, [
+            (8, 1.0, "euler", "sgm_uniform", False),
+            (25, 2.5, "er_sde", "simple", False),
+            (50, 3.0, "euler", "sgm_uniform", True),
+        ]):
+            with self.subTest(preset=preset):
+                values = [v["value"] for v in self.events["on_preset_change"].fn("moss", preset)[:8]]
+                steps, cfg, shift, sampler, scheduler, cache, slg, layer = values
+                self.assertEqual((steps, cfg, sampler, scheduler, slg), expected)
+                self.assertEqual((shift, cache, layer), (5, False, 22))
+                result = self.generate("moss", preset_mode=preset, seed=str(2**64-1),
+                                       steps=steps, cfg=cfg, shift=shift, sampler=sampler, scheduler=scheduler,
+                                       use_lazycache=cache, moss_slg=slg, moss_skip_layer=layer)
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+                self.assertEqual((meta["steps"], meta["cfg"], meta["sampler"], meta["scheduler"],
+                                  meta["use_slg"]), expected)
+                self.assertEqual(meta["seed"], 2**64-1)
+                self.assertEqual(meta["vae_precision_requested"], "float32")
+                self.assertIsNone(meta.get("vae_precision_effective"))
+                self.assertEqual(meta["negative_prompt_active"], cfg > 1)
+                self.assertEqual(meta["skip_layer"], 22 if slg else None)
+                self.assertEqual(meta["vae_name"], "flux2-vae.safetensors")
+                self.assertEqual(graph["2"]["inputs"]["type"], "moss_image")
+                self.assertEqual(graph["6"]["class_type"], "EmptyFlux2LatentImage")
+                self.assertEqual(graph["7"]["class_type"], "ModelSamplingAuraFlow")
+                self.assertEqual(graph["7"]["inputs"]["shift"], 5)
+                self.assertEqual(graph["9"]["inputs"]["model"], ["8" if slg else "7", 0])
+                self.assertEqual(graph["5"]["class_type"], "CLIPTextEncode" if cfg > 1 else "ConditioningZeroOut")
+                self.assertNotIn("12", graph)
+                self.assertEqual("19" in graph, steps == 8)
+                self.assertEqual(meta["loras"], [{"name": MOSS_DMD_LORA, "strength": .7}] if steps == 8 else [])
+
+    def test_moss_legacy_and_duplicate_loras(self):
+        eng = self.engines["moss"]
+        legacy = eng.models_dir / "loras" / MOSS_DMD_LORA_LEGACY
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.touch()
+        self.addCleanup(legacy.unlink)
+        slots = [("off", 0), ("custom", .3), ("custom", .4)]
+        graph = eng.build_workflow(dict(prompt="test", assume_turbo_lora=True, lora_slots=slots))
+        self.assertEqual(eng.workflow_metadata(graph)["loras"],
+                         [dict(name=legacy.name, strength=1), dict(name="custom", strength=.3)])
+        self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 2)
+
+    def test_moss_dmd_strength_reaches_sampler_and_saved_metadata(self):
+        for weight in (1.0, .5, -.25, .00001):
+            with self.subTest(weight=weight):
+                result = self.generate("moss", lora1=MOSS_DMD_LORA, str1=weight)
+                graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+                self.assertEqual(graph["7"]["inputs"]["model"], ["19", 0])
+                self.assertEqual(graph["19"]["inputs"], dict(model=["1", 0],
+                                 lora_name=MOSS_DMD_LORA, strength_model=weight))
+                self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 1)
+                meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+                self.assertEqual(meta["loras"], [dict(name=MOSS_DMD_LORA, strength=weight)])
+
+    def test_moss_manual_legacy_preserves_slot_order(self):
+        folder = ui.MODELS_DIR / "loras"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("first.safetensors", MOSS_DMD_LORA_LEGACY, "last.safetensors", MOSS_DMD_LORA):
+            path = folder / name
+            path.write_bytes(bytes(100_001))
+            self.addCleanup(path.unlink)
+        result = self.generate("moss", lora1="first.safetensors", str1=.2,
+                               lora2=MOSS_DMD_LORA_LEGACY, str2=.85, lora3="last.safetensors", str3=.3)
+        graph = self.backend.execute_workflow.call_args.kwargs["workflow"]
+        self.assertEqual(sum(n["class_type"] == "LoraLoaderModelOnly" for n in graph.values()), 3)
+        meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+        self.assertEqual(meta["loras"], [dict(name="first.safetensors", strength=.2),
+                                         dict(name=MOSS_DMD_LORA_LEGACY, strength=.85),
+                                         dict(name="last.safetensors", strength=.3)])
+        self.assertNotIn(MOSS_DMD_LORA, [c.args[0].filename for c in self.dl.download_spec.call_args_list])
+
+    def test_moss_zero_dmd_warns_once_and_disables_download(self):
+        with patch.object(ui.gr, "Warning") as warning:
+            result = self.generate("moss", lora3=MOSS_DMD_LORA, str3=0, batch_count=2)
+        warning.assert_called_once()
+        self.assertIn("8-step Turbo", warning.call_args.args[0])
+        self.assertEqual(self.backend.execute_workflow.call_count, 2)
+        for call in self.backend.execute_workflow.call_args_list:
+            self.assertNotIn("19", call.kwargs["workflow"])
+        self.assertNotIn(MOSS_DMD_LORA, [c.args[0].filename for c in self.dl.download_spec.call_args_list])
+        self.assertEqual(json.loads(Path(result[2]).with_suffix(".json").read_text())["loras"], [])
+
+    def test_moss_rejects_ambiguous_or_incompatible_dmd_before_work(self):
+        for options, reason in [
+            (dict(lora2=MOSS_DMD_LORA), "only one"),
+            (dict(lora3=MOSS_DMD_LORA_LEGACY, str3=0), "only one"),
+            (dict(preset_mode=ui.PRESET_MODES[1]), "requires Turbo"),
+            (dict(preset_mode=ui.PRESET_MODES[2]), "requires Turbo"),
+            (dict(str1=float("nan")), "finite"),
+        ]:
+            with self.subTest(options=options):
+                result = self.generate("moss", lora1=MOSS_DMD_LORA, **options)
+                self.assertIn(reason, result[3])
+                self.backend.start.assert_not_called()
+                self.backend.execute_workflow.assert_not_called()
+                self.dl.download_spec.assert_not_called()
+
+    def test_moss_optional_vae_only_when_selected(self):
+        self.assertNotIn(MOSS_SMALL_VAE, get_engine_files("moss"))
+        self.assertIn(MOSS_SMALL_VAE.filename, ui.get_file_dropdown_choices("moss")[4])
+        self.assertNotIn(MOSS_SMALL_VAE.filename, ui.get_file_dropdown_choices("anima")[4])
+        result = self.generate("moss", vae_name=MOSS_SMALL_VAE.filename)
+        vaes = [c.args[0] for c in self.dl.download_spec.call_args_list if c.args[0].role == "vae"]
+        self.assertEqual(vaes, [MOSS_SMALL_VAE])
+        meta = json.loads(Path(result[2]).with_suffix(".json").read_text())
+        self.assertEqual(meta["vae_name"], MOSS_SMALL_VAE.filename)
+        path = MOSS_SMALL_VAE.resolve_local_path(ui.MODELS_DIR)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"existing")
+        self.addCleanup(path.unlink)
+        self.dl.download_spec.reset_mock()
+        self.backend.execute_workflow.reset_mock()
+        self.assertIn("incomplete", self.generate("moss", vae_name=path.name)[3])
+        self.assertEqual(path.read_bytes(), b"existing")
+        self.dl.download_spec.assert_not_called()
+        self.backend.execute_workflow.assert_not_called()
 
     def test_14_optional_cache_missing(self):
         self.backend.start.side_effect = lambda **kw: setattr(self.backend.is_ready, "return_value", True)
@@ -346,6 +472,45 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(states, [("anima", "anima", False, 0), ("wan21", "wan21", True, 1),
                                   ("anima", "anima", False, 1), ("moss", "moss", False, 1)])
 
+    def test_moss_precision_transitions_and_profiles(self):
+        for profile in ("auto", "profile_1_speed", "profile_2_lowram"):
+            self.mm.set_profile(profile)
+            for engine in ("anima", "moss", "moss", "wan21", "moss", "anima"):
+                with self.subTest(profile=profile, engine=engine):
+                    low = engine == "wan21" if profile == "auto" else profile == "profile_2_lowram"
+                    precision = "--fp32-vae" if engine == "moss" else "--fp16-vae"
+                    before = self.backend._launched_cli_flags
+                    self.backend.start.reset_mock()
+                    self.backend.prepare_for_engine(engine)
+                    flags = self.backend._launched_cli_flags
+                    self.assertEqual([f for f in flags if f.endswith("-vae")], [precision])
+                    self.assertEqual("--lowvram" in flags, low)
+                    self.assertEqual(self.backend.start.call_count, int(before != flags))
+                    self.assertEqual(self.mm.manual_profile_id, None if profile == "auto" else profile)
+                    self.assertEqual(self.mm.active_engine_id, engine)
+                    self.assertEqual(self.backend.active_engine_id, engine)
+
+    def test_external_moss_requires_verified_fp32(self):
+        self.backend._launched_cli_flags = []
+        with patch("urllib.request.urlopen") as http:
+            response = http.return_value.__enter__.return_value
+            response.read.return_value = b'{"system":{"argv":["main.py","--fp16-vae"]}}'
+            with self.assertRaisesRegex(RuntimeError, "fp32-vae"):
+                self.backend.prepare_for_engine("moss")
+            response.read.return_value = b'{"system":{"argv":["main.py","--fp32-vae"]}}'
+            self.backend.prepare_for_engine("moss")
+        self.backend.stop.assert_not_called()
+
+    def test_cancel_moss_precision_change(self):
+        self.backend.prepare_for_engine("anima")
+        token = threading.Event()
+        self.backend.free_memory.side_effect = lambda **kwargs: token.set()
+        with self.assertRaises(InterruptedError):
+            self.backend.prepare_for_engine("moss", cancelled=token)
+        self.backend.stop.assert_not_called()
+        self.assertEqual(self.mm.active_engine_id, "anima")
+        self.assertIn("--fp16-vae", self.backend._launched_cli_flags)
+
     def test_12_failed_restart_clears_identity(self):
         self.backend.start.side_effect = RuntimeError("offline")
         with self.assertRaisesRegex(RuntimeError, "offline"):
@@ -481,3 +646,26 @@ class SocketTests(unittest.TestCase):
         self.assertEqual(ratios, sorted(ratios))
         self.assertGreater(ratios[-1], .90)
         self.assertTrue(all("3/3" in s for _, s in self.progress[2:]))
+
+    def test_moss_fresh_vae_log(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        log = self.backend.log_file = Path(root) / "daemon.log"
+        log.write_text("VAE load device: cuda:0, offload device: cpu, dtype: torch.float16\n")
+        self.assertIsNone(self.backend._vae_log_precision(log.stat().st_size))
+
+        def finish():
+            with log.open("a") as fh:
+                fh.write("VAE load device: cuda:0, offload device: cpu, dtype: torch.float32\n")
+            return message("executing")
+
+        self.ws.return_value.recv.side_effect = finish
+        _, timings = self.backend.execute_workflow("moss", {})
+        self.assertEqual(timings["vae_precision_effective"], "float32")
+
+    def test_moss_oom_does_not_retry_fp16(self):
+        self.backend._launched_cli_flags = self.backend.memory_manager.get_comfy_launch_flags("moss")
+        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+            self.run_job(message("execution_error", node_type="VAEDecode",
+                                 exception_message="CUDA out of memory"), engine="moss")
+        self.backend.start.assert_not_called()
+        self.assertIn("--fp32-vae", self.backend._launched_cli_flags)

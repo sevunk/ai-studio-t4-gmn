@@ -246,7 +246,7 @@ class WanGPMemoryProfile:
 # - JANGAN memasang `--fp16-unet` agar model native BF16 (Anima), INT8 ConvRot (MOSS, Qwen 2.1, Z-Image),
 #   dan GGUF (Krea 2, Chroma, Flux-Fusion, Wan 2.1) berjalan di presisi aslinya tanpa overhead konversi dtype.
 # - Gunakan `--reserve-vram 0.4` (memberikan +200 MB ekstra ruang VRAM usable untuk UNet dibanding 0.6).
-# - Pertahankan `--fp16-vae` karena menghemat VRAM secara signifikan saat decoding gambar/video tanpa mengurangi kualitas.
+# - FP16 saves VRAM by default. MOSS requests FP32 independently of the profile.
 WANGP_PROFILES: Dict[str, WanGPMemoryProfile] = {
     "profile_1_speed": WanGPMemoryProfile(
         profile_id="profile_1_speed",
@@ -334,7 +334,10 @@ class WanGPMemoryManager:
     def get_comfy_launch_flags(self, engine_id: Optional[str] = None) -> List[str]:
         """Mengembalikan daftar CLI flags ComfyUI sesuai profil memori aktif."""
         pid = self.profile_for_engine(engine_id) if engine_id else self.active_profile_id
-        return list(WANGP_PROFILES[pid].comfy_cli_flags)
+        flags = list(WANGP_PROFILES[pid].comfy_cli_flags)
+        if engine_id == "moss":
+            flags[flags.index("--fp16-vae")] = "--fp32-vae"
+        return flags
 
     def check_preflight_ram(
         self,
