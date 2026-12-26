@@ -17,6 +17,7 @@ from engines.moss_engine import MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY
 from core.backend import HeadlessComfyManager
 from core.downloader import UniversalDownloader
 from core.gallery import GalleryManager
+from core.memory_manager import RamBudget
 from engines import create_engine_registry
 from ui import fooocus_app as ui
 
@@ -439,6 +440,7 @@ class MemoryTests(unittest.TestCase):
 
     @patch("core.memory_manager.evict_models_page_cache")
     @patch("core.memory_manager.trim_native_memory")
+    @patch("core.memory_manager.ram_budget", return_value=RamBudget("test", 8.0, 12.0))
     def test_12_transitions(self, *_):
         states = []
         for engine in ("anima", "wan21", "anima", "moss"):
