@@ -33,9 +33,9 @@
 ## How to Use on Google Colab (Tesla T4)
 
 1. Click the **Open In Colab** button above (make sure **Runtime → Change runtime type → T4 GPU**).
-2. Run **Cell 1 (`System Setup & Choose Initial Models`)** — pick 1–2 initial engines so the Colab disk space (~70 GiB) stays roomy.
+2. Run **Cell 1 (`Setup & Base Models`)** — pick 1–2 initial engines so the Colab disk space (~70 GiB) stays roomy.
 3. *(Optional)* Run **Cell 2** to download a Custom LoRA or UNet from Hugging Face, Civitai, or ModelScope.
-4. Run **Cell 3 (`Launch Fooocus-Style Multi-Engine Studio`)**, then open the public link `https://xxxx.gradio.live`.
+4. Run **Cell 3 (`Launch Studio`)**, then open the public link `https://xxxx.gradio.live`.
 
 ## Tesla T4 Compatibility Notes (`sm_75`)
 
