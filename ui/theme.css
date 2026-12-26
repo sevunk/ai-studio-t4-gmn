@@ -145,8 +145,23 @@ body, .gradio-container {
 #canvas > * { max-width:1200px; width:100%; margin-inline:auto; }
 #composer {
   flex:none; border:1px solid #3b424b; border-radius:16px;
-  padding:16px 18px; max-height:52vh; overflow-y:auto;
+  padding:16px 18px; max-height:60dvh; gap:8px; overflow:visible;
 }
+/* Scroll attachments independently of the prompt and actions. */
+#composer #inputs { flex:0 1 auto; min-height:0; overflow-y:auto; overflow-anchor:none; gap:14px; }
+#inputs > * { flex-shrink:0; }
+#inputs :is(#qwen-inputs,#wan-inputs,#upscaler) {
+  border-top:1px solid var(--line); padding:10px 1px 3px; gap:9px;
+}
+#inputs h3 small { color:var(--teal); font-weight:500; margin-left:8px; letter-spacing:0; }
+#inputs h3 + p { color:var(--muted); font-size:13px; margin-top:3px; }
+#inputs :is(#references > *, #start-frame):has(img) :is(label.float, .top-panel) { background:var(--surface); }
+#references { flex-wrap:nowrap; gap:10px; }
+#references > *, #start-frame { background:var(--surface); border:1px dashed #505e65; border-radius:10px; }
+#references > *:hover, #start-frame:hover { border-color:var(--teal); }
+#ref-settings { align-items:center; }
+#older { align-self:center; flex:none; }
+#inputs .form { background:transparent; }
 #composer:focus-within { border-color:#50827c; }
 #studio-root #prompt textarea { border:none; padding:0; background:transparent; font-size:16px; line-height:1.55; resize:none; }
 #tools { align-items:center; gap:10px; }
@@ -170,12 +185,14 @@ body, .gradio-container {
 #stepper:has([role=progressbar]) .stages, #stepper:has([role=progressbar]) [role=status] { visibility:hidden; }
 #stepper [role=progressbar] > div { background:var(--teal); }
 #stepper [data-error^=gagal], #studio-root [data-action=delete] { color:#ffada6; }
-#history { overflow-y:auto; flex:1; padding:8px 3px 24px; gap:16px; }
+#history { overflow-anchor:none; overflow-y:auto; flex:1; padding:8px 3px 24px; gap:16px; }
 .timeline { display:grid; gap:16px; }
 .result { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
   display:grid; grid-template-columns:38% 1fr; padding:14px; gap:22px; align-items:center; }
 #studio-root article .photo { display:block; position:relative; background:transparent; padding:0; overflow:hidden; border:0; width:100%; }
 .photo img { width:100%; height:auto; display:block; object-fit:contain; max-height:390px; }
+/* Keep lazy previews from shifting the feed when appending a page. */
+#history .photo img { height:clamp(180px, 26vh, 320px); }
 .no-preview { display:block; padding:60px 0; }
 .video-badge { position:absolute; left:10px; bottom:10px; display:flex; gap:4px; align-items:center;
   background:#0c1015ce; color:white; padding:4px 8px; border-radius:7px; }
@@ -263,13 +280,23 @@ body, .gradio-container {
 }
 @media (max-width:800px) {
   #tools > .batch-size { flex-basis:110px; }
+  #references { gap:5px; }
+  #references > :has(img) label.float { top:auto; bottom:36px; padding:2px 5px; font-size:11px; }
+  #references > :has(img) label.float span { display:none; }
+  #references > * { min-width:0 !important; }
+  #references button { padding:2px; }
+  #references :is(span,p) { font-size:11px; }
+  #inputs :is(#qwen-inputs,#wan-inputs), #wan-inputs .column { gap:6px; }
+  #ref-settings, #motion-tags { gap:5px; }
+  #wan-inputs #start-frame { height:124px !important; }
+  #inputs #wan-inputs { padding-top:6px; }
   #batch div:has(> label) { flex-wrap:nowrap; }
   #kind { min-width:100% !important; }
   #library-tools > :first-child { min-width:100% !important; }
   #studio-root #tools { gap:7px; }
   #studio-root #stop { padding-inline:10px; }
   #tools > :first-child { max-width:none; }
-  #studio-root #composer { padding:10px; }
+  #studio-root #composer { padding:10px; max-height:58dvh; }
   #studio-root #settings { display:inline-flex !important; padding:8px; }
 
   #sidebar { display:none; }
@@ -285,7 +312,6 @@ body, .gradio-container {
   .metrics { font-size:10px; gap:8px; justify-content:space-between; overflow:auto; padding-bottom:4px; }
   .metrics span { gap:3px; }
   #canvas { padding:12px 10px 0; }
-  #composer { padding:12px; max-height:44dvh; gap:8px; }
   #studio-root #generate { padding:0 12px; }
   #batch { flex-basis:92px; }
   .stages { gap:9px; flex-wrap:wrap; font-size:11px; padding:12px 0; }

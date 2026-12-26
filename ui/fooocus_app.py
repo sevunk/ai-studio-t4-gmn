@@ -430,44 +430,53 @@ def build_fooocus_studio_app(
                                                 placeholder="Describe what you want to create…")
                         with gr.Row(elem_id="tools"):
                             negative_toggle = gr.Checkbox(False, label="Negative prompt", min_width=130)
-                            chk_input_image = gr.Checkbox(False, label="Upscaler", min_width=95)
+                            chk_input_image = gr.Checkbox(False, label="Upscaler", min_width=95, elem_id="toggle-upscale")
                             with gr.Group(visible=not init_eng.is_video, elem_classes=["batch-size"]) as image_specific_group:
                                 batch_count_slider = gr.Slider(1, 4, step=1, value=1, label="Batch", min_width=88, elem_id="batch")
                             generate_btn = gr.Button("Generate", variant="primary", elem_id="generate", min_width=110)
                             stop_btn = gr.Button("Stop", elem_id="stop", min_width=68)
-                        negative_prompt_box = gr.Textbox(
-                            lines=2, label="Negative prompt", visible=False,
-                            value=str(init_def.get("negative_prompt", "worst quality, low quality, blurry, deformed, bad anatomy, watermark, jpeg artifacts")))
-                        with gr.Column(visible=False, elem_id="upscaler") as input_image_drawer:
-                            with gr.Row():
-                                upscale_input_img = gr.Image(type="filepath", height=185, label="Upscale image", min_width=200)
-                                with gr.Column(min_width=200):
-                                    upscaler_model_dropdown = gr.Dropdown(list(UPSCALER_CATALOG), value="4x-UltraSharp.safetensors", label="Upscaler model")
-                                    upscale_scale_radio = gr.Radio(["1.5x", "2.0x", "4.0x"], value="2.0x", label="Scale")
-                                    with gr.Row():
-                                        send_last_to_upscaler_btn = gr.Button("Use last result", min_width=100)
-                                        run_standalone_upscale_btn = gr.Button("Upscale", variant="primary", min_width=100)
-                        with gr.Accordion("Start frame & motion", open=True, visible=init_eng.is_video) as wan_panel:
-                            with gr.Row():
-                                wan_start_img = gr.Image(type="pil", height=175, label="Start frame", min_width=200)
-                                with gr.Column(min_width=200):
-                                    wan_auto_crop_chk = gr.Checkbox(True, label="Auto crop to 480p")
-                                    wan_ratio_info_html = gr.HTML("Upload the first frame to calculate the target size.")
-                                    with gr.Row():
-                                        btn_motion_push, btn_motion_orbit, btn_motion_pan, btn_motion_wind, btn_motion_hand = [
-                                            gr.Button(tag, size="sm", min_width=115) for tag in
-                                            ("+ Slow Push-In", "+ Orbit Shot", "+ Smooth Pan", "+ Wind & Hair", "+ Handheld Realism")]
-                        with gr.Accordion("Reference images", open=False, visible=initial_engine_id == "qwen21") as qwen_panel:
-                            gr.Markdown("Use `<image1>`, `<image2>` or `<image3>` in your prompt.")
-                            with gr.Row():
-                                qwen_ref1, qwen_ref2, qwen_ref3 = [
-                                    gr.Image(type="filepath", height=160, label=f"Reference {n}", min_width=150) for n in range(1, 4)]
-                            qwen_lock_ratio_chk = gr.Checkbox(True, label="Lock reference aspect ratio")
-                            qwen_ref_res_slider = gr.Slider(0, 1536, step=32, value=992, label="Reference resolution")
+                        with gr.Column(elem_id="inputs"):
+                            negative_prompt_box = gr.Textbox(
+                                lines=2, label="Negative prompt", visible=False,
+                                value=str(init_def.get("negative_prompt", "worst quality, low quality, blurry, deformed, bad anatomy, watermark, jpeg artifacts")))
+                            with gr.Column(visible=False, elem_id="upscaler") as input_image_drawer:
+                                gr.HTML("<h3>Standalone Upscaler</h3>")
+                                with gr.Row():
+                                    upscale_input_img = gr.Image(type="filepath", height=185, label="Upscale image", min_width=200)
+                                    with gr.Column(min_width=200):
+                                        upscaler_model_dropdown = gr.Dropdown(list(UPSCALER_CATALOG), value="4x-UltraSharp.safetensors", label="Upscaler model")
+                                        upscale_scale_radio = gr.Radio(["1.5x", "2.0x", "4.0x"], value="2.0x", label="Scale")
+                                        with gr.Row():
+                                            send_last_to_upscaler_btn = gr.Button("Use last result", min_width=100)
+                                            run_standalone_upscale_btn = gr.Button("Upscale", variant="primary", min_width=100)
+                            with gr.Column(visible=init_eng.is_video, elem_id="wan-inputs") as wan_panel:
+                                gr.HTML('<h3>Input Images <small>Wan 2.1 · Start Frame required</small></h3>')
+                                with gr.Row():
+                                    wan_start_img = gr.Image(type="pil", height=146, label="Start Frame", elem_id="start-frame", min_width=145)
+                                    with gr.Column(min_width=200):
+                                        wan_auto_crop_chk = gr.Checkbox(True, label="Auto-crop to 480p")
+                                        wan_ratio_info_html = gr.HTML("Upload the first frame to calculate the target size.")
+                                        with gr.Row(elem_id="motion-tags"):
+                                            btn_motion_push, btn_motion_orbit, btn_motion_pan, btn_motion_wind, btn_motion_hand = [
+                                                gr.Button(tag, size="sm", min_width=115) for tag in
+                                                ("+ Slow Push-In", "+ Orbit Shot", "+ Smooth Pan", "+ Wind & Hair", "+ Handheld Realism")]
+                            with gr.Column(visible=initial_engine_id == "qwen21", elem_id="qwen-inputs") as qwen_panel:
+                                gr.HTML('<h3>Input Images <small>Qwen 2.1 · Optional</small></h3>'
+                                        '<p>Use 1–3 references by name in your prompt, or leave empty for text only.</p>')
+                                with gr.Row(elem_id="references"):
+                                    qwen_ref1, qwen_ref2, qwen_ref3 = [
+                                        _safe_component(gr.Image, type="filepath", height=122, label=f"<image{n}>",
+                                                        placeholder="Upload", min_width=0,
+                                                        elem_id=f"reference-{n}") for n in range(1, 4)]
+                                with gr.Row(elem_id="ref-settings"):
+                                    qwen_lock_ratio_chk = gr.Checkbox(True, label="Lock reference aspect ratio", min_width=210)
+                                    qwen_ref_res_slider = gr.Slider(0, 1536, step=32, value=992, label="Reference resolution", min_width=200)
                     stepper_bar_html = gr.HTML(render_stepper_html(), elem_id="stepper")
                     with gr.Column(elem_id="history"):
                         gr.HTML('<h2>Generation feed</h2>')
                         timeline = gr.HTML("Loading results…", elem_id="timeline")
+                        older = gr.Button("Load older results", visible=False, elem_id="older")
+                        history_window = gr.State((feed.PAGE_SIZE, None))
 
             with gr.Column(elem_id="library"):
                 with gr.Row(elem_id="library-tools"):
@@ -652,7 +661,8 @@ def build_fooocus_studio_app(
             ow, oh = pil_img.size
             rec_w, rec_h = Wan21Engine.compute_optimal_480p_size(ow, oh, target_pixels=int(cur_w) * int(cur_h))
             new_w, new_h = (rec_w, rec_h) if auto_crop else (int(cur_w), int(cur_h))
-            info = f"Original {ow}×{oh} px · Target {new_w}×{new_h} px (Lanczos center crop)"
+            mode = "Auto" if auto_crop else "Manual"
+            info = f"Original {ow}×{oh} px · Target {new_w}×{new_h} px ({mode} · Lanczos center crop)"
             return gr.update(value=new_w), gr.update(value=new_h), info
 
         def append_tag_to_prompt(cur_prompt: str, tag_key: str) -> str:
@@ -1345,7 +1355,10 @@ def build_fooocus_studio_app(
             fields = ("prompt", "negative_prompt", "width", "height", "steps", "cfg", "shift", "seed")
             updates = [gr.update(value=str(meta[k]) if k == "seed" else meta[k])
                        if meta.get(k) is not None else gr.update() for k in fields]
-            return (*updates, render_stepper_html(banner_msg="Available parameters applied. Engine and models unchanged."))
+            applied = ", ".join(k.replace("_", " ") for k in fields if meta.get(k) is not None)
+            message = (f"Reused: {applied}." if applied else "No reusable parameters available.")
+            return (*updates, render_stepper_html(banner_msg=(
+                message + " Engine, models, LoRAs, sampler and scheduler unchanged.")))
 
         def on_send_selected_to_upscaler(selected_media_path: str):
             item = feed.lookup(gal_mgr, selected_media_path)
@@ -1369,9 +1382,24 @@ def build_fooocus_studio_app(
             shown, total = feed.page(records, media, engine, order, count)
             return feed.render(shown, grid=True), gr.update(visible=len(shown) < total), count
 
-        def refresh(tuples, paths, summary, media, engine, order, count):
+        def history_page(records, window, extend=False):
+            count, last_key = window
+            # New results can arrive between pages. Keep the loaded tail in view.
+            if last_key:
+                count = max(count, next((n for n, item in enumerate(records, 1)
+                                         if item.key == last_key), 0))
+            if extend:
+                count += feed.PAGE_SIZE
+            shown = records[:count]
+            return (feed.render(shown), gr.update(visible=len(records) > count),
+                    (count, shown[-1].key if shown else None))
+
+        def load_older(window):
+            return history_page(list(feed.items(gal_mgr, gal_mgr.list_items())), window, extend=True)
+
+        def refresh(tuples, paths, summary, media, engine, order, count, window=(feed.PAGE_SIZE, None)):
             records = list(feed.items(gal_mgr, (tuples, paths, summary)))
-            return feed.render(records), *render_page(records, media, engine, order, count)
+            return (*history_page(records, window), *render_page(records, media, engine, order, count))
 
         def filter_gallery(media, engine, order, count=0):
             records = feed.items(gal_mgr, gal_mgr.list_items())
@@ -1382,15 +1410,26 @@ def build_fooocus_studio_app(
         listing = [gr.State(), gr.State(), gr.State()]
         instant = dict(queue=False, show_progress="hidden")
 
+        history_outputs = [timeline, older, history_window]
+        older.click(load_older, history_window, history_outputs, **instant)
+
         def bind_history(event):
             event(gal_mgr.list_items, [], listing, **instant).then(
-                refresh, [*listing, *filters, limit], [timeline, *gallery_outputs], **instant)
+                refresh, [*listing, *filters, limit, history_window], [*history_outputs, *gallery_outputs], **instant)
 
         negative_toggle.change(lambda v: gr.update(visible=v), negative_toggle, negative_prompt_box, **instant)
-        chk_input_image.change(lambda v: gr.update(visible=v), chk_input_image, input_image_drawer, **instant)
+        # The composer stays fixed while only its attachments scroll.
+        chk_input_image.change(
+            lambda v: gr.update(visible=v), chk_input_image, input_image_drawer, **instant
+        ).then(fn=None, js="() => document.getElementById('inputs')?.scrollTo(0, 0)", **instant)
         engine_selector.change(
             lambda v: (gr.update(visible=v == "wan21"), gr.update(visible=v == "qwen21")),
-            engine_selector, [wan_panel, qwen_panel], **instant)
+            engine_selector, [wan_panel, qwen_panel], **instant
+        ).then(fn=None, js="""() => {
+            const area = document.getElementById('inputs');
+            const panel = area?.querySelector('#wan-inputs, #qwen-inputs');
+            if (panel) area.scrollTop += panel.getBoundingClientRect().top - area.getBoundingClientRect().top;
+        }""", **instant)
 
         engine_selector.change(
             fn=on_engine_change,
@@ -1464,11 +1503,12 @@ def build_fooocus_studio_app(
             queue=False,
         )
 
-        wan_start_img.change(
+        gr.on(
+            triggers=[wan_start_img.change, wan_auto_crop_chk.input],
             fn=on_wan_start_image_change,
             inputs=[wan_start_img, wan_auto_crop_chk, width_slider, height_slider],
             outputs=[width_slider, height_slider, wan_ratio_info_html],
-            queue=False,
+            **instant,
         )
 
         # Quick Motion Tags untuk Wan 2.1

@@ -200,3 +200,30 @@ class WorkspaceTests(unittest.TestCase):
         self.events["on_delete_history_item"].fn(source.key)
         self.assertIn("no longer available", self.events["on_inspect_history_item"].fn(source.key))
         self.assertTrue(Path(second[2]).is_file())
+
+    def test_history_window_keeps_loaded_keys_on_refresh(self):
+        refresh = self.events["refresh"].fn
+        records = [feed.Item(Path(f"{n}.png"), None, {"engine_id": "anima"}) for n in range(51)]
+        args = ([], [], "", "All", "All", "Newest first", 24)
+        with patch.object(feed, "items", return_value=records):
+            html, more, window, grid, *_ = refresh(*args)
+            self.assertEqual(html.count("data-key="), 24)
+            self.assertTrue(more["visible"])
+            html, more, window = self.events["load_older"].fn(window)
+            self.assertEqual(html.count("data-key="), 48)
+            records.insert(0, feed.Item(Path("new.png"), None, {"engine_id": "anima"}))
+            html, more, window, grid, *_ = refresh(*args, window)
+            self.assertEqual(grid.count("data-key="), 24)
+            self.assertEqual(html.count("data-key="), 49)
+            self.assertLess(html.index(records[0].key), html.index(records[48].key))
+            html, more, _ = self.events["load_older"].fn(window)
+            self.assertFalse(more["visible"])
+            self.assertEqual(html.count("data-key="), 52)
+
+    def test_reuse_reports_only_available_fields(self):
+        item = feed.Item(Path("legacy.png"), None, {"prompt": "Sketch", "seed": MAX_SEED})
+        with patch.object(feed, "lookup", return_value=item):
+            *updates, message = self.events["on_copy_history_params"].fn(item.key)
+        self.assertIn("Reused: prompt, seed.", message)
+        self.assertEqual(updates[-1]["value"], str(MAX_SEED))
+        self.assertTrue(all("value" not in update for update in updates[1:-1]))
