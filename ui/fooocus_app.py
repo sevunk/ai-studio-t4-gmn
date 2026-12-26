@@ -303,7 +303,7 @@ def build_fooocus_studio_app(
     downloader: Optional[UniversalDownloader] = None,
     gallery: Optional[GalleryManager] = None,
 ) -> gr.Blocks:
-    """Build the eight-engine studio and standalone upscaler."""
+    """Build the six-engine studio and standalone upscaler."""
     backend_mgr = backend or HeadlessComfyManager(comfy_dir=COMFY_DIR)
     dl_mgr = downloader or UniversalDownloader(models_root=MODELS_DIR)
     gal_mgr = gallery or GalleryManager(gallery_dir=GALLERY_DIR)
@@ -399,7 +399,7 @@ def build_fooocus_studio_app(
                         wangp_profile_dd = gr.Dropdown(wangp_profile_choices, label="Memory profile",
                                                        value=backend_mgr.memory_manager.manual_profile_id or "auto")
                         shift_slider = gr.Slider(0.5, 10, step=0.1, value=init_def["shift"], label="Shift",
-                                                 visible=initial_engine_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21"))
+                                                 visible=initial_engine_id in ("z_image", "moss", "wan21"))
                         with gr.Row(visible=not init_eng.is_video) as lazycache_arch_row:
                             use_lazycache_chk = gr.Checkbox(bool(init_def.get("use_lazycache", False)), label="LazyCache / Qwen cache")
                             lazycache_thresh_slider = gr.Slider(0.05, 0.50, step=0.05, value=0.20, label="Cache threshold")
@@ -407,10 +407,6 @@ def build_fooocus_studio_app(
                             moss_slg_chk = gr.Checkbox(bool(init_def.get("use_slg", False)), label="MOSS SLG",
                                                       info="At CFG 1, negative prompts and SLG are inactive.")
                             moss_skip_layer_num = gr.Number(value=int(init_def.get("skip_layer", 22)), precision=0, label="Skip layer")
-                        with gr.Row(visible=initial_engine_id == "chroma") as chroma_arch_row:
-                            chroma_alpha_slider = gr.Slider(0.1, 1, step=0.05, value=float(init_def.get("beta_alpha", 0.45)), label="Beta alpha")
-                            chroma_beta_slider = gr.Slider(0.1, 1, step=0.05, value=float(init_def.get("beta_beta", 0.45)), label="Beta beta")
-                            chroma_min_pad_slider = gr.Slider(0, 8, step=1, value=int(init_def.get("min_padding", 1)), label="Minimum padding")
                     with gr.Accordion("Model overrides", open=False):
                         unet_override_dd = gr.Dropdown(init_unets, value=init_u, label="Diffusion / UNet")
                         clip_override_dd = gr.Dropdown(init_tes, value=init_t, label="Text encoder")
@@ -547,10 +543,9 @@ def build_fooocus_studio_app(
             if target_scheduler not in schedulers:
                 schedulers.append(target_scheduler)
 
-            show_shift = eng_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21")
-            show_lazycache = eng_id in ("anima", "z_image", "flux_fusion", "moss", "qwen21", "krea2", "chroma")
+            show_shift = eng_id in ("z_image", "moss", "wan21")
+            show_lazycache = eng_id in ("anima", "z_image", "moss", "qwen21", "krea2")
             show_moss = eng_id == "moss"
-            show_chroma = eng_id == "chroma"
 
             return (
                 # 1-2. Preserve output slots while the feed stays mounted.
@@ -575,27 +570,23 @@ def build_fooocus_studio_app(
                 gr.update(value=float(p_cfg.get("shift", d["shift"])), visible=show_shift),
                 gr.update(choices=samplers, value=target_sampler),
                 gr.update(choices=schedulers, value=target_scheduler),
-                # 17-23. Nilai parameter spesifik arsitektur
+                # 17-20. Nilai parameter spesifik arsitektur
                 gr.update(value=bool(p_cfg.get("use_lazycache", d.get("use_lazycache", False)))),
                 gr.update(value=bool(p_cfg.get("use_slg", d.get("use_slg", False)))),
                 gr.update(value=int(p_cfg.get("skip_layer", d.get("skip_layer", 22)))),
-                gr.update(value=float(p_cfg.get("beta_alpha", d.get("beta_alpha", 0.45)))),
-                gr.update(value=float(p_cfg.get("beta_beta", d.get("beta_beta", 0.45)))),
-                gr.update(value=int(p_cfg.get("min_padding", d.get("min_padding", 1)))),
                 gr.update(value=float(p_cfg.get("lightx2v_strength", d.get("lightx2v_strength", 1.0)))),
-                # 24-26. Visibilitas baris spesifik arsitektur
+                # 21-22. Visibilitas baris spesifik arsitektur
                 gr.update(visible=show_lazycache),
                 gr.update(visible=show_moss),
-                gr.update(visible=show_chroma),
-                # 27-29. File overrides
+                # 23-25. File overrides
                 gr.update(choices=unets, value=u_val),
                 gr.update(choices=tes, value=t_val),
                 gr.update(choices=vaes, value=v_val),
-                # 30-32. Reset ketiga slot Custom LoRA ke (None) agar bebas crash lintas arsitektur!
+                # 26-28. Reset ketiga slot Custom LoRA ke (None) agar bebas crash lintas arsitektur!
                 gr.update(choices=loras, value="(None)"),
                 gr.update(choices=loras, value="(None)"),
                 gr.update(choices=loras, value="(None)"),
-                # 33-36. Status On-Demand & WanGP Profile & Telemetry Bar & Stepper
+                # 29-32. Status On-Demand & WanGP Profile & Telemetry Bar & Stepper
                 format_on_demand_status_md(eng_id),
                 gr.update(value=backend_mgr.memory_manager.manual_profile_id or "auto"),
                 render_telemetry_bar_html(backend_mgr, eng_id),
@@ -615,21 +606,7 @@ def build_fooocus_studio_app(
             presets = d.get("presets", {})
             p_cfg = presets.get(preset_label, {})
             if not p_cfg:
-                return (
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                )
+                return tuple(gr.update() for _ in range(10))
 
             samplers, schedulers = _get_merged_samplers_and_schedulers()
             target_sampler = str(p_cfg.get("sampler", d["sampler"]))
@@ -652,9 +629,6 @@ def build_fooocus_studio_app(
                 gr.update(value=bool(p_cfg.get("use_lazycache", False))),
                 gr.update(value=bool(p_cfg.get("use_slg", False))),
                 gr.update(value=int(p_cfg.get("skip_layer", d.get("skip_layer", 22)))),
-                gr.update(value=float(p_cfg.get("beta_alpha", d.get("beta_alpha", 0.45)))),
-                gr.update(value=float(p_cfg.get("beta_beta", d.get("beta_beta", 0.45)))),
-                gr.update(value=int(p_cfg.get("min_padding", d.get("min_padding", 1)))),
                 gr.update(value=float(p_cfg.get("lightx2v_strength", d.get("lightx2v_strength", 1.0)))),
                 render_stepper_html(
                     banner_msg=(
@@ -1004,9 +978,6 @@ def build_fooocus_studio_app(
             cache_thresh: float,
             moss_slg: bool,
             moss_skip_layer: int,
-            chroma_alpha: float,
-            chroma_beta: float,
-            chroma_min_pad: int,
             auto_upscale: bool,
             upscaler_model: str,
             upscale_scale_str: str,
@@ -1037,9 +1008,6 @@ def build_fooocus_studio_app(
                     raise ValueError("Enter a prompt first.")
                 if eng.is_video and wan_start_pil is None:
                     raise ValueError("Wan 2.1 I2V requires a start frame.")
-                if eng_id == "chroma" and scheduler not in SCHEDULER_CHOICES:
-                    if scheduler not in backend_mgr.get_samplers_and_schedulers()[1]:
-                        raise ValueError("This Chroma scheduler is unsupported by ComfyUI.")
 
                 lora_slots = [(lora1, float(str1)), (lora2, float(str2)), (lora3, float(str3))]
                 count = 1 if eng.is_video else max(1, min(4, int(batch_count)))
@@ -1176,7 +1144,7 @@ def build_fooocus_studio_app(
                     )
 
                 # ==============================================================
-                # CABANG B: 6 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2, CHROMA)
+                # CABANG B: 5 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2)
                 # ==============================================================
                 total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
                 used_seeds: List[int] = []
@@ -1201,7 +1169,7 @@ def build_fooocus_studio_app(
                     params = {
                         "preset_mode": preset_mode,
                         # Sertakan LoRA bawaan aktif dalam workflow meski belum diunduh.
-                        "assume_turbo_lora": eng_id in ("moss", "chroma"),
+                        "assume_turbo_lora": eng_id == "moss",
                         "prompt": prompt,
                         "negative_prompt": negative_prompt,
                         "width": width,
@@ -1223,9 +1191,6 @@ def build_fooocus_studio_app(
                         "has_qwen_cache": has_qwen_c,
                         "use_slg": moss_slg,
                         "skip_layer": moss_skip_layer,
-                        "beta_alpha": chroma_alpha,
-                        "beta_beta": chroma_beta,
-                        "min_padding": chroma_min_pad,
                         "ref_img1": qwen_img1,
                         "ref_img2": qwen_img2,
                         "ref_img3": qwen_img3,
@@ -1295,8 +1260,7 @@ def build_fooocus_studio_app(
                                 "cfg": clean_p["cfg"],
                                 "shift": clean_p.get("shift", 1.0),
                                 "sampler": clean_p["sampler"],
-                                "scheduler": (workflow["751"]["inputs"].get("scheduler", "beta")
-                                              if eng_id == "chroma" else clean_p["scheduler"]),
+                                "scheduler": clean_p["scheduler"],
                                 "unet_name": unet_name,
                                 "clip_name": clip_name,
                                 "vae_name": vae_name,
@@ -1382,6 +1346,10 @@ def build_fooocus_studio_app(
                        if meta.get(k) is not None else gr.update() for k in fields]
             applied = ", ".join(k.replace("_", " ") for k in fields if meta.get(k) is not None)
             message = (f"Reused: {applied}." if applied else "No reusable parameters available.")
+            if item.retired:
+                message += (f" Warning: this result was made with the retired "
+                            f"{feed.HISTORICAL_ENGINES[item.engine]} engine, which is no longer "
+                            f"available; parameters were applied to the currently selected engine only.")
             return (*updates, render_stepper_html(banner_msg=(
                 message + " Engine, models, LoRAs, sampler and scheduler unchanged.")))
 
@@ -1479,13 +1447,9 @@ def build_fooocus_studio_app(
                 use_lazycache_chk,
                 moss_slg_chk,
                 moss_skip_layer_num,
-                chroma_alpha_slider,
-                chroma_beta_slider,
-                chroma_min_pad_slider,
                 wan_lightx2v_slider,
                 lazycache_arch_row,
                 moss_arch_row,
-                chroma_arch_row,
                 unet_override_dd,
                 clip_override_dd,
                 vae_override_dd,
@@ -1512,9 +1476,6 @@ def build_fooocus_studio_app(
                 use_lazycache_chk,
                 moss_slg_chk,
                 moss_skip_layer_num,
-                chroma_alpha_slider,
-                chroma_beta_slider,
-                chroma_min_pad_slider,
                 wan_lightx2v_slider,
                 stepper_bar_html,
             ],
@@ -1702,9 +1663,6 @@ def build_fooocus_studio_app(
                 lazycache_thresh_slider,
                 moss_slg_chk,
                 moss_skip_layer_num,
-                chroma_alpha_slider,
-                chroma_beta_slider,
-                chroma_min_pad_slider,
                 chk_auto_upscale,
                 upscaler_model_dropdown,
                 upscale_scale_radio,

@@ -65,26 +65,26 @@ class GenerateTests(unittest.TestCase):
                         dict(prompt="test", auto_upscale=True, upscale_factor=scale))
                     self.assertEqual(graph["92"]["inputs"]["scale_by"], float(scale[:-1]) / 4)
 
-    def test_03_flux_overrides_keep_clip_l(self):
-        for folder, name in (("unet", "local.gguf"), ("clip", "local.pt"), ("vae", "local.bin")):
+    def test_03_krea2_overrides_keep_text_encoder(self):
+        for folder, name in (("unet", "local.gguf"), ("vae", "local.bin")):
             (self.models / folder / name).write_bytes(b"x" * 100_001)
-        files, banner = self.generate("flux_fusion", unet_name="local.gguf",
-                                      clip_name="local.pt", vae_name="local.bin")
-        self.assertEqual(files, ["clip_l.safetensors"])
+        files, banner = self.generate("krea2", unet_name="local.gguf",
+                                      vae_name="local.bin")
+        self.assertEqual(files, ["qwen3vl_4b_fp8_scaled.safetensors"])
         self.assertTrue(self.backend.execute_workflow.called, banner)
 
     def test_03_custom_unet_with_installed_encoders_and_vae(self):
-        engine = ENGINE_CATALOG["flux_fusion"]
+        engine = ENGINE_CATALOG["krea2"]
         specs = [replace(spec, min_bytes=4) for spec in engine["files"]]
         for spec in specs:
             if spec.role != "diffusion":
                 spec.resolve_local_path(self.models).write_bytes(b"test")
         (self.models / "unet" / "custom.gguf").write_bytes(b"x" * 100_001)
         with patch.dict(engine, files=specs):
-            files, banner = self.generate("flux_fusion", unet_name="custom.gguf")
+            files, banner = self.generate("krea2", unet_name="custom.gguf")
             self.assertEqual(files, [])
             self.assertTrue(self.backend.execute_workflow.called, banner)
-            self.assertEqual(self.generate("flux_fusion")[0], [engine["defaults"]["unet"]])
+            self.assertEqual(self.generate("krea2")[0], [engine["defaults"]["unet"]])
 
     def test_03_missing_override_stops_before_download(self):
         files, banner = self.generate("anima", unet_name="missing.gguf")
@@ -93,7 +93,7 @@ class GenerateTests(unittest.TestCase):
         self.backend.execute_workflow.assert_not_called()
 
     def test_03_only_active_loras(self):
-        for engine in ("chroma", "moss", "wan21"):
+        for engine in ("moss", "wan21"):
             with self.subTest(engine=engine):
                 args = dict(wan_start_pil=Image.new("RGB", (64, 64)))
                 lora = ENGINE_CATALOG[engine]["defaults"]["turbo_lora"]

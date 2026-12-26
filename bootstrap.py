@@ -333,7 +333,7 @@ def download_selected_bundles(
 
 
 def print_storage_summary() -> None:
-    """Menampilkan tabel ringkasan status instalasi 8 engine + upscaler dan sisa ruang disk."""
+    """Menampilkan tabel ringkasan status instalasi 6 engine + upscaler dan sisa ruang disk."""
     print("\n" + "=" * 78, flush=True)
     print("📊 RINGKASAN STATUS ENGINE & PENYIMPANAN DISK (/content)", flush=True)
     print("=" * 78, flush=True)
@@ -396,7 +396,7 @@ def main() -> None:
         "--engines",
         type=str,
         default="anima",
-        help="Daftar engine_id dipisahkan koma (anima,moss,qwen21,krea2,chroma,wan21) atau 'none'",
+        help="Daftar engine_id dipisahkan koma (anima,moss,qwen21,krea2,z_image,wan21) atau 'none'",
     )
     parser.add_argument("--upscalers", action="store_true", default=False, help="Unduh model upscaler default")
     parser.add_argument("--te-vae-only", action="store_true", default=False, help="Hanya unduh Text Encoder & VAE (tanpa UNet/LoRA)")

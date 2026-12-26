@@ -300,7 +300,7 @@ class WanGPMemoryProfile:
 
 # CATATAN PENTING HASIL AUDIT 8 ENGINE:
 # - JANGAN memasang `--fp16-unet` agar model native BF16 (Anima), INT8 ConvRot (MOSS, Qwen 2.1, Z-Image),
-#   dan GGUF (Krea 2, Chroma, Flux-Fusion, Wan 2.1) berjalan di presisi aslinya tanpa overhead konversi dtype.
+#   dan GGUF (Krea 2, Wan 2.1) berjalan di presisi aslinya tanpa overhead konversi dtype.
 # - Gunakan `--reserve-vram 0.4` (memberikan +200 MB ekstra ruang VRAM usable untuk UNet dibanding 0.6).
 # - FP16 saves VRAM by default. MOSS requests FP32 independently of the profile.
 WANGP_PROFILES: Dict[str, WanGPMemoryProfile] = {
