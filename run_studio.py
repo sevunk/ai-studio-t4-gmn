@@ -25,7 +25,7 @@ from core.backend import HeadlessComfyManager
 from core.downloader import UniversalDownloader
 from core.gallery import GalleryManager
 from core.memory_manager import configure_cuda_alloc_env
-from ui.fooocus_app import build_fooocus_studio_app, get_gradio_allowed_paths, load_theme_css
+from ui.fooocus_app import build_fooocus_studio_app, get_gradio_allowed_paths, studio_styles, studio_theme
 
 
 def find_free_port(start_port: int = 7860, max_tries: int = 20) -> int:
@@ -40,18 +40,18 @@ def find_free_port(start_port: int = 7860, max_tries: int = 20) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch Unified Multi-Engine AI Studio (T4 Edition)")
     parser.add_argument("--host", type=str, default="0.0.0.0", help="Host Gradio (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=7860, help="Port awal Gradio (default: 7860)")
-    parser.add_argument("--comfy-port", type=int, default=8188, help="Port Headless ComfyUI (default: 8188)")
-    parser.add_argument("--share", action="store_true", default=True, help="Buat link publik gradio.live")
-    parser.add_argument("--no-share", action="store_false", dest="share", help="Matikan link publik gradio.live")
-    parser.add_argument("--auth", action="store_true", default=False, help="Aktifkan login password acak Gradio")
-    parser.add_argument("--username", type=str, default="studio", help="Username login Gradio jika --auth aktif")
-    parser.add_argument("--password", type=str, default="", help="Password login Gradio (kosong = buat acak)")
+    parser.add_argument("--port", type=int, default=7860, help="Starting Gradio port (default: 7860)")
+    parser.add_argument("--comfy-port", type=int, default=8188, help="Headless ComfyUI port (default: 8188)")
+    parser.add_argument("--share", action="store_true", default=True, help="Enable public link gradio.live")
+    parser.add_argument("--no-share", action="store_false", dest="share", help="Disable public link gradio.live")
+    parser.add_argument("--auth", action="store_true", default=False, help="Enable Gradio authentication")
+    parser.add_argument("--username", type=str, default="studio", help="Username for --auth")
+    parser.add_argument("--password", type=str, default="", help="Gradio password (random if blank)")
     parser.add_argument(
         "--skip-backend-start",
         action="store_true",
         default=False,
-        help="Jangan nyalakan ComfyUI saat startup (nyalakan otomatis saat tombol Generate ditekan)",
+        help="Start ComfyUI on first generation",
     )
     args = parser.parse_args()
 
@@ -69,10 +69,10 @@ def main() -> None:
     gallery = GalleryManager(gallery_dir=GALLERY_DIR)
 
     if not args.skip_backend_start and (COMFY_DIR / "main.py").exists():
-        print("🚀 Menyalakan Headless ComfyUI Backend...", flush=True)
+        print("Starting ComfyUI...", flush=True)
         backend.start()
     else:
-        print("ℹ️ Headless ComfyUI akan dinyalakan otomatis saat proses render pertama.", flush=True)
+        print("ComfyUI will start on the first render.", flush=True)
 
     demo = build_fooocus_studio_app(
         backend=backend,
@@ -88,7 +88,9 @@ def main() -> None:
         pwd = args.password.strip() or secrets.token_urlsafe(10)
         auth_tuple = (args.username, pwd)
         print("=" * 68, flush=True)
-        print(f"🔐 GRADIO AUTH AKTIF -> Username: {args.username} | Password: {pwd}", flush=True)
+        print(f"Gradio authentication enabled for {args.username}", flush=True)
+        if not args.password.strip():
+            print(f"Temporary login password: {pwd}", flush=True)
         print("=" * 68, flush=True)
 
     launch_kwargs: Dict[str, Any] = {
@@ -101,17 +103,18 @@ def main() -> None:
     }
     try:
         sig = inspect.signature(queued_demo.launch)
+        if "footer_links" in sig.parameters:
+            launch_kwargs["footer_links"] = []
         if "allowed_paths" in sig.parameters:
             launch_kwargs["allowed_paths"] = allowed_paths
-        if "css" in sig.parameters:
-            launch_kwargs["css"] = load_theme_css()
+        launch_kwargs.update(studio_styles(queued_demo.launch))
         if "theme" in sig.parameters:
-            launch_kwargs["theme"] = gr.themes.Soft()
+            launch_kwargs["theme"] = studio_theme()
     except Exception:
         launch_kwargs["allowed_paths"] = allowed_paths
 
-    print(f"🌐 Meluncurkan Fooocus-Style Multi-Engine Studio di port {gradio_port}...", flush=True)
-    print(f"📂 Gradio Allowed Paths: {allowed_paths}", flush=True)
+    print(f"Launching AI Studio T4 on port {gradio_port}...", flush=True)
+    print(f"Gradio allowed paths: {allowed_paths}", flush=True)
     queued_demo.launch(**launch_kwargs)
 
 

@@ -1,23 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Gradio 4/5/6 Compatible UI dengan Layout Bergaya Fooocus (`lllyasviel/Fooocus`)
-(`ui/fooocus_app.py`)
-Fitur Utama:
-1. Top Telemetry Bar (`gr.HTML`): Status Backend, GPU & Active VRAM Bar (GB / 15.0 GB),
-   CPU System RAM Bar (GB / 12.7 GB), Badge Engine Aktif, serta Status WanGP + C++ Memory Guard.
-2. Top-Level Workspace Tabs:
-   - Tab 1 (`🎨 Studio Workspace`):
-     * Center Main Viewport (`gr.Gallery` / `gr.Video`) + 3-Stage Stepper Bar
-     * Bottom Prompt Bar (`🚀 Generate`, `🛑 Stop / Interrupt`, `🧹 Flush RAM/VRAM`) + Fooocus Checkboxes
-     * Bottom Drawer `Input Image` (3 Sub-Tab: `Standalone Upscaler`, `Wan 2.1 Start Frame`, `Qwen 2.1 Multi-Image Edit`)
-     * Right Sidebar Drawer `Advanced` (3 Tab: `⚙️ Setting`, `📦 Models & LoRA`, `🛠️ Sampler & Developer`)
-   - Tab 2 (`🗂️ Galeri & History Inspector` — Non-Blocking & Fast Thumbnail Cache):
-     * Terpisah sepenuhnya dari output event `Generate` yang sedang berjalan (`queue=False`, `show_progress="hidden"`)
-       sehingga pengguna dapat membuka galeri, menginspeksi gambar resolusi penuh / video MP4, menyalin parameter,
-       atau mengirim item ke Standalone Upscaler kapan saja bahkan saat GPU sedang merender!
-     * Memakai Fast Thumbnail Cache (`*.thumb.jpg` ~20 KB) untuk grid galeri agar puluhan item termuat instan.
-"""
-
+"""AI Studio T4 — Gradio workspace and existing engine callbacks."""
 import inspect
 import os
 import random
@@ -25,6 +6,8 @@ import re
 import shutil
 import threading
 import traceback
+from functools import wraps
+from html import escape
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -32,6 +15,8 @@ import gradio as gr
 import imageio.v3 as iio
 from PIL import Image
 
+from ui import results_feed as feed
+from ui.strings import english, redact, safe_errors
 from config.catalog import (
     BASE_DIR,
     COMFY_DIR,
@@ -191,106 +176,66 @@ def _safe_component(cls: Any, **kwargs: Any) -> Any:
     return cls(**kwargs)
 
 
-def render_telemetry_bar_html(
-    backend: HeadlessComfyManager,
-    engine_id: str,
-) -> str:
-    """Merender Top Telemetry Bar HTML5 dengan indikator VRAM, System RAM, Engine, dan WanGP Profile."""
-    eng_meta = ENGINE_CATALOG.get(engine_id, ENGINE_CATALOG["anima"])
-    eng_short = str(eng_meta.get("short_name", engine_id))
-    snap = backend.get_telemetry_snapshot(current_engine_label=eng_short)
-    snap["wangp_profile"] = WANGP_PROFILES[backend.memory_manager.profile_for_engine(engine_id)].short_badge
+def present_as_history(callback):
+    """Keep the original five results in Python, defer media to the history event.
 
-    vram_pct = snap["vram_pct"]
-    ram_pct = snap["ram_pct"]
-    vram_color = "#06b6d4" if vram_pct < 75 else ("#f59e0b" if vram_pct < 90 else "#ef4444")
-    ram_color = "#10b981" if ram_pct < 75 else ("#f59e0b" if ram_pct < 90 else "#ef4444")
-    badge_cls = "badge-online" if snap["online"] else "badge-standby"
-    _, free_disk_gb, _ = get_disk_usage_gb(BASE_DIR)
-
-    return f"""
-    <div class="fooocus-topbar">
-        <div class="fooocus-topbar-row">
-            <div class="fooocus-brand">
-                <h1 class="fooocus-brand-title">⚡ UNIFIED MULTI-ENGINE AI STUDIO (T4 EDITION)</h1>
-                <p class="fooocus-brand-sub">
-                    Fooocus Interface • 8 Engines (incl. Flux-Fusion V2, Z-Image-Turbo &amp; Chroma Flash) • C++ Memory Guard • Disk Kosong: {free_disk_gb:.1f} GiB
-                </p>
-            </div>
-            <div class="telemetry-pills-wrap">
-                <div class="telemetry-pill">
-                    <div class="telemetry-pill-head"><span>BACKEND</span><span>PORT 8188</span></div>
-                    <div class="telemetry-pill-val {badge_cls}">● {snap['status_text']}</div>
-                </div>
-                <div class="telemetry-pill">
-                    <div class="telemetry-pill-head">
-                        <span>GPU VRAM ({snap['gpu_name'][:12]})</span>
-                        <span>{vram_pct}%</span>
-                    </div>
-                    <div class="telemetry-pill-val">{snap['vram_used_gb']:.2f} GB / {snap['vram_total_gb']:.1f} GB</div>
-                    <div class="telemetry-bar-track">
-                        <div class="telemetry-bar-fill" style="width:{vram_pct}%; background:{vram_color};"></div>
-                    </div>
-                </div>
-                <div class="telemetry-pill">
-                    <div class="telemetry-pill-head">
-                        <span>CPU SYSTEM RAM</span>
-                        <span>{ram_pct}%</span>
-                    </div>
-                    <div class="telemetry-pill-val">{snap['ram_used_gb']:.2f} GB / {snap['ram_total_gb']:.1f} GB</div>
-                    <div class="telemetry-bar-track">
-                        <div class="telemetry-bar-fill" style="width:{ram_pct}%; background:{ram_color};"></div>
-                    </div>
-                </div>
-                <div class="telemetry-pill">
-                    <div class="telemetry-pill-head"><span>ACTIVE ENGINE</span><span>MODE</span></div>
-                    <div class="telemetry-pill-val" style="color:#a5b4fc;">{snap['active_engine']}</div>
-                </div>
-                <div class="telemetry-pill">
-                    <div class="telemetry-pill-head"><span>WANGP + C++ GUARD</span><span>MMGP</span></div>
-                    <div class="telemetry-pill-val" style="color:#38bdf8;">{snap['wangp_profile']}</div>
-                </div>
-            </div>
-        </div>
-    </div>
+    Gradio copies full Gallery/Video values to its cache even on hidden controls.
+    Only replace these two updates at the browser boundary.
     """
+    @wraps(callback)
+    def present(*args, **kwargs):
+        _, _, last_image, stages, telemetry = callback(*args, **kwargs)
+        return gr.update(), gr.update(), last_image, stages, telemetry
+
+    return present
+
+
+def studio_styles(target):
+    """Gradio 6 scopes css= and drops @supports. Keep the local stylesheet intact."""
+    css = load_theme_css()
+    if "head" in inspect.signature(target).parameters:
+        return {"head": f"<style>{css}</style>"}
+    return {"css": css}
+
+
+def studio_theme():
+    return gr.themes.Base(font=["system-ui", "sans-serif"], font_mono=["monospace"])
+
+
+def aspects(values):
+    return [(v.split(" — ")[0].replace("Resmi", "Official"), v) for v in values]
+
+
+def render_telemetry_bar_html(backend: HeadlessComfyManager, engine_id: str) -> str:
+    snap = backend.get_telemetry_snapshot(current_engine_label=feed.ENGINES.get(engine_id, engine_id))
+    _, free, total = get_disk_usage_gb(BASE_DIR)
+    status = "Online" if snap["online"] else "Standby"
+    profile = WANGP_PROFILES[backend.memory_manager.profile_for_engine(engine_id)].short_badge
+    metrics = [("VRAM", snap["vram_used_gb"], snap["vram_total_gb"]),
+               ("RAM", snap["ram_used_gb"], snap["ram_total_gb"]), ("Disk", total - free, total)]
+    bars = "".join(f'<span>{name} <b>{used:.1f} / {capacity:.1f} GB</b>'
+                   f'<meter value="{used}" max="{capacity or 1}" aria-label="{name}"></meter></span>'
+                   for name, used, capacity in metrics)
+    return (f'<div class="metrics"><span class="{status}" title="Backend · {escape(profile)}">{status}</span>'
+            f'<span>GPU <b>{escape(redact(snap["gpu_name"]))}</b></span>{bars}</div>')
 
 
 def render_stepper_html(
-    s1_state: str = "idle",
-    s1_val: str = "Siap",
-    s1_sub: str = "Text / Vision Conditioning",
-    s2_state: str = "idle",
-    s2_val: str = "Siap",
-    s2_sub: str = "DiT / UNet Sampling",
-    s3_state: str = "idle",
-    s3_val: str = "Siap",
-    s3_sub: str = "VAE Decode & Tiled Upscale",
-    banner_msg: str = "✨ Studio siap. Ketik prompt di bawah lalu klik 🚀 Generate.",
-) -> str:
-    """Merender 3-Stage Stepper Bar di bawah kanvas utama."""
-    return f"""
-    <div class="stepper-container">
-        <div class="stepper-banner">{banner_msg}</div>
-        <div class="stepper-grid">
-            <div class="stepper-card {s1_state}">
-                <div class="stepper-stage-title">1. Conditioning &amp; Guard</div>
-                <div class="stepper-stage-val">{s1_val}</div>
-                <div class="stepper-stage-sub">{s1_sub}</div>
-            </div>
-            <div class="stepper-card {s2_state}">
-                <div class="stepper-stage-title">2. Diffusion Sampling</div>
-                <div class="stepper-stage-val">{s2_val}</div>
-                <div class="stepper-stage-sub">{s2_sub}</div>
-            </div>
-            <div class="stepper-card {s3_state}">
-                <div class="stepper-stage-title">3. Decode / Post-Process</div>
-                <div class="stepper-stage-val">{s3_val}</div>
-                <div class="stepper-stage-sub">{s3_sub}</div>
-            </div>
-        </div>
-    </div>
-    """
+    s1_state="idle", s1_val="", s1_sub="Text / vision",
+    s2_state="idle", s2_val="", s2_sub="DiT / UNet",
+    s3_state="idle", s3_val="", s3_sub="VAE / tiled upscale",
+    banner_msg="",
+):
+    stages = (("Conditioning", s1_state, s1_val, s1_sub), ("Sampling", s2_state, s2_val, s2_sub),
+              ("Decode", s3_state, s3_val, s3_sub))
+    steps = "".join(f'<span class="{escape(state)}" title="{escape(redact(sub))}"><i>{n}</i>'
+                    f'{name} {escape(value)}</span>' for n, (name, state, value, sub) in enumerate(stages, 1))
+    # Preserve the machine-readable Phase 2/4 failure markers for callback consumers.
+    code = ""
+    if banner_msg.startswith("Generation failed"):
+        code = "gagal:tidak didukung" if "unsupported" in banner_msg else "gagal"
+    return (f'<div class="stages">{steps}</div>'
+            f'<div role="status" data-error="{code}">{escape(english(banner_msg))}</div>')
 
 
 def format_on_demand_status_md(engine_id: str) -> str:
@@ -301,18 +246,10 @@ def format_on_demand_status_md(engine_id: str) -> str:
     removable = get_other_engine_exclusive_files(engine_id, MODELS_DIR)
     removable_gb = sum(p.stat().st_size for p in removable if p.is_file()) / (1024**3)
 
-    if all_ok:
-        badge = "✅ **TERPASANG LENGKAP DI DISK**"
-    else:
-        missing_names = ", ".join(f"`{s.filename}`" for s in missing_specs)
-        badge = f"⚠️ **BELUM LENGKAP** (Kurang {len(missing_specs)} file: {missing_names})"
-
-    return (
-        f"#### 📦 Status Engine: **{meta['short_name']}** (~{meta['approx_size_gb']} GB)\n"
-        f"- **Status Bobot:** {badge}\n"
-        f"- **Sisa Disk `/content`:** `{free_gb:.2f} GiB` kosong dari `{total_gb:.1f} GiB`\n"
-        f"- **Bobot Engine Lain yang Bisa Dihapus:** `{len(removable)} file` (`~{removable_gb:.2f} GiB` dapat dibebaskan)"
-    )
+    status = "Installed" if all_ok else "Missing files " + ", ".join(f"`{s.filename}`" for s in missing_specs)
+    return (f"**{meta['short_name']}** (~{meta['approx_size_gb']} GB) · {status}\n\n"
+            f"Free disk space {free_gb:.2f} / {total_gb:.1f} GiB. "
+            f"Cleaning other models would remove {len(removable)} files (~{removable_gb:.2f} GiB).")
 
 
 def get_file_dropdown_choices(engine_id: str) -> Tuple[List[str], str, List[str], str, List[str], str, List[str]]:
@@ -335,12 +272,12 @@ def get_file_dropdown_choices(engine_id: str) -> Tuple[List[str], str, List[str]
         disk_vaes = [def_vae] + disk_vaes
 
     return (
-        disk_unets or ["(Tidak ada file)"],
-        def_unet or (disk_unets[0] if disk_unets else "(Tidak ada file)"),
-        disk_tes or ["(Tidak ada file)"],
-        def_te or (disk_tes[0] if disk_tes else "(Tidak ada file)"),
-        disk_vaes or ["(Tidak ada file)"],
-        def_vae or (disk_vaes[0] if disk_vaes else "(Tidak ada file)"),
+        disk_unets or ["(No files)"],
+        def_unet or (disk_unets[0] if disk_unets else "(No files)"),
+        disk_tes or ["(No files)"],
+        def_te or (disk_tes[0] if disk_tes else "(No files)"),
+        disk_vaes or ["(No files)"],
+        def_vae or (disk_vaes[0] if disk_vaes else "(No files)"),
         disk_loras,
     )
 
@@ -350,7 +287,7 @@ def build_fooocus_studio_app(
     downloader: Optional[UniversalDownloader] = None,
     gallery: Optional[GalleryManager] = None,
 ) -> gr.Blocks:
-    """Membangun seluruh aplikasi Gradio bergaya Fooocus untuk ke-7 Engine + Spandrel Tiled Upscaler."""
+    """Build the eight-engine studio and standalone upscaler."""
     backend_mgr = backend or HeadlessComfyManager(comfy_dir=COMFY_DIR)
     dl_mgr = downloader or UniversalDownloader(models_root=MODELS_DIR)
     gal_mgr = gallery or GalleryManager(gallery_dir=GALLERY_DIR)
@@ -382,15 +319,14 @@ def build_fooocus_studio_app(
     init_w, init_h = init_def["aspect_ratios"][init_aspect_val]
 
     engine_radio_choices = [
-        (str(ENGINE_CATALOG[eid]["display_name"]), eid) for eid in MAIN_ENGINE_IDS
+        (feed.ENGINES[eid], eid) for eid in MAIN_ENGINE_IDS
     ]
     wangp_profile_choices = [("Auto", "auto")] + [
-        (prof.display_name, pid) for pid, prof in WANGP_PROFILES.items()
+        (prof.display_name.split(" (")[0], pid) for pid, prof in WANGP_PROFILES.items()
     ]
 
-    theme_css = load_theme_css()
     blocks_kwargs: Dict[str, Any] = {
-        "title": "Unified Multi-Engine AI Studio (T4 Edition)",
+        "title": "AI Studio T4",
         "analytics_enabled": False,
     }
     try:
@@ -399,701 +335,159 @@ def build_fooocus_studio_app(
         gr_major = 5
 
     if gr_major < 6:
-        blocks_kwargs["css"] = theme_css
+        blocks_kwargs.update(studio_styles(gr.Blocks))
         try:
-            blocks_kwargs["theme"] = gr.themes.Soft()
+            blocks_kwargs["theme"] = studio_theme()
         except Exception:
             pass
 
     with _safe_component(gr.Blocks, **blocks_kwargs) as demo:
         demo._studio_allowed_paths = allowed_paths
-        if gr_major >= 6 and theme_css:
-            gr.HTML(f"<style>{theme_css}</style>", visible=False)
-
-        # State Internal Sesi
         last_rendered_image_state = gr.State("")
-        gallery_media_paths_state = gr.State([])
-        selected_history_media_state = gr.State("")
+        # Preserve the five callback slots. The .then listener presents saved
+        # results via thumbnails, so these targets never stream original media.
+        with gr.Column(visible=False):
+            main_image_gallery = gr.Gallery(visible=not init_eng.is_video)
+            main_video_player = gr.Video(visible=init_eng.is_video, autoplay=False)
+        with gr.Column(elem_id="studio-root"):
+            with gr.Row(elem_id="topbar"):
+                gr.HTML(feed.NAV, elem_id="navigation")
+                telemetry_html = gr.HTML(render_telemetry_bar_html(backend_mgr, initial_engine_id), elem_id="metrics")
 
-        # ======================================================================
-        # 1. TOP TELEMETRY BAR
-        # ======================================================================
-        telemetry_html = gr.HTML(
-            value=render_telemetry_bar_html(backend_mgr, initial_engine_id)
-        )
-
-        # ======================================================================
-        # 2. TOP-LEVEL WORKSPACE TABS (STUDIO WORKSPACE vs DEDICATED GALLERY TAB)
-        # ======================================================================
-        with gr.Tabs():
-            # ==================================================================
-            # TAB UTAMA 1 — 🎨 STUDIO WORKSPACE
-            # ==================================================================
-            with gr.Tab("🎨 Studio Workspace"):
-                with gr.Row(equal_height=False):
-                    # ---- CENTER MAIN CANVAS & BOTTOM PROMPT / INPUT DRAWER ----
-                    with gr.Column(scale=7):
-                        main_image_gallery = _safe_component(
-                            gr.Gallery,
-                            label="🎨 Studio Viewport (Image & Tiled Upscaler)",
-                            columns=2,
-                            height=510,
-                            object_fit="contain",
-                            preview=True,
-                            visible=(not init_eng.is_video),
-                            elem_classes=["fooocus-canvas-box"],
-                        )
-                        main_video_player = _safe_component(
-                            gr.Video,
-                            label="🎬 Wan 2.1 I2V Cinema Viewport (MP4)",
-                            height=510,
-                            autoplay=True,
-                            visible=init_eng.is_video,
-                            elem_classes=["fooocus-canvas-box"],
-                        )
-
-                        stepper_bar_html = gr.HTML(value=render_stepper_html())
-
-                        # ======================================================
-                        # 3. BOTTOM PROMPT BAR (FOOOCUS STYLE)
-                        # ======================================================
-                        with gr.Row(elem_classes=["fooocus-prompt-row"]):
-                            prompt_box = _safe_component(
-                                gr.Textbox,
-                                label="Prompt (Teks Deskriptif, Tag Anime, Bilingual Z-Image, <image1> Edit Qwen 2.1, atau Kamera Wan 2.1)",
-                                placeholder=init_def["placeholder"],
-                                lines=3,
-                                scale=5,
-                            )
-                            with gr.Column(scale=2, min_width=190):
-                                generate_btn = _safe_component(
-                                    gr.Button,
-                                    value="🚀 Generate",
-                                    variant="primary",
-                                    elem_classes=["fooocus-generate-btn"],
-                                )
-                                with gr.Row():
-                                    stop_btn = _safe_component(
-                                        gr.Button,
-                                        value="🛑 Stop / Interrupt",
-                                        variant="stop",
-                                        size="sm",
-                                    )
-                                    flush_btn = _safe_component(
-                                        gr.Button,
-                                        value="🧹 Flush RAM/VRAM",
-                                        variant="secondary",
-                                        size="sm",
-                                    )
-
-                        # Baris Checkbox Bawah (Persis Fooocus)
-                        with gr.Row():
-                            chk_input_image = _safe_component(
-                                gr.Checkbox,
-                                label="🖼️ Input Image (Upscale / Image Edit / Wan 2.1 I2V)",
-                                value=False,
-                            )
-                            chk_auto_upscale = _safe_component(
-                                gr.Checkbox,
-                                label="⚡ Auto-Upscale Hasil Render (Tiled 2x)",
-                                value=False,
-                            )
-                            chk_advanced = _safe_component(
-                                gr.Checkbox,
-                                label="⚙️ Advanced (Buka Panel Pengaturan & Model)",
-                                value=True,
-                            )
-
-                        # ======================================================
-                        # 4. BOTTOM DRAWER: INPUT IMAGE (3 SUB-TABS)
-                        # ======================================================
-                        with _safe_component(
-                            gr.Column,
-                            visible=False,
-                            elem_classes=["fooocus-drawer-box"],
-                        ) as input_image_drawer:
-                            gr.Markdown("### 🖼️ Input Image & Multimodal Workspace")
-                            with gr.Tabs():
-                                # Sub-Tab 1: Standalone Upscaler
-                                with gr.Tab("🔍 Standalone Upscaler (Cepat & Hemat VRAM)"):
-                                    with gr.Row():
-                                        with gr.Column(scale=4):
-                                            upscale_input_img = _safe_component(
-                                                gr.Image,
-                                                label="Upload Gambar untuk Di-Upscale",
-                                                type="filepath",
-                                                height=240,
-                                            )
-                                            send_last_to_upscaler_btn = _safe_component(
-                                                gr.Button,
-                                                value="📥 Kirim Hasil Terakhir ke Upscaler",
-                                                variant="secondary",
-                                                size="sm",
-                                            )
-                                        with gr.Column(scale=4):
-                                            upscaler_model_dropdown = _safe_component(
-                                                gr.Dropdown,
-                                                label="Pilih Model Spandrel Tiled Upscaler (<350 MB VRAM)",
-                                                choices=list(UPSCALER_CATALOG.keys()),
-                                                value="4x-UltraSharp.safetensors",
-                                            )
-                                            upscale_scale_radio = _safe_component(
-                                                gr.Radio,
-                                                label="Faktor Skala Akhir (Tiled 4x + Lanczos)",
-                                                choices=["1.5x", "2.0x", "4.0x"],
-                                                value="2.0x",
-                                            )
-                                            run_standalone_upscale_btn = _safe_component(
-                                                gr.Button,
-                                                value="✨ Upscale Sekarang (2–4 Detik)",
-                                                variant="primary",
-                                            )
-
-                                # Sub-Tab 2: Wan 2.1 Start Frame (Image-to-Video)
-                                with gr.Tab("🎬 Wan 2.1 Start Frame (Image-to-Video)"):
-                                    with gr.Row():
-                                        with gr.Column(scale=4):
-                                            wan_start_img = _safe_component(
-                                                gr.Image,
-                                                label="Upload Gambar Frame Awal (Start Frame Wan 2.1)",
-                                                type="pil",
-                                                height=240,
-                                            )
-                                        with gr.Column(scale=5):
-                                            wan_auto_crop_chk = _safe_component(
-                                                gr.Checkbox,
-                                                label="🔒 Auto-Aspect Center-Crop 480P (Anti-Gepeng Lanczos)",
-                                                value=True,
-                                            )
-                                            wan_ratio_info_html = gr.HTML(
-                                                "<div style='font-size:0.82rem; color:#94a3b8;'>"
-                                                "Unggah gambar frame awal untuk menghitung ukuran 480P optimal bebas distorsi."
-                                                "</div>"
-                                            )
-                                            gr.Markdown("**🎥 Quick Motion Tags (Klik untuk menambahkan ke Prompt):**")
-                                            with gr.Row():
-                                                btn_motion_push = _safe_component(gr.Button, value="+ Slow Push-In", size="sm")
-                                                btn_motion_orbit = _safe_component(gr.Button, value="+ Orbit Shot", size="sm")
-                                                btn_motion_pan = _safe_component(gr.Button, value="+ Smooth Pan", size="sm")
-                                            with gr.Row():
-                                                btn_motion_wind = _safe_component(gr.Button, value="+ Wind & Hair", size="sm")
-                                                btn_motion_hand = _safe_component(gr.Button, value="+ Handheld Realism", size="sm")
-
-                                # Sub-Tab 3: Qwen 2.1 Multi-Image Edit
-                                with gr.Tab("🎨 Qwen 2.1 Multi-Image Edit (<image1>, <image2>, <image3>)"):
-                                    gr.Markdown(
-                                        "Unggah 1–3 gambar referensi lalu sebutkan **`<image1>`**, **`<image2>`**, "
-                                        "atau **`<image3>`** di dalam prompt utama Anda."
-                                    )
-                                    with gr.Row():
-                                        qwen_ref1 = _safe_component(
-                                            gr.Image,
-                                            label="Referensi <image1>",
-                                            type="filepath",
-                                            height=175,
-                                        )
-                                        qwen_ref2 = _safe_component(
-                                            gr.Image,
-                                            label="Referensi <image2>",
-                                            type="filepath",
-                                            height=175,
-                                        )
-                                        qwen_ref3 = _safe_component(
-                                            gr.Image,
-                                            label="Referensi <image3>",
-                                            type="filepath",
-                                            height=175,
-                                        )
-                                    with gr.Row():
-                                        qwen_lock_ratio_chk = _safe_component(
-                                            gr.Checkbox,
-                                            label="Ikuti Rasio <image1> Otomatis",
-                                            value=True,
-                                        )
-                                        qwen_ref_res_slider = _safe_component(
-                                            gr.Slider,
-                                            label="Resolusi Fitur Referensi (Default: 992 — Bebas Bug Noise #16435)",
-                                            minimum=0,
-                                            maximum=1536,
-                                            step=32,
-                                            value=992,
-                                        )
-
-                    # ==========================================================
-                    # 5. RIGHT SIDEBAR DRAWER: ADVANCED (3 TABS)
-                    # ==========================================================
-                    with _safe_component(
-                        gr.Column,
-                        scale=5,
-                        visible=True,
-                        elem_classes=["fooocus-drawer-box"],
-                    ) as advanced_drawer:
-                        with gr.Tabs():
-                            # --------------------------------------------------
-                            # TAB 1 — SETTING
-                            # --------------------------------------------------
-                            with gr.Tab("⚙️ Setting"):
-                                engine_selector = _safe_component(
-                                    gr.Dropdown,
-                                    label="🧠 Pilih Engine Utama (8 Arsitektur T4)",
-                                    choices=engine_radio_choices,
-                                    value=initial_engine_id,
-                                )
-                                preset_mode_radio = _safe_component(
-                                    gr.Radio,
-                                    label="⚡ Preset Mode (Otomatis Sinkron Steps, CFG, Sampler & Arsitektur)",
-                                    choices=PRESET_MODES,
-                                    value=init_preset_val,
-                                )
-                                aspect_dropdown = _safe_component(
-                                    gr.Dropdown,
-                                    label="📐 Aspect Ratio / Resolusi",
-                                    choices=init_aspects,
-                                    value=init_aspect_val,
-                                )
-                                with gr.Row():
-                                    width_slider = _safe_component(
-                                        gr.Slider,
-                                        label="Width (px)",
-                                        minimum=320,
-                                        maximum=1536,
-                                        step=16,
-                                        value=init_w,
-                                    )
-                                    height_slider = _safe_component(
-                                        gr.Slider,
-                                        label="Height (px)",
-                                        minimum=320,
-                                        maximum=1536,
-                                        step=16,
-                                        value=init_h,
-                                    )
-
-                                # Kontrol Khusus Video (Hanya tampil saat Wan 2.1 aktif)
-                                with _safe_component(
-                                    gr.Group,
-                                    visible=init_eng.is_video,
-                                ) as video_specific_group:
-                                    wan_frames_slider = _safe_component(
-                                        gr.Slider,
-                                        label="🎬 Base Frames ((4k)+1): 17..81 (Default 49 = 3.1 Detik)",
-                                        minimum=17,
-                                        maximum=81,
-                                        step=4,
-                                        value=49,
-                                    )
-                                    wan_fps_dropdown = _safe_component(
-                                        gr.Dropdown,
-                                        label="🎞️ Output FPS (True-Duration Motion Interpolation)",
-                                        choices=WAN21_FPS_CHOICES,
-                                        value=WAN21_FPS_CHOICES[0],
-                                    )
-
-                                # Kontrol Khusus Image (Sembunyi saat Wan 2.1 aktif)
-                                with _safe_component(
-                                    gr.Group,
-                                    visible=(not init_eng.is_video),
-                                ) as image_specific_group:
-                                    batch_count_slider = _safe_component(
-                                        gr.Slider,
-                                        label="🖼️ Batch Count (Jumlah Gambar: 1..4)",
-                                        minimum=1,
-                                        maximum=4,
-                                        step=1,
-                                        value=1,
-                                    )
-
-                                negative_prompt_box = _safe_component(
-                                    gr.Textbox,
-                                    label="🚫 Negative Prompt (Otomatis Disesuaikan per Engine · Aktif saat CFG > 1.0)",
-                                    lines=2,
-                                    value=str(
-                                        init_def.get(
-                                            "negative_prompt",
-                                            "worst quality, low quality, blurry, deformed, bad anatomy, watermark, jpeg artifacts",
-                                        )
-                                    ),
-                                )
-                                seed_number = _safe_component(
-                                    gr.Textbox,  # Angka JavaScript kehilangan presisi di atas 2**53 - 1.
-                                    label="🎲 Seed (-1 = Acak Setiap Render)",
-                                    value="-1",
-                                    lines=1,
-                                    max_lines=1,
-                                )
-
-                            # --------------------------------------------------
-                            # TAB 2 — MODELS & LORA
-                            # --------------------------------------------------
-                            with gr.Tab("📦 Models & LoRA"):
-                                on_demand_status_md = gr.Markdown(
-                                    value=format_on_demand_status_md(initial_engine_id)
-                                )
-                                with gr.Row():
-                                    btn_download_engine = _safe_component(
-                                        gr.Button,
-                                        value="⬇️ Download Engine Ini Sekarang",
-                                        variant="primary",
-                                        size="sm",
-                                    )
-                                    btn_clean_other_engines = _safe_component(
-                                        gr.Button,
-                                        value="🗑️ Hapus Bobot Engine Lain untuk Hemat Disk",
-                                        variant="stop",
-                                        size="sm",
-                                    )
-
-                                with gr.Accordion("📂 File Overrides (Diffusion / Text Encoder / VAE)", open=True):
-                                    unet_override_dd = _safe_component(
-                                        gr.Dropdown,
-                                        label="Diffusion / UNet (.safetensors / .gguf)",
-                                        choices=init_unets,
-                                        value=init_u,
-                                    )
-                                    clip_override_dd = _safe_component(
-                                        gr.Dropdown,
-                                        label="Text Encoder (CLIP / Qwen / T5 / UMT5)",
-                                        choices=init_tes,
-                                        value=init_t,
-                                    )
-                                    with gr.Row():
-                                        vae_override_dd = _safe_component(
-                                            gr.Dropdown,
-                                            label="VAE Model",
-                                            choices=init_vaes,
-                                            value=init_v,
-                                            scale=3,
-                                        )
-                                        btn_refresh_disk = _safe_component(
-                                            gr.Button,
-                                            value="🔄 Refresh Disk",
-                                            variant="secondary",
-                                            scale=1,
-                                        )
-
-                                with gr.Accordion("🧩 3-Slot Custom LoRA Mixer", open=True):
-                                    with gr.Row():
-                                        lora1_dd = _safe_component(
-                                            gr.Dropdown,
-                                            label="LoRA Slot 1",
-                                            choices=init_loras,
-                                            value="(None)",
-                                            scale=3,
-                                        )
-                                        lora1_str = _safe_component(
-                                            gr.Slider,
-                                            label="Strength 1",
-                                            minimum=-2.0,
-                                            maximum=2.0,
-                                            step=0.05,
-                                            value=0.8,
-                                            scale=2,
-                                        )
-                                    with gr.Row():
-                                        lora2_dd = _safe_component(
-                                            gr.Dropdown,
-                                            label="LoRA Slot 2",
-                                            choices=init_loras,
-                                            value="(None)",
-                                            scale=3,
-                                        )
-                                        lora2_str = _safe_component(
-                                            gr.Slider,
-                                            label="Strength 2",
-                                            minimum=-2.0,
-                                            maximum=2.0,
-                                            step=0.05,
-                                            value=0.6,
-                                            scale=2,
-                                        )
-                                    with gr.Row():
-                                        lora3_dd = _safe_component(
-                                            gr.Dropdown,
-                                            label="LoRA Slot 3",
-                                            choices=init_loras,
-                                            value="(None)",
-                                            scale=3,
-                                        )
-                                        lora3_str = _safe_component(
-                                            gr.Slider,
-                                            label="Strength 3",
-                                            minimum=-2.0,
-                                            maximum=2.0,
-                                            step=0.05,
-                                            value=0.5,
-                                            scale=2,
-                                        )
-
-                                    with _safe_component(
-                                        gr.Group,
-                                        visible=init_eng.is_video,
-                                    ) as wan_lora_Controls_group:
-                                        with gr.Row():
-                                            wan_lightx2v_slider = _safe_component(
-                                                gr.Slider,
-                                                label="⚡ Wan 2.1 Lightx2v 4-Step Strength",
-                                                minimum=0.0,
-                                                maximum=1.5,
-                                                step=0.05,
-                                                value=1.0,
-                                                scale=3,
-                                            )
-                                            btn_wan_autotune = _safe_component(
-                                                gr.Button,
-                                                value="⚖️ Auto-Tune Custom LoRA",
-                                                variant="secondary",
-                                                scale=2,
-                                            )
-
-                                with gr.Accordion("🌐 In-App Universal Downloader (HF · Civitai .com/.red · ModelScope)", open=False):
-                                    custom_dl_url_box = _safe_component(
-                                        gr.Textbox,
-                                        label="Paste Link Model/LoRA (Mendukung |nama_kustom.safetensors)",
-                                        placeholder="https://civitai.com/api/download/models/... atau https://huggingface.co/...|my_lora.safetensors",
-                                        lines=2,
-                                    )
-                                    with gr.Row():
-                                        custom_dl_folder_dd = _safe_component(
-                                            gr.Dropdown,
-                                            label="Target Folder",
-                                            choices=["loras", "diffusion_models", "text_encoders", "vae", "upscale_models"],
-                                            value="loras",
-                                            scale=2,
-                                        )
-                                        btn_custom_dl = _safe_component(
-                                            gr.Button,
-                                            value="⬇️ Unduh via Aria2c",
-                                            variant="primary",
-                                            scale=2,
-                                        )
-                                    with gr.Row():
-                                        local_lora_file = _safe_component(
-                                            gr.File,
-                                            label="Atau Upload File .safetensors Lokal",
-                                            file_count="single",
-                                            type="filepath",
-                                            file_types=[".safetensors"],
-                                        )
-                                        btn_upload_local_lora = _safe_component(
-                                            gr.Button,
-                                            value="⬆️ Pasang ke LoRA Slot 1",
-                                            variant="secondary",
-                                        )
-
-                            # --------------------------------------------------
-                            # TAB 3 — SAMPLER & DEVELOPER
-                            # --------------------------------------------------
-                            with gr.Tab("🛠️ Sampler & Developer"):
-                                wangp_profile_dd = _safe_component(
-                                    gr.Dropdown,
-                                    label="🧠 WanGP Memory Profile (mmgp + C++ Native Allocator)",
-                                    choices=wangp_profile_choices,
-                                    value=backend_mgr.memory_manager.manual_profile_id or "auto",
-                                )
-                                with gr.Row():
-                                    steps_slider = _safe_component(
-                                        gr.Slider,
-                                        label="Steps",
-                                        minimum=1,
-                                        maximum=60,
-                                        step=1,
-                                        value=init_def["steps"],
-                                    )
-                                    cfg_slider = _safe_component(
-                                        gr.Slider,
-                                        label="CFG Scale",
-                                        minimum=1.0,
-                                        maximum=10.0,
-                                        step=0.1,
-                                        value=init_def["cfg"],
-                                    )
-                                    shift_slider = _safe_component(
-                                        gr.Slider,
-                                        label="Flow Shift / Flux Guidance",
-                                        minimum=0.5,
-                                        maximum=10.0,
-                                        step=0.1,
-                                        value=init_def["shift"],
-                                        visible=(initial_engine_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21")),
-                                    )
-                                with gr.Row():
-                                    sampler_dd = _safe_component(
-                                        gr.Dropdown,
-                                        label="Sampler (Seluruh 45 Sampler Resmi ComfyUI)",
-                                        choices=SAMPLER_CHOICES,
-                                        value=init_def["sampler"],
-                                    )
-                                    scheduler_dd = _safe_component(
-                                        gr.Dropdown,
-                                        label="Scheduler (Seluruh 9 Scheduler Resmi ComfyUI)",
-                                        choices=SCHEDULER_CHOICES,
-                                        value=init_def["scheduler"],
-                                    )
-
-                                with gr.Accordion("🔬 Pengaturan Spesifik Arsitektur (LazyCache · MOSS SLG · Chroma Beta)", open=True):
-                                    with _safe_component(
-                                        gr.Row,
-                                        visible=(initial_engine_id in ("anima", "z_image", "flux_fusion", "moss", "qwen21", "krea2", "chroma")),
-                                    ) as lazycache_arch_row:
-                                        use_lazycache_chk = _safe_component(
-                                            gr.Checkbox,
-                                            label="Aktifkan LazyCache (Steps ≥ 8)",
-                                            value=bool(init_def.get("use_lazycache", False)),
-                                        )
-                                        lazycache_thresh_slider = _safe_component(
-                                            gr.Slider,
-                                            label="LazyCache Threshold",
-                                            minimum=0.05,
-                                            maximum=0.50,
-                                            step=0.05,
-                                            value=0.20,
-                                        )
-                                    with _safe_component(
-                                        gr.Row,
-                                        visible=(initial_engine_id == "moss"),
-                                    ) as moss_arch_row:
-                                        moss_slg_chk = _safe_component(
-                                            gr.Checkbox,
-                                            label="MOSS Skip-Layer Guidance (CFG > 1.0)",
-                                            value=bool(init_def.get("use_slg", False)),
-                                        )
-                                        moss_skip_layer_num = _safe_component(
-                                            gr.Number,
-                                            label="MOSS Skip Layer Index",
-                                            value=int(init_def.get("skip_layer", 22)),
-                                            precision=0,
-                                        )
-                                    with _safe_component(
-                                        gr.Row,
-                                        visible=(initial_engine_id == "chroma"),
-                                    ) as chroma_arch_row:
-                                        chroma_alpha_slider = _safe_component(
-                                            gr.Slider,
-                                            label="Chroma Beta Alpha",
-                                            minimum=0.1,
-                                            maximum=1.0,
-                                            step=0.05,
-                                            value=float(init_def.get("beta_alpha", 0.45)),
-                                        )
-                                        chroma_beta_slider = _safe_component(
-                                            gr.Slider,
-                                            label="Chroma Beta Beta",
-                                            minimum=0.1,
-                                            maximum=1.0,
-                                            step=0.05,
-                                            value=float(init_def.get("beta_beta", 0.45)),
-                                        )
-                                        chroma_min_pad_slider = _safe_component(
-                                            gr.Slider,
-                                            label="T5 Min Padding",
-                                            minimum=0,
-                                            maximum=8,
-                                            step=1,
-                                            value=int(init_def.get("min_padding", 1)),
-                                        )
-
-                                with gr.Accordion("🖥️ Maintenance & Debug Box (ComfyUI Daemon)", open=False):
-                                    daemon_log_box = _safe_component(
-                                        gr.Code,
-                                        label="ComfyUI Daemon Log",
-                                        value="Klik 'Refresh Log' untuk menampilkan log terbaru Headless ComfyUI.",
-                                        language="shell",
-                                        lines=10,
-                                    )
-                                    with gr.Row():
-                                        btn_refresh_log = _safe_component(
-                                            gr.Button,
-                                            value="🔄 Refresh Log",
-                                            variant="secondary",
-                                            size="sm",
-                                        )
-                                        btn_restart_daemon = _safe_component(
-                                            gr.Button,
-                                            value="♻️ Restart Headless ComfyUI Server",
-                                            variant="stop",
-                                            size="sm",
-                                        )
-
-            # ==================================================================
-            # TAB UTAMA 2 — 🗂️ GALERI & HISTORY INSPECTOR (DEDICATED & NON-BLOCKING)
-            # ==================================================================
-            with gr.Tab("🗂️ Galeri & History Inspector"):
-                with _safe_component(gr.Column, elem_classes=["fooocus-drawer-box"]):
+            with gr.Row(elem_id="workspace"):
+                with gr.Column(min_width=0, elem_id="sidebar"):
+                    gr.HTML(f'<h2>{feed.icon("settings")} Generation settings</h2>')
+                    engine_selector = gr.Dropdown(engine_radio_choices, value=initial_engine_id,
+                                                  label="Model / engine", elem_id="engine")
+                    preset_mode_radio = gr.Radio(
+                        list(zip(["Turbo", "Speed", "Quality"], PRESET_MODES)),
+                        value=init_preset_val, label="Preset", elem_id="preset")
+                    aspect_dropdown = gr.Dropdown(aspects(init_aspects), value=init_aspect_val, label="Aspect ratio")
                     with gr.Row():
-                        with gr.Column(scale=7):
-                            history_summary_md = gr.Markdown("🗂️ Memuat galeri sesi...")
-                        with gr.Column(scale=5):
+                        width_slider = gr.Slider(320, 1536, step=16, value=init_w, label="Width", min_width=110)
+                        height_slider = gr.Slider(320, 1536, step=16, value=init_h, label="Height", min_width=110)
+                    with gr.Group(visible=init_eng.is_video) as video_specific_group:
+                        wan_frames_slider = gr.Slider(17, 81, step=4, value=49, label="Source frames")
+                        wan_fps_dropdown = gr.Dropdown(
+                            [(v.split(" (")[0], v) for v in WAN21_FPS_CHOICES],
+                            value=WAN21_FPS_CHOICES[0], label="Frame rate")
+                    with gr.Row():
+                        steps_slider = gr.Slider(1, 60, step=1, value=init_def["steps"], label="Steps", min_width=110)
+                        cfg_slider = gr.Slider(1, 10, step=0.1, value=init_def["cfg"], label="CFG", min_width=110)
+                    seed_number = gr.Textbox(value="-1", lines=1, max_lines=1, label="Seed  ·  −1 for random", elem_id="seed")
+                    with gr.Row():
+                        sampler_dd = gr.Dropdown(SAMPLER_CHOICES, value=init_def["sampler"], label="Sampler", min_width=110)
+                        scheduler_dd = gr.Dropdown(SCHEDULER_CHOICES, value=init_def["scheduler"], label="Scheduler", min_width=110)
+                    chk_auto_upscale = gr.Checkbox(value=False, label="Auto upscale")
+                    with gr.Accordion("Advanced settings", open=False):
+                        wangp_profile_dd = gr.Dropdown(wangp_profile_choices, label="Memory profile",
+                                                       value=backend_mgr.memory_manager.manual_profile_id or "auto")
+                        shift_slider = gr.Slider(0.5, 10, step=0.1, value=init_def["shift"], label="Shift",
+                                                 visible=initial_engine_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21"))
+                        with gr.Row(visible=not init_eng.is_video) as lazycache_arch_row:
+                            use_lazycache_chk = gr.Checkbox(bool(init_def.get("use_lazycache", False)), label="LazyCache / Qwen cache")
+                            lazycache_thresh_slider = gr.Slider(0.05, 0.50, step=0.05, value=0.20, label="Cache threshold")
+                        with gr.Row(visible=initial_engine_id == "moss") as moss_arch_row:
+                            moss_slg_chk = gr.Checkbox(bool(init_def.get("use_slg", False)), label="MOSS SLG")
+                            moss_skip_layer_num = gr.Number(value=int(init_def.get("skip_layer", 22)), precision=0, label="Skip layer")
+                        with gr.Row(visible=initial_engine_id == "chroma") as chroma_arch_row:
+                            chroma_alpha_slider = gr.Slider(0.1, 1, step=0.05, value=float(init_def.get("beta_alpha", 0.45)), label="Beta alpha")
+                            chroma_beta_slider = gr.Slider(0.1, 1, step=0.05, value=float(init_def.get("beta_beta", 0.45)), label="Beta beta")
+                            chroma_min_pad_slider = gr.Slider(0, 8, step=1, value=int(init_def.get("min_padding", 1)), label="Minimum padding")
+                    with gr.Accordion("Model overrides", open=False):
+                        unet_override_dd = gr.Dropdown(init_unets, value=init_u, label="Diffusion / UNet")
+                        clip_override_dd = gr.Dropdown(init_tes, value=init_t, label="Text encoder")
+                        vae_override_dd = gr.Dropdown(init_vaes, value=init_v, label="VAE")
+                        btn_refresh_disk = gr.Button("Refresh local files")
+                    with gr.Accordion("LoRA mixer", open=False):
+                        slots = []
+                        for number, weight in enumerate((0.8, 0.6, 0.5), 1):
+                            slots.append((gr.Dropdown(init_loras, value="(None)", label=f"LoRA {number}"),
+                                          gr.Slider(-2, 2, step=0.05, value=weight, label="Strength")))
+                        (lora1_dd, lora1_str), (lora2_dd, lora2_str), (lora3_dd, lora3_str) = slots
+                        with gr.Group(visible=init_eng.is_video) as wan_lora_Controls_group:
+                            wan_lightx2v_slider = gr.Slider(0, 1.5, step=0.05, value=1.0, label="Lightx2v strength")
+                            btn_wan_autotune = gr.Button("Auto-tune custom LoRA")
+                        local_lora_file = gr.File(type="filepath", file_types=[".safetensors"], label="Local LoRA")
+                        btn_upload_local_lora = gr.Button("Install in slot 1")
+                    with gr.Accordion("Model downloads", open=False):
+                        on_demand_status_md = gr.Markdown(format_on_demand_status_md(initial_engine_id))
+                        btn_download_engine = gr.Button("Download this engine")
+                        btn_clean_other_engines = gr.Button("Clean other models")
+                        custom_dl_url_box = gr.Textbox(lines=2, label="Hugging Face, Civitai or ModelScope URLs")
+                        custom_dl_folder_dd = gr.Dropdown(["loras", "diffusion_models", "text_encoders", "vae", "upscale_models"],
+                                                          value="loras", label="Target folder")
+                        btn_custom_dl = gr.Button("Download via aria2c")
+                    with gr.Accordion("Backend & maintenance", open=False):
+                        flush_btn = gr.Button("Flush RAM / VRAM")
+                        btn_restart_daemon = gr.Button("Restart backend")
+                        daemon_log_box = gr.Textbox(lines=10, label="ComfyUI log", interactive=False)
+                        btn_refresh_log = gr.Button("Refresh log")
+
+                with gr.Column(min_width=0, elem_id="canvas"):
+                    with gr.Column(elem_id="composer"):
+                        prompt_box = gr.Textbox(lines=2, max_lines=4, show_label=False, elem_id="prompt",
+                                                placeholder="Describe what you want to create…")
+                        with gr.Row(elem_id="tools"):
+                            negative_toggle = gr.Checkbox(False, label="Negative prompt", min_width=130)
+                            chk_input_image = gr.Checkbox(False, label="Upscaler", min_width=95)
+                            with gr.Group(visible=not init_eng.is_video, elem_classes=["batch-size"]) as image_specific_group:
+                                batch_count_slider = gr.Slider(1, 4, step=1, value=1, label="Batch", min_width=88, elem_id="batch")
+                            generate_btn = gr.Button("Generate", variant="primary", elem_id="generate", min_width=110)
+                            stop_btn = gr.Button("Stop", elem_id="stop", min_width=68)
+                        negative_prompt_box = gr.Textbox(
+                            lines=2, label="Negative prompt", visible=False,
+                            value=str(init_def.get("negative_prompt", "worst quality, low quality, blurry, deformed, bad anatomy, watermark, jpeg artifacts")))
+                        with gr.Column(visible=False, elem_id="upscaler") as input_image_drawer:
                             with gr.Row():
-                                btn_refresh_history = _safe_component(
-                                    gr.Button,
-                                    value="🔄 Refresh Galeri (Instan)",
-                                    variant="secondary",
-                                    size="sm",
-                                )
-                                btn_export_zip = _safe_component(
-                                    gr.Button,
-                                    value="📦 Download Seluruh Galeri (ZIP)",
-                                    variant="primary",
-                                    size="sm",
-                                )
-
-                    with gr.Row(equal_height=False):
-                        # Kolom Kiri: Grid Galeri Cepat berbasis Thumbnail JPEG (~20 KB)
-                        with gr.Column(scale=7):
-                            history_gallery = _safe_component(
-                                gr.Gallery,
-                                label="🖼️ Grid Galeri Sesi (Fast Thumbnail Cache — Klik Item untuk Melihat Resolusi Penuh & Metadata)",
-                                columns=4,
-                                height=540,
-                                object_fit="cover",
-                                preview=False,
-                            )
-                            zip_download_file = _safe_component(
-                                gr.File,
-                                label="📦 Unduh Arsip ZIP Seluruh Galeri (PNG + MP4 + JSON)",
-                            )
-
-                        # Kolom Kanan: Full-Resolution Preview + Action Buttons + Metadata Inspector
-                        with gr.Column(scale=5):
-                            inspector_image_preview = _safe_component(
-                                gr.Image,
-                                label="🖼️ Pratinjau Resolusi Penuh (PNG Asli — Klik Ikon Pojok Kanan Atas untuk Unduh / Layar Penuh)",
-                                type="filepath",
-                                height=320,
-                                visible=True,
-                            )
-                            inspector_video_preview = _safe_component(
-                                gr.Video,
-                                label="🎬 Video Player (MP4 Asli)",
-                                height=320,
-                                visible=False,
-                            )
+                                upscale_input_img = gr.Image(type="filepath", height=185, label="Upscale image", min_width=200)
+                                with gr.Column(min_width=200):
+                                    upscaler_model_dropdown = gr.Dropdown(list(UPSCALER_CATALOG), value="4x-UltraSharp.safetensors", label="Upscaler model")
+                                    upscale_scale_radio = gr.Radio(["1.5x", "2.0x", "4.0x"], value="2.0x", label="Scale")
+                                    with gr.Row():
+                                        send_last_to_upscaler_btn = gr.Button("Use last result", min_width=100)
+                                        run_standalone_upscale_btn = gr.Button("Upscale", variant="primary", min_width=100)
+                        with gr.Accordion("Start frame & motion", open=True, visible=init_eng.is_video) as wan_panel:
                             with gr.Row():
-                                btn_copy_params = _safe_component(
-                                    gr.Button,
-                                    value="♻️ Salin Parameter ke Studio",
-                                    variant="primary",
-                                    size="sm",
-                                )
-                                btn_send_selected_to_upscaler = _safe_component(
-                                    gr.Button,
-                                    value="🔍 Kirim ke Standalone Upscaler",
-                                    variant="secondary",
-                                    size="sm",
-                                )
-                                btn_delete_history_item = _safe_component(
-                                    gr.Button,
-                                    value="🗑️ Hapus Item",
-                                    variant="stop",
-                                    size="sm",
-                                )
-                            inspector_meta_md = gr.Markdown(
-                                "Klik salah satu gambar atau video di sebelah kiri untuk melihat pratinjau resolusi penuh dan tabel metadata lengkap."
-                            )
+                                wan_start_img = gr.Image(type="pil", height=175, label="Start frame", min_width=200)
+                                with gr.Column(min_width=200):
+                                    wan_auto_crop_chk = gr.Checkbox(True, label="Auto crop to 480p")
+                                    wan_ratio_info_html = gr.HTML("Upload the first frame to calculate the target size.")
+                                    with gr.Row():
+                                        btn_motion_push, btn_motion_orbit, btn_motion_pan, btn_motion_wind, btn_motion_hand = [
+                                            gr.Button(tag, size="sm", min_width=115) for tag in
+                                            ("+ Slow Push-In", "+ Orbit Shot", "+ Smooth Pan", "+ Wind & Hair", "+ Handheld Realism")]
+                        with gr.Accordion("Reference images", open=False, visible=initial_engine_id == "qwen21") as qwen_panel:
+                            gr.Markdown("Use `<image1>`, `<image2>` or `<image3>` in your prompt.")
+                            with gr.Row():
+                                qwen_ref1, qwen_ref2, qwen_ref3 = [
+                                    gr.Image(type="filepath", height=160, label=f"Reference {n}", min_width=150) for n in range(1, 4)]
+                            qwen_lock_ratio_chk = gr.Checkbox(True, label="Lock reference aspect ratio")
+                            qwen_ref_res_slider = gr.Slider(0, 1536, step=32, value=992, label="Reference resolution")
+                    stepper_bar_html = gr.HTML(render_stepper_html(), elem_id="stepper")
+                    with gr.Column(elem_id="history"):
+                        gr.HTML('<h2>Generation feed</h2>')
+                        timeline = gr.HTML("Loading results…", elem_id="timeline")
 
-        # ======================================================================
-        # 6. CALLBACKS & EVENT HANDLERS
-        # ======================================================================
+            with gr.Column(elem_id="library"):
+                with gr.Row(elem_id="library-tools"):
+                    gr.HTML("<h2>Gallery</h2>")
+                    kind = gr.Radio(["All", "Images", "Videos"], value="All", show_label=False, elem_id="kind", min_width=200)
+                    model_filter = gr.Dropdown([("All engines", "All")] + [(v, k) for k, v in feed.ENGINES.items()],
+                                               value="All", show_label=False, label="Engine", min_width=155)
+                    sort = gr.Dropdown(["Newest first", "Oldest first"], value="Newest first", show_label=False, label="Order", min_width=135)
+                    btn_refresh_history = gr.Button("Refresh", min_width=80)
+                    btn_export_zip = gr.Button("Export ZIP", min_width=95)
+                zip_download_file = gr.File(label="Gallery archive", visible=False, interactive=False)
+                grid = gr.HTML("Loading gallery…", elem_id="grid")
+                more = gr.Button("Load more", visible=False, elem_id="more")
+                limit = gr.State(feed.PAGE_SIZE)
+            viewer = gr.HTML(elem_id="viewer")
+            with gr.Column(elem_id="media-events"):
+                selected = gr.Textbox()
+                inspect_item, btn_copy_params, btn_send_selected_to_upscaler, btn_delete_history_item = [
+                    gr.Button(action, elem_id=f"action-{action}") for action in ("inspect", "reuse", "send", "delete")]
+
         def _get_merged_samplers_and_schedulers() -> Tuple[List[str], List[str]]:
             """Menggabungkan 45 Sampler & 9 Scheduler resmi dengan daftar dinamis dari server ComfyUI jika aktif."""
             samplers = list(SAMPLER_CHOICES)
@@ -1133,15 +527,16 @@ def build_fooocus_studio_app(
             show_chroma = eng_id == "chroma"
 
             return (
-                # 1-2. Tampilan kanvas tengah Image vs Video
+                # 1-2. Preserve output slots while the feed stays mounted.
                 gr.update(visible=not eng.is_video),
                 gr.update(visible=eng.is_video),
                 # 3-5. Placeholder prompt, Negative prompt default, & Preset Mode default
-                gr.update(placeholder=d["placeholder"]),
+                gr.update(placeholder=("Describe the scene or reference <image1>, <image2> or <image3>."
+                                       if eng_id == "qwen21" else d["placeholder"])),
                 gr.update(value=str(d.get("negative_prompt", ""))),
                 gr.update(value=def_preset),
                 # 6-8. Aspect ratio & ukuran
-                gr.update(choices=aspect_keys, value=def_aspect),
+                gr.update(choices=aspects(aspect_keys), value=def_aspect),
                 gr.update(value=w_val),
                 gr.update(value=h_val),
                 # 9-11. Grup kontrol Video vs Image
@@ -1180,9 +575,9 @@ def build_fooocus_studio_app(
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
                     banner_msg=(
-                        f"🔄 Engine diubah ke [{eng.display_name}] · Preset '{def_preset}' "
+                        f"{feed.ENGINES[eng_id]} · {def_preset.split(maxsplit=1)[1]} "
                         f"({p_cfg.get('steps', d['steps'])} steps, CFG {p_cfg.get('cfg', d['cfg'])}, "
-                        f"{target_sampler}/{target_scheduler}) tersinkronisasi otomatis!"
+                        f"{target_sampler}/{target_scheduler}) applied."
                     )
                 ),
             )
@@ -1237,7 +632,7 @@ def build_fooocus_studio_app(
                 gr.update(value=float(p_cfg.get("lightx2v_strength", d.get("lightx2v_strength", 1.0)))),
                 render_stepper_html(
                     banner_msg=(
-                        f"⚡ Preset [{preset_label}] diterapkan untuk {eng_id.upper()}: "
+                        f"{preset_label.split(' ', 1)[-1]} applied to {eng_id.upper()} · "
                         f"Steps={steps_v}, CFG={cfg_v}, Sampler={target_sampler}, Scheduler={target_scheduler}."
                     )
                 ),
@@ -1253,16 +648,11 @@ def build_fooocus_studio_app(
 
         def on_wan_start_image_change(pil_img: Optional[Image.Image], auto_crop: bool, cur_w: int, cur_h: int):
             if pil_img is None:
-                return gr.update(), gr.update(), "<div style='font-size:0.82rem; color:#94a3b8;'>Unggah gambar start frame terlebih dahulu.</div>"
+                return gr.update(), gr.update(), "Upload a start frame first."
             ow, oh = pil_img.size
             rec_w, rec_h = Wan21Engine.compute_optimal_480p_size(ow, oh, target_pixels=int(cur_w) * int(cur_h))
             new_w, new_h = (rec_w, rec_h) if auto_crop else (int(cur_w), int(cur_h))
-            info = (
-                f"<div style='font-size:0.82rem; padding:6px 10px; border-radius:8px; "
-                f"background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.3);'>"
-                f"📐 <b>Asli:</b> {ow}×{oh} px ➔ <b>Target 480P Optimal:</b> {new_w}×{new_h} px (Center-Crop Lanczos)"
-                f"</div>"
-            )
+            info = f"Original {ow}×{oh} px · Target {new_w}×{new_h} px (Lanczos center crop)"
             return gr.update(value=new_w), gr.update(value=new_h), info
 
         def append_tag_to_prompt(cur_prompt: str, tag_key: str) -> str:
@@ -1274,9 +664,10 @@ def build_fooocus_studio_app(
                 return cur_prompt
             return f"{cur}, {phrase}"
 
+        @safe_errors
         def on_download_active_engine(selected_eng_val: str, progress=gr.Progress(track_tqdm=True)):
             eng_id = resolve_engine_id(selected_eng_val)
-            progress(0.05, desc=f"Mengunduh bobot {eng_id} via Aria2c 16-koneksi...")
+            progress(0.05, desc=f"Downloading {eng_id} weights with aria2c...")
             dl_mgr.download_engine(eng_id)
             unets, u_val, tes, t_val, vaes, v_val, loras = get_file_dropdown_choices(eng_id)
             return (
@@ -1288,7 +679,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras),
                 gr.update(choices=loras),
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg=f"✅ Seluruh bobot untuk engine [{eng_id.upper()}] berhasil diunduh dan siap digunakan!"),
+                render_stepper_html(banner_msg=f"{eng_id.upper()} weights downloaded."),
             )
 
         def on_clean_other_engines(selected_eng_val: str):
@@ -1315,7 +706,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=vaes, value=v_val),
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
-                    banner_msg=f"🗑️ Berhasil menghapus {removed_count} file engine lain dan membebaskan {freed_gb:.2f} GiB ruang disk!"
+                    banner_msg=f"Removed {removed_count} files and freed {freed_gb:.2f} GiB."
                 ),
             )
 
@@ -1331,14 +722,15 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras),
                 gr.update(choices=loras),
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg="🔄 Daftar model & LoRA di disk berhasil diperbarui."),
+                render_stepper_html(banner_msg="Local models and LoRAs refreshed."),
             )
 
+        @safe_errors
         def on_custom_url_download(raw_urls: str, target_folder: str, selected_eng_val: str):
             eng_id = resolve_engine_id(selected_eng_val)
             entries = UniversalDownloader.parse_entries(raw_urls)
             if not entries:
-                raise gr.Error("Masukkan minimal satu link HuggingFace / Civitai / ModelScope.")
+                raise gr.Error("Enter a Hugging Face, Civitai or ModelScope URL.")
             downloaded_names: List[str] = []
             for item in entries:
                 paths = dl_mgr.download_custom_url(item, target_subdir=target_folder)
@@ -1354,17 +746,18 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras),
                 format_on_demand_status_md(eng_id),
                 render_stepper_html(
-                    banner_msg=f"✅ Berhasil mengunduh {len(downloaded_names)} file ke `{target_folder}`: {', '.join(downloaded_names)}"
+                    banner_msg=f"Downloaded {len(downloaded_names)} files to `{target_folder}`: {', '.join(downloaded_names)}"
                 ),
             )
 
+        @safe_errors
         def on_upload_local_lora(filepath: Optional[str], selected_eng_val: str):
             eng_id = resolve_engine_id(selected_eng_val)
             if not filepath:
-                raise gr.Error("Pilih file .safetensors terlebih dahulu.")
+                raise gr.Error("Choose a .safetensors file.")
             src = Path(filepath)
             if src.suffix.lower() != ".safetensors":
-                raise gr.Error("Hanya file .safetensors yang didukung.")
+                raise gr.Error("Only .safetensors files are supported.")
             safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", src.name)
             dst = MODELS_DIR / "loras" / safe_name
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1374,7 +767,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras, value=dst.name),
                 gr.update(choices=loras),
                 gr.update(choices=loras),
-                render_stepper_html(banner_msg=f"✅ LoRA lokal `{dst.name}` berhasil dipasang ke Slot 1!"),
+                render_stepper_html(banner_msg=f"Installed {dst.name} in slot 1."),
             )
 
         def on_wan_autotune():
@@ -1383,7 +776,7 @@ def build_fooocus_studio_app(
                 gr.update(value=6),
                 gr.update(value=1.0),
                 render_stepper_html(
-                    banner_msg="⚖️ Wan 2.1 Auto-Tune aktif: Lightx2v Strength = 0.85, Steps = 6, CFG = 1.0."
+                    banner_msg="Wan 2.1 auto-tune enabled · Lightx2v Strength = 0.85, Steps = 6, CFG = 1.0."
                 ),
             )
 
@@ -1395,7 +788,7 @@ def build_fooocus_studio_app(
             prof = mm.active_profile
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg=f"🧠 WanGP Memory Profile diubah ke: {prof.display_name}"),
+                render_stepper_html(banner_msg=f"Memory profile · {prof.display_name.split(' (')[0]}"),
             )
 
         # Satu token per pekerjaan aktif. Jangan biarkan interrupt terlambat mengenai job berikutnya.
@@ -1407,13 +800,13 @@ def build_fooocus_studio_app(
             with job_lock:
                 cancelled = active_jobs.get(request.session_hash if request else None)
                 if cancelled is None:
-                    msg = "Tidak ada pekerjaan aktif di sesi ini."
+                    msg = "No active job in this session."
                 else:
                     cancelled.set()
                     msg = backend_mgr.interrupt()
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg=f"🛑 {msg}"),
+                render_stepper_html(banner_msg=f"{msg}"),
             )
 
         def on_flush_memory(selected_eng_val: str):
@@ -1421,18 +814,21 @@ def build_fooocus_studio_app(
             msg = backend_mgr.free_memory(unload_models=True)
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg=f"🧹 {msg}"),
+                render_stepper_html(banner_msg=f"{msg}"),
             )
 
+        @safe_errors
         def on_restart_daemon(selected_eng_val: str):
             eng_id = resolve_engine_id(selected_eng_val)
             msg = backend_mgr.restart(engine_id=eng_id)
             return (
-                backend_mgr.get_recent_logs(40),
+                english(backend_mgr.get_recent_logs(40)),
                 render_telemetry_bar_html(backend_mgr, eng_id),
-                render_stepper_html(banner_msg=f"♻️ {msg}"),
+                render_stepper_html(banner_msg=f"{msg}"),
             )
 
+        @present_as_history
+        @safe_errors
         def on_run_standalone_upscale(
             img_path: Optional[str],
             upscaler_model: str,
@@ -1443,9 +839,9 @@ def build_fooocus_studio_app(
         ):
             eng_id = resolve_engine_id(selected_eng_val)
             if not img_path or not Path(img_path).is_file():
-                raise gr.Error("Unggah gambar atau klik 'Kirim Hasil Terakhir ke Upscaler' terlebih dahulu.")
+                raise gr.Error("Upload an image or choose Use last result.")
             if upscaler_model not in UPSCALER_CATALOG:
-                raise gr.Error("Pilih model upscaler yang tersedia.")
+                raise gr.Error("Choose an available upscaler.")
 
             session = request.session_hash if request else None
             cancelled = threading.Event()
@@ -1464,24 +860,24 @@ def build_fooocus_studio_app(
                 spec = UPSCALER_CATALOG[upscaler_model]
                 ok, _ = check_file_installed(spec, MODELS_DIR)
                 if not ok:
-                    progress(0.05, desc=f"Mengunduh model upscaler {upscaler_model}...")
+                    progress(0.05, desc=f"Downloading upscaler {upscaler_model}...")
                     if cancelled.is_set():
-                        raise InterruptedError("Upscale dibatalkan.")
+                        raise InterruptedError("Upscale cancelled.")
                     dl_mgr.download_upscaler(upscaler_model)
 
                 if cancelled.is_set():
-                    raise InterruptedError("Upscale dibatalkan.")
+                    raise InterruptedError("Upscale cancelled.")
                 out_bytes_list, timings = backend_mgr.execute_workflow(
                     engine_id="upscaler",
                     workflow=wf,
-                    progress_cb=lambda r, d: progress(r, desc=d),
+                    progress_cb=lambda r, d: progress(r, desc=english(d)),
                     cancelled=cancelled,
                 )
             finally:
                 with job_lock:
                     active_jobs.pop(session, None)
             if not out_bytes_list:
-                raise RuntimeError("Upscaler tidak mengembalikan output gambar.")
+                raise RuntimeError("Upscaler returned no images.")
 
             saved_img, _ = gal_mgr.save_image_item(
                 image_bytes=out_bytes_list[0],
@@ -1489,22 +885,22 @@ def build_fooocus_studio_app(
                 seed=0,
                 metadata={
                     "engine_display": f"Standalone Tiled Upscaler ({upscaler_model})",
-                    "prompt": f"Standalone Upscale ({scale_str}) menggunakan {upscaler_model}",
+                    "prompt": f"Standalone Upscale ({scale_str}) using {upscaler_model}",
                     "upscale_info": f"{upscaler_model} ({scale_str} Lanczos)",
                     **timings,
                 },
             )
             stepper_done = render_stepper_html(
                 s1_state="done",
-                s1_val=f"✔️ {timings['t_stage1']}s",
+                s1_val=f"{timings['t_stage1']}s",
                 s1_sub="Load Image & Spandrel Model",
                 s2_state="done",
-                s2_val=f"✔️ {timings['t_stage2']}s",
+                s2_val=f"{timings['t_stage2']}s",
                 s2_sub="512×512 Tiled Super-Resolution",
                 s3_state="done",
-                s3_val=f"✔️ {timings['t_stage3']}s",
+                s3_val=f"{timings['t_stage3']}s",
                 s3_sub=f"Lanczos {scale_str} Output",
-                banner_msg=f"✨ Standalone Upscale ({scale_str} · {upscaler_model}) selesai dalam {timings['total_elapsed_sec']} detik!",
+                banner_msg=f"Standalone Upscale ({scale_str} · {upscaler_model}) completed in {timings['total_elapsed_sec']}s.",
             )
             return (
                 gr.update(visible=True, value=[(str(saved_img), f"Upscaled {scale_str} ({timings['total_elapsed_sec']}s)")]),
@@ -1537,18 +933,19 @@ def build_fooocus_studio_app(
                         missing.append(spec)
             for folder, name in required:
                 if name not in list_local_models(folder, MODELS_DIR):
-                    raise FileNotFoundError(f"Model lokal tidak tersedia atau belum lengkap: {folder}/{name}")
+                    raise FileNotFoundError(f"Local model missing or incomplete: {folder}/{name}")
             return missing
 
         def download_missing(missing, progress, cancelled):
             for spec in missing:
                 if cancelled.is_set():
-                    raise InterruptedError("Generate dibatalkan.")
-                progress(0.02, desc=f"Mengunduh {spec.filename}...")
+                    raise InterruptedError("Generation cancelled.")
+                progress(0.02, desc=f"Downloading {spec.filename}...")
                 if cancelled.is_set():
-                    raise InterruptedError("Generate dibatalkan.")
+                    raise InterruptedError("Generation cancelled.")
                 dl_mgr.download_spec(spec)
 
+        @present_as_history
         def on_main_generate(
             selected_eng_val: str,
             preset_mode: str,
@@ -1606,24 +1003,24 @@ def build_fooocus_studio_app(
             last_img_path_str = ""
             try:
                 if not prompt or not prompt.strip():
-                    raise ValueError("Prompt tidak boleh kosong.")
+                    raise ValueError("Enter a prompt first.")
                 if eng.is_video and wan_start_pil is None:
-                    raise ValueError("Wan 2.1 I2V membutuhkan Gambar Frame Awal (Start Frame).")
+                    raise ValueError("Wan 2.1 I2V requires a start frame.")
                 if eng_id == "chroma" and scheduler not in SCHEDULER_CHOICES:
                     if scheduler not in backend_mgr.get_samplers_and_schedulers()[1]:
-                        raise ValueError("Scheduler Chroma tidak didukung oleh ComfyUI.")
+                        raise ValueError("This Chroma scheduler is unsupported by ComfyUI.")
 
                 lora_slots = [(lora1, float(str1)), (lora2, float(str2)), (lora3, float(str3))]
                 count = 1 if eng.is_video else max(1, min(4, int(batch_count)))
                 if isinstance(seed, float):
                     if not seed.is_integer() or abs(seed) >= 2**53:
-                        raise ValueError("Seed tidak presisi. Masukkan bilangan bulat sebagai teks.")
+                        raise ValueError("Imprecise seed. Enter a decimal integer as text.")
                     seed = int(seed)
                 if not re.fullmatch(r"-1|[0-9]+", str(seed).strip()):
-                    raise ValueError("Seed harus bilangan bulat nonnegatif atau -1 untuk acak.")
+                    raise ValueError("Use a nonnegative integer seed or -1 for random.")
                 base_seed = int(seed)
                 if base_seed + count - 1 > 2**64 - 1:
-                    raise ValueError("Seed terakhir dalam batch melebihi batas ComfyUI (18446744073709551615).")
+                    raise ValueError("Final batch seed exceeds the ComfyUI limit (18446744073709551615).")
 
                 # ==============================================================
                 # CABANG A: ENGINE VIDEO (WAN 2.1 I2V 14B 480P)
@@ -1658,15 +1055,15 @@ def build_fooocus_studio_app(
                     download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
-                        raise InterruptedError("Generate dibatalkan.")
+                        raise InterruptedError("Generation cancelled.")
                     frame_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
                         cancelled=cancelled,
-                        progress_cb=lambda r, d: progress(r, desc=d),
+                        progress_cb=lambda r, d: progress(r, desc=english(d)),
                     )
                     target_fps = Wan21Engine.parse_target_fps(wan_fps_choice)
-                    progress(0.94, desc=f"Menyusun video MP4 ({target_fps} FPS True-Duration)...")
+                    progress(0.94, desc=f"Encoding MP4 ({target_fps} FPS True-Duration)...")
                     mp4_tmp, jpg_tmp, true_dur = Wan21Engine.encode_frames_to_mp4(
                         frame_bytes_list=frame_bytes_list,
                         target_fps=target_fps,
@@ -1680,7 +1077,7 @@ def build_fooocus_studio_app(
                     output_frames = round(video_info.get("duration", true_dur) * actual_fps)
                     true_dur = output_frames / actual_fps
                     if actual_fps != target_fps:
-                        gr.Warning(f"Interpolasi {target_fps} FPS gagal. Video disimpan pada {actual_fps} FPS.")
+                        gr.Warning(f"Interpolation to {target_fps} FPS failed. Saved at {actual_fps} FPS.")
 
                     active_loras = [
                         {"name": node["inputs"]["lora_name"], "strength": node["inputs"]["strength_model"]}
@@ -1726,17 +1123,17 @@ def build_fooocus_studio_app(
                     )
                     stepper_done = render_stepper_html(
                         s1_state="done",
-                        s1_val=f"✔️ {timings['t_stage1']}s",
+                        s1_val=f"{timings['t_stage1']}s",
                         s1_sub=f"UMT5-XXL + CLIP Vision ({output_w}×{output_h})",
                         s2_state="done",
-                        s2_val=f"✔️ {timings['t_stage2']}s",
+                        s2_val=f"{timings['t_stage2']}s",
                         s2_sub=f"Wan 14B ({sampler_node['steps']} Steps, Lightx2v {lightx2v})",
                         s3_state="done",
-                        s3_val=f"✔️ {timings['t_stage3']}s",
+                        s3_val=f"{timings['t_stage3']}s",
                         s3_sub=f"{true_dur:.6g}s Video @ {actual_fps} FPS",
                         banner_msg=(
-                            f"✅ Video Wan 2.1 selesai dalam {timings['total_elapsed_sec']} detik · "
-                            f"Durasi: {true_dur:.6g} dtk ({actual_fps} FPS) · Seed: {actual_seed}"
+                            f"Wan 2.1 video completed in {timings['total_elapsed_sec']}s · "
+                            f"Duration {true_dur:.6g}s ({actual_fps} FPS) · Seed: {actual_seed}"
                         ),
                     )
                     return (
@@ -1758,11 +1155,11 @@ def build_fooocus_studio_app(
                 if has_qwen_c:
                     for ref in (qwen_img1, qwen_img2, qwen_img3):
                         if isinstance(ref, (str, Path)) and ref and not Path(ref).is_file():
-                            raise FileNotFoundError(f"File gambar referensi tidak ditemukan: {ref}")
+                            raise FileNotFoundError(f"Reference image not found: {ref}")
 
                 for idx in range(count):
                     if cancelled.is_set():
-                        raise InterruptedError("Generate dibatalkan.")
+                        raise InterruptedError("Generation cancelled.")
                     this_seed = (
                         random.randint(1, 2**31 - 1)
                         if base_seed == -1
@@ -1814,10 +1211,10 @@ def build_fooocus_studio_app(
                             preview = eng.build_workflow(dict(params, ref_img1=None, ref_img2=None, ref_img3=None))
                             missing_workflow_models(eng_id, preview)
                             if cancelled.is_set():
-                                raise InterruptedError("Generate dibatalkan.")
+                                raise InterruptedError("Generation cancelled.")
                             backend_mgr.start(engine_id=eng_id)
                             if cancelled.is_set():
-                                raise InterruptedError("Generate dibatalkan.")
+                                raise InterruptedError("Generation cancelled.")
                         has_lazy = has_lazy and backend_mgr.has_node("LazyCache")
                         has_qwen_c = has_qwen_c and backend_mgr.has_node("QwenImage21Cache")
                         params.update(has_lazycache=has_lazy, has_qwen_cache=has_qwen_c)
@@ -1826,14 +1223,14 @@ def build_fooocus_studio_app(
                         download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
-                        raise InterruptedError("Generate dibatalkan.")
+                        raise InterruptedError("Generation cancelled.")
                     out_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
                         cancelled=cancelled,
                         progress_cb=lambda r, d, b_idx=idx: progress(
                             (b_idx + r) / count,
-                            desc=f"[Batch {b_idx+1}/{count}] {d}",
+                            desc=f"[Batch {b_idx+1}/{count}] {english(d)}",
                         ),
                     )
                     total_s1 += timings["t_stage1"]
@@ -1882,16 +1279,16 @@ def build_fooocus_studio_app(
 
                 stepper_done = render_stepper_html(
                     s1_state="done",
-                    s1_val=f"✔️ {total_s1:.1f}s",
+                    s1_val=f"{total_s1:.1f}s",
                     s1_sub=f"WanGP Guard + {clip_name[:22]}",
                     s2_state="done",
-                    s2_val=f"✔️ {total_s2:.1f}s",
+                    s2_val=f"{total_s2:.1f}s",
                     s2_sub=f"{unet_name[:24]} ({steps} Steps)",
                     s3_state="done",
-                    s3_val=f"✔️ {total_s3:.1f}s",
+                    s3_val=f"{total_s3:.1f}s",
                     s3_sub="VAE Decode + Tiled Upscale" if auto_upscale else "VAE Decode",
                     banner_msg=(
-                        f"✅ Selesai {len(rendered_gallery_items)} gambar dalam {total_all:.1f} detik · "
+                        f"Rendered {len(rendered_gallery_items)} image(s) in {total_all:.1f}s · "
                         f"Engine: {eng_id.upper()} · Seed: {', '.join(map(str, used_seeds))}"
                     ),
                 )
@@ -1907,16 +1304,16 @@ def build_fooocus_studio_app(
                     return (
                         gr.update(visible=True, value=rendered_gallery_items) if rendered_gallery_items else gr.update(),
                         gr.update(), last_img_path_str,
-                        render_stepper_html(banner_msg="🛑 Generate dibatalkan."),
+                        render_stepper_html(banner_msg="Generation cancelled."),
                         render_telemetry_bar_html(backend_mgr, eng_id),
                     )
                 tb = traceback.format_exc()
-                print(tb, flush=True)
+                print(redact(tb), flush=True)
                 err_stepper = render_stepper_html(
                     s1_state="idle",
                     s2_state="idle",
                     s3_state="idle",
-                    banner_msg=f"❌ Generate gagal: {type(exc).__name__}: {exc}",
+                    banner_msg=f"Generation failed · {type(exc).__name__}: {exc}",
                 )
                 return (
                     gr.update(),
@@ -1929,100 +1326,71 @@ def build_fooocus_studio_app(
                 with job_lock:
                     active_jobs.pop(session, None)
 
-        def on_inspect_history_item(evt: gr.SelectData, media_paths: List[str]):
-            if not media_paths or evt is None or evt.index >= len(media_paths):
-                return (
-                    gr.update(visible=True, value=None),
-                    gr.update(visible=False, value=None),
-                    "Item tidak ditemukan.",
-                    "",
-                )
-            selected_path = media_paths[evt.index]
-            meta = gal_mgr.get_metadata_for_media(selected_path)
-            md = GalleryManager.format_metadata_markdown(meta)
-            is_vid = selected_path.lower().endswith(".mp4")
-            return (
-                gr.update(visible=(not is_vid), value=(selected_path if not is_vid else None)),
-                gr.update(visible=is_vid, value=(selected_path if is_vid else None)),
-                md,
-                selected_path,
-            )
+        def use_last_result(path):
+            for item in feed.items(gal_mgr, gal_mgr.list_items()):
+                image = item.preview if item.video else item.path
+                if image and str(image) == path:
+                    return gr.update(value=path)
+            gr.Info("No recent image available.")
+            return gr.update()
+
+        def on_inspect_history_item(key):
+            return feed.detail(feed.lookup(gal_mgr, key))
 
         def on_copy_history_params(selected_media_path: str):
-            meta = gal_mgr.get_metadata_for_media(selected_media_path)
-            if not meta:
-                return (
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    render_stepper_html(banner_msg="⚠️ Klik salah satu item di Galeri terlebih dahulu."),
-                )
-            return (
-                gr.update(value=meta.get("prompt", "")),
-                gr.update(value=meta.get("negative_prompt", "")),
-                gr.update(value=int(meta.get("width", 1024))),
-                gr.update(value=int(meta.get("height", 1024))),
-                gr.update(value=int(meta.get("steps", 8))),
-                gr.update(value=float(meta.get("cfg", 1.0))),
-                gr.update(value=float(meta.get("shift", 1.0))),
-                gr.update(value=str(meta.get("seed", -1))),
-                render_stepper_html(
-                    banner_msg=f"♻️ Parameter dari `{meta.get('file_name', '')}` berhasil disalin ke Studio Workspace!"
-                ),
-            )
+            item = feed.lookup(gal_mgr, selected_media_path)
+            if not item:
+                return (*[gr.update() for _ in range(8)], render_stepper_html(banner_msg="Media no longer available."))
+            meta = item.meta
+            fields = ("prompt", "negative_prompt", "width", "height", "steps", "cfg", "shift", "seed")
+            updates = [gr.update(value=str(meta[k]) if k == "seed" else meta[k])
+                       if meta.get(k) is not None else gr.update() for k in fields]
+            return (*updates, render_stepper_html(banner_msg="Available parameters applied. Engine and models unchanged."))
 
         def on_send_selected_to_upscaler(selected_media_path: str):
-            if not selected_media_path or selected_media_path.lower().endswith(".mp4"):
-                return (
-                    gr.update(),
-                    gr.update(),
-                    render_stepper_html(banner_msg="⚠️ Pilih sebuah item gambar (.png) di Galeri untuk dikirim ke Standalone Upscaler."),
-                )
-            return (
-                gr.update(value=True),
-                gr.update(value=selected_media_path),
-                render_stepper_html(
-                    banner_msg=f"🔍 Gambar `{Path(selected_media_path).name}` telah dimuat ke Standalone Upscaler di tab Studio Workspace!"
-                ),
-            )
+            item = feed.lookup(gal_mgr, selected_media_path)
+            if not item or item.video:
+                return gr.update(), gr.update(), render_stepper_html(banner_msg="Select an available image.")
+            return gr.update(value=True), gr.update(value=str(item.path)), render_stepper_html(banner_msg="Image sent to Upscaler.")
 
-        def on_delete_history_item(selected_media_path: str):
-            gal_mgr.delete_item(selected_media_path)
-            gal_tuples, gal_paths, gal_summary = gal_mgr.list_items()
-            return (
-                gal_tuples,
-                gal_paths,
-                gal_summary,
-                gr.update(visible=True, value=None),
-                gr.update(visible=False, value=None),
-                "🗑️ Item yang dipilih telah dihapus dari galeri.",
-                "",
-            )
+        def on_delete_history_item(key):
+            item = feed.lookup(gal_mgr, key)
+            if not item or not gal_mgr.delete_item(str(item.path)):
+                gr.Warning("Media unavailable or could not be deleted.")
+            return "", gr.update(visible=False, value=None)
 
         def on_export_gallery_zip():
             zp = gal_mgr.export_all_to_zip()
-            return str(zp) if zp else None
+            if not zp:
+                gr.Info("There are no results to export.")
+            return gr.update(visible=bool(zp), value=str(zp) if zp else None)
 
-        # ======================================================================
-        # 7. BINDING SELURUH EVENT LISTENER (DENGAN NON-BLOCKING GALLERY QUEUE)
-        # ======================================================================
-        chk_input_image.change(
-            fn=lambda v: gr.update(visible=bool(v)),
-            inputs=[chk_input_image],
-            outputs=[input_image_drawer],
-            queue=False,
-        )
-        chk_advanced.change(
-            fn=lambda v: gr.update(visible=bool(v)),
-            inputs=[chk_advanced],
-            outputs=[advanced_drawer],
-            queue=False,
-        )
+        def render_page(records, media, engine, order, count):
+            shown, total = feed.page(records, media, engine, order, count)
+            return feed.render(shown, grid=True), gr.update(visible=len(shown) < total), count
+
+        def refresh(tuples, paths, summary, media, engine, order, count):
+            records = list(feed.items(gal_mgr, (tuples, paths, summary)))
+            return feed.render(records), *render_page(records, media, engine, order, count)
+
+        def filter_gallery(media, engine, order, count=0):
+            records = feed.items(gal_mgr, gal_mgr.list_items())
+            return render_page(records, media, engine, order, count + feed.PAGE_SIZE)
+
+        filters = [kind, model_filter, sort]
+        gallery_outputs = [grid, more, limit]
+        listing = [gr.State(), gr.State(), gr.State()]
+        instant = dict(queue=False, show_progress="hidden")
+
+        def bind_history(event):
+            event(gal_mgr.list_items, [], listing, **instant).then(
+                refresh, [*listing, *filters, limit], [timeline, *gallery_outputs], **instant)
+
+        negative_toggle.change(lambda v: gr.update(visible=v), negative_toggle, negative_prompt_box, **instant)
+        chk_input_image.change(lambda v: gr.update(visible=v), chk_input_image, input_image_drawer, **instant)
+        engine_selector.change(
+            lambda v: (gr.update(visible=v == "wan21"), gr.update(visible=v == "qwen21")),
+            engine_selector, [wan_panel, qwen_panel], **instant)
 
         engine_selector.change(
             fn=on_engine_change,
@@ -2112,11 +1480,14 @@ def build_fooocus_studio_app(
 
         # Standalone Upscaler (Non-Blocking terhadap History Gallery)
         send_last_to_upscaler_btn.click(
-            fn=lambda p: gr.update(value=p) if p else gr.update(),
+            fn=use_last_result,
             inputs=[last_rendered_image_state],
             outputs=[upscale_input_img],
             queue=False,
         )
+        # Older Gradio versions do not expose show_progress_on.
+        progress_target = ({"show_progress_on": [stepper_bar_html]}
+                           if "show_progress_on" in inspect.signature(generate_btn.click).parameters else {})
         upscale_evt = run_standalone_upscale_btn.click(
             fn=on_run_standalone_upscale,
             inputs=[
@@ -2134,14 +1505,10 @@ def build_fooocus_studio_app(
             ],
             concurrency_id="comfy_backend",
             concurrency_limit=1,
+            show_progress="minimal",
+            **progress_target,
         )
-        upscale_evt.then(
-            fn=gal_mgr.list_items,
-            inputs=[],
-            outputs=[history_gallery, gallery_media_paths_state, history_summary_md],
-            show_progress="hidden",
-            queue=False,
-        )
+        bind_history(upscale_evt.then)
 
         # Models & LoRA Tab Events
         btn_download_engine.click(
@@ -2226,7 +1593,7 @@ def build_fooocus_studio_app(
             concurrency_limit=1,
         )
         btn_refresh_log.click(
-            fn=lambda: backend_mgr.get_recent_logs(40),
+            fn=lambda: english(backend_mgr.get_recent_logs(40)),
             inputs=[],
             outputs=[daemon_log_box],
             queue=False,
@@ -2240,9 +1607,7 @@ def build_fooocus_studio_app(
         )
 
         # Main Generate / Stop / Flush Events
-        # PENTING: history_gallery TIDAK dimasukkan ke dalam outputs langsung generate_btn.click(...)
-        # agar selama proses render berjalan, tab "🗂️ Galeri & History Inspector" TIDAK terkunci oleh
-        # loading spinner Gradio! Sebagai gantinya, galeri diperbarui secara instan & senyap melalui .then(...)
+        # Refresh history separately to keep navigation available during generation.
         gen_evt = generate_btn.click(
             fn=on_main_generate,
             inputs=[
@@ -2298,14 +1663,10 @@ def build_fooocus_studio_app(
             ],
             concurrency_id="comfy_backend",
             concurrency_limit=1,
+            show_progress="minimal",
+            **progress_target,
         )
-        gen_evt.then(
-            fn=gal_mgr.list_items,
-            inputs=[],
-            outputs=[history_gallery, gallery_media_paths_state, history_summary_md],
-            show_progress="hidden",
-            queue=False,
-        )
+        bind_history(gen_evt.then)
 
         stop_btn.click(
             fn=on_stop_execution,
@@ -2321,77 +1682,20 @@ def build_fooocus_studio_app(
             concurrency_limit=1,
         )
 
-        # Dedicated Galeri & History Inspector Tab Events (100% Non-Blocking: queue=False)
-        demo.load(
-            fn=gal_mgr.list_items,
-            inputs=[],
-            outputs=[history_gallery, gallery_media_paths_state, history_summary_md],
-            show_progress="hidden",
-            queue=False,
-        )
-        btn_refresh_history.click(
-            fn=gal_mgr.list_items,
-            inputs=[],
-            outputs=[history_gallery, gallery_media_paths_state, history_summary_md],
-            show_progress="hidden",
-            queue=False,
-        )
-        history_gallery.select(
-            fn=on_inspect_history_item,
-            inputs=[gallery_media_paths_state],
-            outputs=[
-                inspector_image_preview,
-                inspector_video_preview,
-                inspector_meta_md,
-                selected_history_media_state,
-            ],
-            show_progress="hidden",
-            queue=False,
-        )
-        btn_copy_params.click(
-            fn=on_copy_history_params,
-            inputs=[selected_history_media_state],
-            outputs=[
-                prompt_box,
-                negative_prompt_box,
-                width_slider,
-                height_slider,
-                steps_slider,
-                cfg_slider,
-                shift_slider,
-                seed_number,
-                stepper_bar_html,
-            ],
-            show_progress="hidden",
-            queue=False,
-        )
-        btn_send_selected_to_upscaler.click(
-            fn=on_send_selected_to_upscaler,
-            inputs=[selected_history_media_state],
-            outputs=[chk_input_image, upscale_input_img, stepper_bar_html],
-            show_progress="hidden",
-            queue=False,
-        )
-        btn_delete_history_item.click(
-            fn=on_delete_history_item,
-            inputs=[selected_history_media_state],
-            outputs=[
-                history_gallery,
-                gallery_media_paths_state,
-                history_summary_md,
-                inspector_image_preview,
-                inspector_video_preview,
-                inspector_meta_md,
-                selected_history_media_state,
-            ],
-            show_progress="hidden",
-            queue=False,
-        )
-        btn_export_zip.click(
-            fn=on_export_gallery_zip,
-            inputs=[],
-            outputs=[zip_download_file],
-            queue=False,
-        )
+        demo.load(fn=None, js=feed.BIND_UI, queue=False)
+        bind_history(demo.load)
+        bind_history(btn_refresh_history.click)
+        for control in filters:
+            control.input(filter_gallery, filters, gallery_outputs, **instant)
+        more.click(filter_gallery, [*filters, limit], gallery_outputs, **instant)
+        inspect_item.click(on_inspect_history_item, selected, viewer, **instant)
+        btn_copy_params.click(on_copy_history_params, selected,
+                              [prompt_box, negative_prompt_box, width_slider, height_slider, steps_slider,
+                               cfg_slider, shift_slider, seed_number, stepper_bar_html], **instant)
+        btn_send_selected_to_upscaler.click(on_send_selected_to_upscaler, selected,
+                                            [chk_input_image, upscale_input_img, stepper_bar_html], **instant)
+        deleted = btn_delete_history_item.click(on_delete_history_item, selected, [viewer, zip_download_file], **instant)
+        bind_history(deleted.then)
+        btn_export_zip.click(on_export_gallery_zip, [], zip_download_file, queue=False)
 
     return demo
