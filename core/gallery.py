@@ -94,6 +94,14 @@ class GalleryManager:
         self.gallery_dir.mkdir(parents=True, exist_ok=True)
         ts = time.strftime("%Y%m%d_%H%M%S")
         stem = f"{engine_id}_{ts}_{seed}_{uuid.uuid4().hex[:5]}"
+        # Encoder Wan sudah membuat pasangan MP4/JPEG di galeri dengan nama unik.
+        if (
+            mp4_src_path.is_file()
+            and mp4_src_path.parent.resolve() == self.gallery_dir.resolve()
+            and thumbnail_jpg_src_path == mp4_src_path.with_suffix(".jpg")
+            and not mp4_src_path.with_suffix(".json").exists()
+        ):
+            stem = mp4_src_path.stem
         mp4_dst = self.gallery_dir / f"{stem}.mp4"
         jpg_dst = self.gallery_dir / f"{stem}.jpg"
         json_path = self.gallery_dir / f"{stem}.json"
@@ -159,6 +167,8 @@ class GalleryManager:
                 preview = str(jpg_file) if jpg_file.is_file() else str(mp4_file)
                 fps = meta.get("fps", 16)
                 dur = meta.get("duration_sec", "")
+                if isinstance(dur, (float, int)):
+                    dur = f"{dur:.6g}"
                 caption = f"🎬 {eng} · {dur}s @ {fps}fps · seed {seed}"
                 gallery_tuples.append((preview, caption))
                 media_paths.append(str(mp4_file))
@@ -227,8 +237,12 @@ class GalleryManager:
             f"| **Tiled Upscaler** | {upscale_info} |",
         ]
         if meta.get("media_type") == "video":
+            duration = meta.get("duration_sec", "-")
+            if isinstance(duration, (float, int)):
+                duration = f"{duration:.6g}"
+            label = "frame output" if "source_frames" in meta else "Base Frames"
             rows.append(
-                f"| **Durasi & Frame Video** | `{meta.get('frames', 49)}` Base Frames = **{meta.get('duration_sec', '-')} detik** @ `{meta.get('fps', 16)} FPS` |"
+                f"| **Durasi & Frame Video** | `{meta.get('frames', '-')}` {label} · **{duration} detik** @ `{meta.get('fps', 16)} FPS` |"
             )
 
         rows.append(f"\n**Positive Prompt:**\n```text\n{meta.get('prompt', '')}\n```")
@@ -260,18 +274,14 @@ class GalleryManager:
         return deleted
 
     def export_all_to_zip(self) -> Optional[Path]:
-        """Membungkus seluruh isi asli `/content/Studio_Gallery` (tanpa file cache `.thumb.jpg`) ke dalam satu file `.zip`."""
-        valid_exts = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".json"}
-        files = [
-            p
-            for p in self.gallery_dir.iterdir()
-            if (
-                p.is_file()
-                and p.suffix.lower() in valid_exts
-                and not p.name.startswith("_raw_")
-                and not p.name.endswith(".thumb.jpg")
-            )
-        ]
+        """Ekspor hanya entri galeri aktif, tanpa cache atau salinan lama tanpa metadata."""
+        _, media_paths, _ = self.list_items()
+        files: List[Path] = []
+        for media_path in media_paths:
+            media = Path(media_path)
+            files.extend((media, media.with_suffix(".json")))
+            if media.suffix == ".mp4" and media.with_suffix(".jpg").is_file():
+                files.append(media.with_suffix(".jpg"))
         if not files:
             return None
 

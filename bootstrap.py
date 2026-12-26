@@ -106,9 +106,12 @@ def install_system_packages() -> None:
 
 def setup_comfyui_core(comfy_dir: Path = COMFY_DIR) -> None:
     """Meng-clone ComfyUI dan menyalin extra_model_paths.yaml."""
-    if not (comfy_dir / "main.py").exists():
-        if comfy_dir.exists():
-            shutil.rmtree(comfy_dir, ignore_errors=True)
+    if not (comfy_dir / "main.py").is_file():
+        if comfy_dir.exists() and (not comfy_dir.is_dir() or any(comfy_dir.iterdir())):
+            raise RuntimeError(
+                f"Instalasi ComfyUI tidak lengkap di {comfy_dir}. "
+                "Pulihkan main.py atau pilih folder kosong dengan STUDIO_COMFY_DIR."
+            )
         print(f"[SETUP] Meng-clone ComfyUI ke {comfy_dir}...", flush=True)
         run_cmd(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(comfy_dir)])
     else:
@@ -184,11 +187,28 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
     paket PyTorch/CUDA/Triton/xFormers bawaan Google Colab.
     """
     excluded = {"torch", "torchvision", "torchaudio", "triton", "xformers"}
+    failed: List[str] = []
+
+    def retry_package(requirement: str, optional: bool = False) -> None:
+        result = run_cmd(
+            [sys.executable, "-m", "pip", "install", "-q", "--upgrade-strategy", "only-if-needed", requirement],
+            check=False,
+        )
+        if result.returncode != 0:
+            if optional:
+                print(f"[WARN] Paket opsional gagal diinstal: {requirement}", flush=True)
+            else:
+                failed.append(requirement)
+
     comfy_req = comfy_dir / "requirements.txt"
     if comfy_req.exists():
         filtered_lines: List[str] = []
+        optional_lines = set()
+        optional_section = False
         for raw in comfy_req.read_text(encoding="utf-8", errors="ignore").splitlines():
             s = raw.strip()
+            if s.lstrip("# ").lower().startswith("non essential dependencies"):
+                optional_section = True
             if not s or s.startswith("#") or s.startswith("-"):
                 continue
             m = re.match(r"^([A-Za-z0-9_.-]+)", s)
@@ -196,6 +216,8 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
             if pkg in excluded:
                 continue
             filtered_lines.append(s)
+            if optional_section:
+                optional_lines.add(s)
 
         filtered_req_path = BASE_DIR / "comfy_requirements_no_torch.txt"
         filtered_req_path.write_text("\n".join(filtered_lines) + "\n", encoding="utf-8")
@@ -215,12 +237,9 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
             check=False,
         )
         if res.returncode != 0:
-            print("[WARN] Beberapa paket opsional ComfyUI dilewati, menginstal paket inti satu per satu...", flush=True)
+            print("[WARN] Instalasi ComfyUI gagal, mencoba setiap paket...", flush=True)
             for line in filtered_lines:
-                run_cmd(
-                    [sys.executable, "-m", "pip", "install", "-q", "--upgrade-strategy", "only-if-needed", line],
-                    check=False,
-                )
+                retry_package(line, optional=line in optional_lines)
 
     # Instal paket inti Studio & akselerator (tanpa gagal jika salah satu wheel opsional belum rilis di Python 3.13)
     core_studio_pkgs = [
@@ -259,13 +278,21 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
     )
     if res_studio.returncode != 0:
         for pkg in core_studio_pkgs:
-            run_cmd(
-                [sys.executable, "-m", "pip", "install", "-q", "--upgrade-strategy", "only-if-needed", pkg],
-                check=False,
-            )
+            retry_package(pkg, optional=pkg.startswith("hf_xet"))
+
+    if failed:
+        raise RuntimeError("Instalasi dependensi wajib gagal: " + ", ".join(failed))
 
     print("[SETUP] Memasang comfy-kitchen (Fused INT8/SiLU kernel speedup)...", flush=True)
-    run_cmd([sys.executable, "-m", "pip", "install", "-q", "-U", "comfy-kitchen"], check=False)
+    upgrade = run_cmd([sys.executable, "-m", "pip", "install", "-q", "-U", "comfy-kitchen"], check=False)
+    if upgrade.returncode != 0:
+        print("[WARN] Pembaruan opsional comfy-kitchen gagal.", flush=True)
+
+    # Uji di interpreter baru agar modul yang sudah dimuat tidak menutupi kegagalan instalasi.
+    run_cmd([
+        sys.executable, "-c",
+        "import gradio, websocket, requests, huggingface_hub, gguf, imageio, imageio_ffmpeg, PIL, numpy",
+    ])
 
 
 def download_selected_bundles(

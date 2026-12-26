@@ -14,10 +14,12 @@ Mendukung:
 3. Custom Rename (`url|nama_kustom.safetensors`) & Anti-HTML Guard (`< 500 KB` HTML check).
 """
 
+import errno
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -36,6 +38,22 @@ from config.catalog import (
 )
 
 MODEL_EXTENSIONS = (".safetensors", ".gguf", ".pt", ".pth", ".ckpt", ".bin")
+
+
+class _DiskSpaceError(RuntimeError):
+    pass
+
+
+def _check_space(directory: Path, additional: int, *, failed: bool = False) -> None:
+    # free sudah memperhitungkan file lama, .part dan cache yang ada.
+    # Jangan mengandalkan penghapusan berkas apa pun untuk mendanai fallback.
+    free = shutil.disk_usage(directory).free
+    required = additional + max(64 * 1024**2, additional // 50)
+    if failed or free < required:
+        raise _DiskSpaceError(
+            f"Ruang disk tidak cukup di {directory}. "
+            f"Perkiraan butuh {required:,} byte termasuk margin, tersedia {free:,} byte."
+        )
 
 
 class UniversalDownloader:
@@ -205,23 +223,46 @@ class UniversalDownloader:
         if not m:
             return False
         repo_id, revision, filename_in_repo = m.group(1), m.group(2), m.group(3)
+        directory = final_path.parent
+        size = 0
         try:
-            from huggingface_hub import hf_hub_download
+            from huggingface_hub import constants, get_hf_file_metadata, hf_hub_download, try_to_load_from_cache
 
-            print(
-                f"[FALLBACK] Mengunduh via huggingface_hub ({repo_id} -> {filename_in_repo})...",
-                flush=True,
-            )
-            dl_cached = hf_hub_download(
-                repo_id=repo_id,
-                filename=filename_in_repo,
-                revision=revision,
-                token=self.hf_token or None,
-            )
-            final_path.parent.mkdir(parents=True, exist_ok=True)
+            token = self.hf_token or None
+            meta = get_hf_file_metadata(download_url, token=token)
+            if not meta.size or meta.size <= 0:
+                print("[WARN] Ukuran HF belum terverifikasi. Periksa respons HTTP langsung.", flush=True)
+                return False
+            size = meta.size
+            revision = meta.commit_hash or revision
+            cached = try_to_load_from_cache(repo_id, filename_in_repo, revision=revision)
+            if isinstance(cached, str) and Path(cached).stat().st_size == size:
+                dl_cached = cached
+            else:
+                cache = Path(constants.HF_HUB_CACHE).expanduser()
+                while not cache.exists() and cache != cache.parent:
+                    cache = cache.parent
+                if cache.stat().st_dev == directory.stat().st_dev:
+                    _check_space(directory, 2 * size)  # blob Hub dan salinan sementara
+                else:
+                    _check_space(directory, size)
+                    _check_space(cache, size)
+                print(f"[FALLBACK] Mengunduh via huggingface_hub ({repo_id} -> {filename_in_repo})...", flush=True)
+                directory = cache
+                dl_cached = hf_hub_download(repo_id=repo_id, filename=filename_in_repo,
+                                            revision=revision, token=token)
+                if Path(dl_cached).stat().st_size != size:
+                    return False
+
+            directory = final_path.parent
+            _check_space(directory, size)
             shutil.copy2(dl_cached, final_path)
             return final_path.is_file()
+        except _DiskSpaceError:
+            raise
         except Exception as exc:
+            if getattr(exc, "errno", None) == errno.ENOSPC:
+                _check_space(directory, size, failed=True)
             print(f"[WARN] Fallback hf_hub_download gagal: {exc}", flush=True)
             return False
 
@@ -237,7 +278,20 @@ class UniversalDownloader:
         target_dir.mkdir(parents=True, exist_ok=True)
         final_path = target_dir / filename
 
+        part = target_dir / f"{filename}.part"
+        control = Path(f"{part}.aria2")
+        legacy_control = Path(f"{final_path}.aria2")
         aria_ok = False
+        # Lindungi juga pasangan resume lama saat aria2c tidak tersedia.
+        if legacy_control.is_file() and final_path.is_file():
+            if part.exists() or control.exists():
+                raise RuntimeError(f"Dua unduhan parsial untuk '{filename}'. Periksa file resume sebelum melanjutkan.")
+            final_path.rename(part)
+            try:
+                legacy_control.rename(control)
+            except OSError:
+                part.rename(final_path)
+                raise
         if shutil.which("aria2c"):
             aria_cmd = [
                 "aria2c",
@@ -258,18 +312,23 @@ class UniversalDownloader:
                 "-d",
                 str(target_dir),
                 "-o",
-                filename,
+                part.name,
             ]
             if extra_headers:
                 aria_cmd.extend(extra_headers)
             aria_cmd.append(download_url)
             res = self._run_cmd(aria_cmd, check=False)
-            aria_ok = res.returncode == 0 and final_path.is_file()
+            aria_ok = res.returncode == 0 and part.is_file() and not control.exists()
 
+        # Pisahkan fallback dari data resume aria2. Publikasikan hanya setelah validasi.
         if not aria_ok:
-            if not self._try_hf_hub_fallback(download_url, final_path):
+            # Batas bawah saja. Ukuran sumber diperiksa sebelum transfer masing-masing.
+            _check_space(target_dir, min_bytes)
+        with tempfile.TemporaryDirectory(dir=target_dir) as tmp:
+            candidate = part if aria_ok else Path(tmp) / part.name
+            if not aria_ok and not self._try_hf_hub_fallback(download_url, candidate):
                 print(f"[FALLBACK] Mengunduh {filename} via requests stream...", flush=True)
-                req_headers: Dict[str, str] = {"User-Agent": "Mozilla/5.0 AIStudioT4/1.0"}
+                req_headers = {"User-Agent": "Mozilla/5.0 AIStudioT4/1.0", "Accept-Encoding": "identity"}
                 for h in extra_headers or []:
                     if h.startswith("--header=") and ":" in h:
                         kv = h.removeprefix("--header=")
@@ -277,19 +336,39 @@ class UniversalDownloader:
                         req_headers[k.strip()] = v.strip()
                 with requests.get(download_url, headers=req_headers, stream=True, timeout=120) as r:
                     r.raise_for_status()
-                    with open(final_path, "wb") as fh:
-                        for chunk in r.iter_content(chunk_size=1024 * 1024):
-                            if chunk:
-                                fh.write(chunk)
+                    length = r.headers.get("Content-Length")
+                    encoded = r.headers.get("Content-Encoding", "identity").lower() != "identity"
+                    expected = int(length) if not encoded and length is not None else None
+                    if r.status_code == 206 or (expected is not None and expected < max(1, min_bytes)):
+                        raise RuntimeError(f"Respons HTTP tidak lengkap untuk '{filename}'.")
+                    if expected is None:
+                        print("[WARN] Ukuran sumber belum terverifikasi. Ruang disk diperiksa per blok.", flush=True)
+                    _check_space(target_dir, expected or max(min_bytes, 1024**2))
+                    try:
+                        with open(candidate, "wb") as fh:
+                            for chunk in r.iter_content(chunk_size=1024 * 1024):
+                                if chunk:
+                                    if expected is None:
+                                        _check_space(target_dir, len(chunk))
+                                    elif fh.tell() + len(chunk) > expected:
+                                        raise RuntimeError(f"Respons HTTP terlalu besar untuk '{filename}'.")
+                                    fh.write(chunk)
+                    except OSError as exc:
+                        if exc.errno == errno.ENOSPC:
+                            _check_space(target_dir, expected or min_bytes, failed=True)
+                        raise
+                    if expected is not None and candidate.stat().st_size != expected:
+                        raise RuntimeError(f"Respons HTTP tidak lengkap untuk '{filename}'.")
 
-        self.validate_anti_html(final_path, source_url=download_url)
-
-        if min_bytes > 0 and final_path.stat().st_size < min_bytes:
-            actual = final_path.stat().st_size
-            raise RuntimeError(
-                f"File '{filename}' belum lengkap ({actual:,} bytes < minimal {min_bytes:,} bytes). "
-                "Silakan ulangi unduhan untuk melanjutkan (resume)."
-            )
+            self.validate_anti_html(candidate, source_url=download_url)
+            actual = candidate.stat().st_size
+            if actual < max(1, min_bytes):
+                raise RuntimeError(
+                    f"File '{filename}' belum lengkap ({actual:,} bytes < minimal {max(1, min_bytes):,} bytes). "
+                    "Silakan ulangi unduhan untuk melanjutkan (resume)."
+                )
+            candidate.replace(final_path)
+        legacy_control.unlink(missing_ok=True)
         return final_path
 
     def download_spec(self, spec: ModelFileSpec) -> Path:

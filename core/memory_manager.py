@@ -304,32 +304,37 @@ class WanGPMemoryManager:
             default_profile_id if default_profile_id in WANGP_PROFILES else "profile_1_speed"
         )
         self.active_engine_id: Optional[str] = None
+        self.manual_profile_id: Optional[str] = None
         self.min_available_ram_gib: float = min_available_ram_gib
 
     @property
     def active_profile(self) -> WanGPMemoryProfile:
         return WANGP_PROFILES[self.active_profile_id]
 
-    def set_profile(self, profile_id_or_label: str) -> WanGPMemoryProfile:
-        """Mengubah profil aktif berdasarkan ID atau label tampilan."""
-        if profile_id_or_label in WANGP_PROFILES:
-            self.active_profile_id = profile_id_or_label
-            return self.active_profile
-        for pid, prof in WANGP_PROFILES.items():
-            if prof.display_name == profile_id_or_label or prof.short_badge == profile_id_or_label:
-                self.active_profile_id = pid
-                return prof
-        if "2" in str(profile_id_or_label) or "low" in str(profile_id_or_label).lower():
-            self.active_profile_id = "profile_2_lowram"
+    def profile_for_engine(self, engine_id: Optional[str]) -> str:
+        if self.manual_profile_id:
+            return self.manual_profile_id
+        return "profile_2_lowram" if engine_id == "wan21" else "profile_1_speed"
+
+    def set_profile(self, profile_id_or_label: Optional[str]) -> WanGPMemoryProfile:
+        """Input manual bertahan sampai pilihan dikosongkan atau kembali ke Auto."""
+        if not profile_id_or_label or profile_id_or_label.lower() == "auto":
+            self.manual_profile_id = None
         else:
-            self.active_profile_id = "profile_1_speed"
+            for pid, prof in WANGP_PROFILES.items():
+                if profile_id_or_label in (pid, prof.display_name, prof.short_badge):
+                    self.manual_profile_id = pid
+                    break
+            else:
+                low = "2" in profile_id_or_label or "low" in profile_id_or_label.lower()
+                self.manual_profile_id = "profile_2_lowram" if low else "profile_1_speed"
+        self.active_profile_id = self.profile_for_engine(self.active_engine_id)
         return self.active_profile
 
     def get_comfy_launch_flags(self, engine_id: Optional[str] = None) -> List[str]:
         """Mengembalikan daftar CLI flags ComfyUI sesuai profil memori aktif."""
-        if engine_id == "wan21":
-            return list(WANGP_PROFILES["profile_2_lowram"].comfy_cli_flags)
-        return list(self.active_profile.comfy_cli_flags)
+        pid = self.profile_for_engine(engine_id) if engine_id else self.active_profile_id
+        return list(WANGP_PROFILES[pid].comfy_cli_flags)
 
     def check_preflight_ram(
         self,
@@ -372,13 +377,7 @@ class WanGPMemoryManager:
           sebelum merender.
         - Jika sama, pertahankan model di VRAM/cache ComfyUI agar render ke-2 dst. instan.
         """
-        # Otomatis aktifkan Profile 2 (--lowvram) untuk Wan 2.1 14B,
-        # dan kembalikan ke Profile 1 (VRAM-Resident Speed) saat berpindah ke engine gambar.
-        if requested_engine_id == "wan21":
-            self.active_profile_id = "profile_2_lowram"
-        elif self.active_engine_id == "wan21" or self.active_profile_id == "profile_2_lowram":
-            self.active_profile_id = "profile_1_speed"
-
+        self.active_profile_id = self.profile_for_engine(requested_engine_id)
         previous_engine = self.active_engine_id
         if previous_engine is not None and previous_engine != requested_engine_id:
             if free_comfy_cb is not None:

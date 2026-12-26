@@ -23,11 +23,13 @@ import os
 import random
 import re
 import shutil
+import threading
 import traceback
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import gradio as gr
+import imageio.v3 as iio
 from PIL import Image
 
 from config.catalog import (
@@ -197,6 +199,7 @@ def render_telemetry_bar_html(
     eng_meta = ENGINE_CATALOG.get(engine_id, ENGINE_CATALOG["anima"])
     eng_short = str(eng_meta.get("short_name", engine_id))
     snap = backend.get_telemetry_snapshot(current_engine_label=eng_short)
+    snap["wangp_profile"] = WANGP_PROFILES[backend.memory_manager.profile_for_engine(engine_id)].short_badge
 
     vram_pct = snap["vram_pct"]
     ram_pct = snap["ram_pct"]
@@ -381,7 +384,7 @@ def build_fooocus_studio_app(
     engine_radio_choices = [
         (str(ENGINE_CATALOG[eid]["display_name"]), eid) for eid in MAIN_ENGINE_IDS
     ]
-    wangp_profile_choices = [
+    wangp_profile_choices = [("Auto", "auto")] + [
         (prof.display_name, pid) for pid, prof in WANGP_PROFILES.items()
     ]
 
@@ -712,10 +715,11 @@ def build_fooocus_studio_app(
                                     ),
                                 )
                                 seed_number = _safe_component(
-                                    gr.Number,
+                                    gr.Textbox,  # Angka JavaScript kehilangan presisi di atas 2**53 - 1.
                                     label="🎲 Seed (-1 = Acak Setiap Render)",
-                                    value=-1,
-                                    precision=0,
+                                    value="-1",
+                                    lines=1,
+                                    max_lines=1,
                                 )
 
                             # --------------------------------------------------
@@ -884,7 +888,7 @@ def build_fooocus_studio_app(
                                     gr.Dropdown,
                                     label="🧠 WanGP Memory Profile (mmgp + C++ Native Allocator)",
                                     choices=wangp_profile_choices,
-                                    value=backend_mgr.memory_manager.active_profile_id,
+                                    value=backend_mgr.memory_manager.manual_profile_id or "auto",
                                 )
                                 with gr.Row():
                                     steps_slider = _safe_component(
@@ -1123,12 +1127,6 @@ def build_fooocus_studio_app(
             if target_scheduler not in schedulers:
                 schedulers.append(target_scheduler)
 
-            # Sesuaikan profil memori WanGP secara otomatis
-            if eng_id == "wan21":
-                backend_mgr.memory_manager.set_profile("profile_2_lowram")
-            else:
-                backend_mgr.memory_manager.set_profile("profile_1_speed")
-
             show_shift = eng_id in ("z_image", "flux_fusion", "moss", "chroma", "wan21")
             show_lazycache = eng_id in ("anima", "z_image", "flux_fusion", "moss", "qwen21", "krea2", "chroma")
             show_moss = eng_id == "moss"
@@ -1178,7 +1176,7 @@ def build_fooocus_studio_app(
                 gr.update(choices=loras, value="(None)"),
                 # 33-36. Status On-Demand & WanGP Profile & Telemetry Bar & Stepper
                 format_on_demand_status_md(eng_id),
-                gr.update(value=backend_mgr.memory_manager.active_profile_id),
+                gr.update(value=backend_mgr.memory_manager.manual_profile_id or "auto"),
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
                     banner_msg=(
@@ -1391,15 +1389,28 @@ def build_fooocus_studio_app(
 
         def on_wangp_profile_change(profile_id: str, selected_eng_val: str):
             eng_id = resolve_engine_id(selected_eng_val)
-            prof = backend_mgr.memory_manager.set_profile(profile_id)
+            mm = backend_mgr.memory_manager
+            mm.set_profile(profile_id)
+            mm.active_profile_id = mm.profile_for_engine(eng_id)
+            prof = mm.active_profile
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(banner_msg=f"🧠 WanGP Memory Profile diubah ke: {prof.display_name}"),
             )
 
-        def on_stop_execution(selected_eng_val: str):
+        # Satu token per pekerjaan aktif. Jangan biarkan interrupt terlambat mengenai job berikutnya.
+        active_jobs = {}
+        job_lock = threading.Lock()
+
+        def on_stop_execution(selected_eng_val: str, request: gr.Request = None):
             eng_id = resolve_engine_id(selected_eng_val)
-            msg = backend_mgr.interrupt()
+            with job_lock:
+                cancelled = active_jobs.get(request.session_hash if request else None)
+                if cancelled is None:
+                    msg = "Tidak ada pekerjaan aktif di sesi ini."
+                else:
+                    cancelled.set()
+                    msg = backend_mgr.interrupt()
             return (
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(banner_msg=f"🛑 {msg}"),
@@ -1428,32 +1439,47 @@ def build_fooocus_studio_app(
             scale_str: str,
             selected_eng_val: str,
             progress=gr.Progress(track_tqdm=False),
+            request: gr.Request = None,
         ):
             eng_id = resolve_engine_id(selected_eng_val)
             if not img_path or not Path(img_path).is_file():
                 raise gr.Error("Unggah gambar atau klik 'Kirim Hasil Terakhir ke Upscaler' terlebih dahulu.")
+            if upscaler_model not in UPSCALER_CATALOG:
+                raise gr.Error("Pilih model upscaler yang tersedia.")
 
-            # Pastikan model upscaler terunduh
-            if upscaler_model in UPSCALER_CATALOG:
+            session = request.session_hash if request else None
+            cancelled = threading.Event()
+            with job_lock:
+                active_jobs[session] = cancelled
+            try:
+                up_eng = engines["upscaler"]
+                wf = up_eng.build_workflow(
+                    {
+                        "input_image": img_path,
+                        "upscaler_model": upscaler_model,
+                        "upscale_factor": scale_str,
+                    }
+                )
+                # Pastikan model upscaler terunduh
                 spec = UPSCALER_CATALOG[upscaler_model]
                 ok, _ = check_file_installed(spec, MODELS_DIR)
                 if not ok:
                     progress(0.05, desc=f"Mengunduh model upscaler {upscaler_model}...")
+                    if cancelled.is_set():
+                        raise InterruptedError("Upscale dibatalkan.")
                     dl_mgr.download_upscaler(upscaler_model)
 
-            up_eng = engines["upscaler"]
-            wf = up_eng.build_workflow(
-                {
-                    "input_image": img_path,
-                    "upscaler_model": upscaler_model,
-                    "upscale_factor": scale_str,
-                }
-            )
-            out_bytes_list, timings = backend_mgr.execute_workflow(
-                engine_id="upscaler",
-                workflow=wf,
-                progress_cb=lambda r, d: progress(r, desc=d),
-            )
+                if cancelled.is_set():
+                    raise InterruptedError("Upscale dibatalkan.")
+                out_bytes_list, timings = backend_mgr.execute_workflow(
+                    engine_id="upscaler",
+                    workflow=wf,
+                    progress_cb=lambda r, d: progress(r, desc=d),
+                    cancelled=cancelled,
+                )
+            finally:
+                with job_lock:
+                    active_jobs.pop(session, None)
             if not out_bytes_list:
                 raise RuntimeError("Upscaler tidak mengembalikan output gambar.")
 
@@ -1488,6 +1514,41 @@ def build_fooocus_studio_app(
                 render_telemetry_bar_html(backend_mgr, eng_id),
             )
 
+        def missing_workflow_models(eng_id, workflow):
+            # Validasi semua override sebelum mengunduh bobot bawaan yang dipakai.
+            specs = list(ENGINE_CATALOG[eng_id]["files"]) + list(UPSCALER_CATALOG.values())
+            required = set()
+            for node in workflow.values():
+                for key, folder in (
+                    ("unet_name", "diffusion_models"),
+                    ("clip_name", "clip_vision" if node["class_type"] == "CLIPVisionLoader" else "text_encoders"),
+                    ("clip_name1", "text_encoders"), ("clip_name2", "text_encoders"),
+                    ("vae_name", "vae"), ("lora_name", "loras"), ("model_name", "upscale_models"),
+                ):
+                    if key in node["inputs"]:
+                        required.add((folder, node["inputs"][key]))
+
+            missing = []
+            for spec in specs:
+                key = (spec.subdir, spec.filename)
+                if key in required:
+                    required.remove(key)
+                    if not check_file_installed(spec, MODELS_DIR)[0]:
+                        missing.append(spec)
+            for folder, name in required:
+                if name not in list_local_models(folder, MODELS_DIR):
+                    raise FileNotFoundError(f"Model lokal tidak tersedia atau belum lengkap: {folder}/{name}")
+            return missing
+
+        def download_missing(missing, progress, cancelled):
+            for spec in missing:
+                if cancelled.is_set():
+                    raise InterruptedError("Generate dibatalkan.")
+                progress(0.02, desc=f"Mengunduh {spec.filename}...")
+                if cancelled.is_set():
+                    raise InterruptedError("Generate dibatalkan.")
+                dl_mgr.download_spec(spec)
+
         def on_main_generate(
             selected_eng_val: str,
             preset_mode: str,
@@ -1496,7 +1557,7 @@ def build_fooocus_studio_app(
             width: int,
             height: int,
             batch_count: int,
-            seed: int,
+            seed: str,
             steps: int,
             cfg: float,
             shift: float,
@@ -1532,31 +1593,43 @@ def build_fooocus_studio_app(
             qwen_lock_ratio: bool,
             qwen_ref_res: int,
             progress=gr.Progress(track_tqdm=False),
+            request: gr.Request = None,
         ):
             eng_id = resolve_engine_id(selected_eng_val)
             eng = engines[eng_id]
 
+            session = request.session_hash if request else None
+            cancelled = threading.Event()
+            with job_lock:
+                active_jobs[session] = cancelled
+            rendered_gallery_items: List[Tuple[str, str]] = []
+            last_img_path_str = ""
             try:
-                # 1. Pastikan seluruh bobot model untuk engine ini sudah ada (On-Demand Auto-Check)
-                ok_installed, missing_specs = check_engine_installed(eng_id, MODELS_DIR)
-                if not ok_installed:
-                    progress(0.02, desc=f"Mengunduh {len(missing_specs)} file model yang belum ada untuk {eng_id}...")
-                    dl_mgr.download_engine(eng_id)
-
-                if auto_upscale and not eng.is_video and upscaler_model in UPSCALER_CATALOG:
-                    up_ok, _ = check_file_installed(UPSCALER_CATALOG[upscaler_model], MODELS_DIR)
-                    if not up_ok:
-                        progress(0.04, desc=f"Mengunduh model Tiled Upscaler {upscaler_model}...")
-                        dl_mgr.download_upscaler(upscaler_model)
+                if not prompt or not prompt.strip():
+                    raise ValueError("Prompt tidak boleh kosong.")
+                if eng.is_video and wan_start_pil is None:
+                    raise ValueError("Wan 2.1 I2V membutuhkan Gambar Frame Awal (Start Frame).")
+                if eng_id == "chroma" and scheduler not in SCHEDULER_CHOICES:
+                    if scheduler not in backend_mgr.get_samplers_and_schedulers()[1]:
+                        raise ValueError("Scheduler Chroma tidak didukung oleh ComfyUI.")
 
                 lora_slots = [(lora1, float(str1)), (lora2, float(str2)), (lora3, float(str3))]
+                count = 1 if eng.is_video else max(1, min(4, int(batch_count)))
+                if isinstance(seed, float):
+                    if not seed.is_integer() or abs(seed) >= 2**53:
+                        raise ValueError("Seed tidak presisi. Masukkan bilangan bulat sebagai teks.")
+                    seed = int(seed)
+                if not re.fullmatch(r"-1|[0-9]+", str(seed).strip()):
+                    raise ValueError("Seed harus bilangan bulat nonnegatif atau -1 untuk acak.")
                 base_seed = int(seed)
+                if base_seed + count - 1 > 2**64 - 1:
+                    raise ValueError("Seed terakhir dalam batch melebihi batas ComfyUI (18446744073709551615).")
 
                 # ==============================================================
                 # CABANG A: ENGINE VIDEO (WAN 2.1 I2V 14B 480P)
                 # ==============================================================
                 if eng.is_video:
-                    actual_seed = random.randint(1, 2**31 - 1) if base_seed < 0 else base_seed
+                    actual_seed = random.randint(1, 2**31 - 1) if base_seed == -1 else base_seed
                     params = {
                         "prompt": prompt,
                         "negative_prompt": negative_prompt,
@@ -1578,12 +1651,18 @@ def build_fooocus_studio_app(
                         "start_image": wan_start_pil,
                         "auto_aspect_crop": wan_auto_crop,
                     }
-                    clean_p = eng.sanitize_params(params)
                     workflow = eng.build_workflow(params)
+                    video_node = workflow["8"]["inputs"]
+                    sampler_node = workflow["11"]["inputs"]
+                    actual_seed = sampler_node["seed"]
+                    download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     frame_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
+                        cancelled=cancelled,
                         progress_cb=lambda r, d: progress(r, desc=d),
                     )
                     target_fps = Wan21Engine.parse_target_fps(wan_fps_choice)
@@ -1591,15 +1670,24 @@ def build_fooocus_studio_app(
                     mp4_tmp, jpg_tmp, true_dur = Wan21Engine.encode_frames_to_mp4(
                         frame_bytes_list=frame_bytes_list,
                         target_fps=target_fps,
-                        output_dir=GALLERY_DIR,
+                        output_dir=gal_mgr.gallery_dir,
                         seed=actual_seed,
                     )
+                    video_info = iio.immeta(mp4_tmp, plugin="FFMPEG")
+                    actual_fps = round(video_info["fps"])
+                    output_w, output_h = video_info["size"]
+                    # MP4 CFR 16–32 FPS. Durasi header FFmpeg presisi 0,01 s (< setengah frame).
+                    output_frames = round(video_info.get("duration", true_dur) * actual_fps)
+                    true_dur = output_frames / actual_fps
+                    if actual_fps != target_fps:
+                        gr.Warning(f"Interpolasi {target_fps} FPS gagal. Video disimpan pada {actual_fps} FPS.")
 
                     active_loras = [
-                        {"name": n, "strength": s}
-                        for n, s in BaseEngine.filter_custom_loras(lora_slots)
+                        {"name": node["inputs"]["lora_name"], "strength": node["inputs"]["strength_model"]}
+                        for node in workflow.values() if node["class_type"] == "LoraLoaderModelOnly"
                     ]
-                    saved_mp4, _, _ = gal_mgr.save_video_item(
+                    lightx2v = workflow.get("19", {}).get("inputs", {}).get("strength_model", 0.0)
+                    saved_mp4, saved_jpg, _ = gal_mgr.save_video_item(
                         mp4_src_path=mp4_tmp,
                         thumbnail_jpg_src_path=jpg_tmp,
                         engine_id=eng_id,
@@ -1608,20 +1696,30 @@ def build_fooocus_studio_app(
                             "engine_display": eng.display_name,
                             "prompt": prompt,
                             "negative_prompt": negative_prompt,
-                            "width": clean_p["width"],
-                            "height": clean_p["height"],
-                            "frames": clean_p["frames"],
-                            "fps": target_fps,
+                            "requested": {
+                                "width": width, "height": height, "frames": wan_frames,
+                                "fps": target_fps, "seed": base_seed, "lightx2v_strength": wan_lightx2v_str,
+                                "loras": [{"name": n, "strength": s} for n, s in lora_slots if n and n != "(None)"],
+                            },
+                            "workflow": {
+                                "width": video_node["width"], "height": video_node["height"],
+                                "frames": video_node["length"],
+                            },
+                            "source_frames": len(frame_bytes_list),
+                            "width": output_w,
+                            "height": output_h,
+                            "frames": output_frames,
+                            "fps": actual_fps,
                             "duration_sec": true_dur,
-                            "steps": clean_p["steps"],
-                            "cfg": clean_p["cfg"],
-                            "shift": clean_p["shift"],
-                            "sampler": clean_p["sampler"],
-                            "scheduler": clean_p["scheduler"],
-                            "unet_name": unet_name,
-                            "clip_name": clip_name,
-                            "vae_name": vae_name,
-                            "lightx2v_strength": wan_lightx2v_str,
+                            "steps": sampler_node["steps"],
+                            "cfg": sampler_node["cfg"],
+                            "shift": workflow["10"]["inputs"]["shift"],
+                            "sampler": sampler_node["sampler_name"],
+                            "scheduler": sampler_node["scheduler"],
+                            "unet_name": workflow["9"]["inputs"]["unet_name"],
+                            "clip_name": workflow["1"]["inputs"]["clip_name"],
+                            "vae_name": workflow["7"]["inputs"]["vae_name"],
+                            "lightx2v_strength": lightx2v,
                             "loras": active_loras,
                             **timings,
                         },
@@ -1629,22 +1727,22 @@ def build_fooocus_studio_app(
                     stepper_done = render_stepper_html(
                         s1_state="done",
                         s1_val=f"✔️ {timings['t_stage1']}s",
-                        s1_sub=f"UMT5-XXL + CLIP Vision ({clean_p['width']}×{clean_p['height']})",
+                        s1_sub=f"UMT5-XXL + CLIP Vision ({output_w}×{output_h})",
                         s2_state="done",
                         s2_val=f"✔️ {timings['t_stage2']}s",
-                        s2_sub=f"Wan 14B ({clean_p['steps']} Steps, Lightx2v {wan_lightx2v_str})",
+                        s2_sub=f"Wan 14B ({sampler_node['steps']} Steps, Lightx2v {lightx2v})",
                         s3_state="done",
                         s3_val=f"✔️ {timings['t_stage3']}s",
-                        s3_sub=f"{true_dur}s Video @ {target_fps} FPS",
+                        s3_sub=f"{true_dur:.6g}s Video @ {actual_fps} FPS",
                         banner_msg=(
                             f"✅ Video Wan 2.1 selesai dalam {timings['total_elapsed_sec']} detik · "
-                            f"Durasi: {true_dur} dtk ({target_fps} FPS) · Seed: {actual_seed}"
+                            f"Durasi: {true_dur:.6g} dtk ({actual_fps} FPS) · Seed: {actual_seed}"
                         ),
                     )
                     return (
                         gr.update(visible=False),
                         gr.update(visible=True, value=str(saved_mp4)),
-                        str(jpg_tmp) if jpg_tmp.is_file() else "",
+                        str(saved_jpg) if saved_jpg else "",
                         stepper_done,
                         render_telemetry_bar_html(backend_mgr, eng_id),
                     )
@@ -1652,25 +1750,30 @@ def build_fooocus_studio_app(
                 # ==============================================================
                 # CABANG B: 6 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2, CHROMA)
                 # ==============================================================
-                count = max(1, min(4, int(batch_count)))
-                rendered_gallery_items: List[Tuple[str, str]] = []
-                last_img_path_str = ""
                 total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
                 used_seeds: List[int] = []
 
-                has_lazy = backend_mgr.has_node("LazyCache")
-                has_qwen_c = backend_mgr.has_node("QwenImage21Cache")
+                has_lazy = use_lazycache
+                has_qwen_c = eng_id == "qwen21"
+                if has_qwen_c:
+                    for ref in (qwen_img1, qwen_img2, qwen_img3):
+                        if isinstance(ref, (str, Path)) and ref and not Path(ref).is_file():
+                            raise FileNotFoundError(f"File gambar referensi tidak ditemukan: {ref}")
 
                 for idx in range(count):
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     this_seed = (
                         random.randint(1, 2**31 - 1)
-                        if base_seed < 0
-                        else (base_seed + idx) % (2**31 - 1)
+                        if base_seed == -1
+                        else base_seed + idx
                     )
                     used_seeds.append(this_seed)
 
                     params = {
                         "preset_mode": preset_mode,
+                        # Sertakan LoRA bawaan aktif dalam workflow meski belum diunduh.
+                        "assume_turbo_lora": eng_id in ("moss", "chroma"),
                         "prompt": prompt,
                         "negative_prompt": negative_prompt,
                         "width": width,
@@ -1705,11 +1808,29 @@ def build_fooocus_studio_app(
                         "upscale_factor": upscale_scale_str,
                     }
                     clean_p = eng.sanitize_params(params)
+                    if idx == 0 and (has_lazy or has_qwen_c):
+                        if not backend_mgr.is_ready():
+                            # Validasi lokal tanpa menyalin gambar referensi dua kali.
+                            preview = eng.build_workflow(dict(params, ref_img1=None, ref_img2=None, ref_img3=None))
+                            missing_workflow_models(eng_id, preview)
+                            if cancelled.is_set():
+                                raise InterruptedError("Generate dibatalkan.")
+                            backend_mgr.start(engine_id=eng_id)
+                            if cancelled.is_set():
+                                raise InterruptedError("Generate dibatalkan.")
+                        has_lazy = has_lazy and backend_mgr.has_node("LazyCache")
+                        has_qwen_c = has_qwen_c and backend_mgr.has_node("QwenImage21Cache")
+                        params.update(has_lazycache=has_lazy, has_qwen_cache=has_qwen_c)
                     workflow = eng.build_workflow(params)
+                    if idx == 0:
+                        download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
+                    if cancelled.is_set():
+                        raise InterruptedError("Generate dibatalkan.")
                     out_bytes_list, timings = backend_mgr.execute_workflow(
                         engine_id=eng_id,
                         workflow=workflow,
+                        cancelled=cancelled,
                         progress_cb=lambda r, d, b_idx=idx: progress(
                             (b_idx + r) / count,
                             desc=f"[Batch {b_idx+1}/{count}] {d}",
@@ -1744,7 +1865,8 @@ def build_fooocus_studio_app(
                                 "cfg": clean_p["cfg"],
                                 "shift": clean_p.get("shift", 1.0),
                                 "sampler": clean_p["sampler"],
-                                "scheduler": clean_p["scheduler"],
+                                "scheduler": (workflow["751"]["inputs"].get("scheduler", "beta")
+                                              if eng_id == "chroma" else clean_p["scheduler"]),
                                 "unet_name": unet_name,
                                 "clip_name": clip_name,
                                 "vae_name": vae_name,
@@ -1781,6 +1903,13 @@ def build_fooocus_studio_app(
                     render_telemetry_bar_html(backend_mgr, eng_id),
                 )
             except Exception as exc:
+                if cancelled.is_set():
+                    return (
+                        gr.update(visible=True, value=rendered_gallery_items) if rendered_gallery_items else gr.update(),
+                        gr.update(), last_img_path_str,
+                        render_stepper_html(banner_msg="🛑 Generate dibatalkan."),
+                        render_telemetry_bar_html(backend_mgr, eng_id),
+                    )
                 tb = traceback.format_exc()
                 print(tb, flush=True)
                 err_stepper = render_stepper_html(
@@ -1796,6 +1925,9 @@ def build_fooocus_studio_app(
                     err_stepper,
                     render_telemetry_bar_html(backend_mgr, eng_id),
                 )
+            finally:
+                with job_lock:
+                    active_jobs.pop(session, None)
 
         def on_inspect_history_item(evt: gr.SelectData, media_paths: List[str]):
             if not media_paths or evt is None or evt.index >= len(media_paths):
@@ -1838,7 +1970,7 @@ def build_fooocus_studio_app(
                 gr.update(value=int(meta.get("steps", 8))),
                 gr.update(value=float(meta.get("cfg", 1.0))),
                 gr.update(value=float(meta.get("shift", 1.0))),
-                gr.update(value=int(meta.get("seed", -1))),
+                gr.update(value=str(meta.get("seed", -1))),
                 render_stepper_html(
                     banner_msg=f"♻️ Parameter dari `{meta.get('file_name', '')}` berhasil disalin ke Studio Workspace!"
                 ),
@@ -2000,6 +2132,7 @@ def build_fooocus_studio_app(
                 stepper_bar_html,
                 telemetry_html,
             ],
+            concurrency_id="comfy_backend",
             concurrency_limit=1,
         )
         upscale_evt.then(
@@ -2037,6 +2170,8 @@ def build_fooocus_studio_app(
                 telemetry_html,
                 stepper_bar_html,
             ],
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
         btn_refresh_disk.click(
             fn=on_refresh_disk,
@@ -2082,11 +2217,13 @@ def build_fooocus_studio_app(
         )
 
         # Sampler & Developer Tab Events
-        wangp_profile_dd.change(
+        # Pembaruan dropdown dari on_engine_change bukan pilihan manual.
+        wangp_profile_dd.input(
             fn=on_wangp_profile_change,
             inputs=[wangp_profile_dd, engine_selector],
             outputs=[telemetry_html, stepper_bar_html],
-            queue=False,
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
         btn_refresh_log.click(
             fn=lambda: backend_mgr.get_recent_logs(40),
@@ -2098,6 +2235,8 @@ def build_fooocus_studio_app(
             fn=on_restart_daemon,
             inputs=[engine_selector],
             outputs=[daemon_log_box, telemetry_html, stepper_bar_html],
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
 
         # Main Generate / Stop / Flush Events
@@ -2157,6 +2296,7 @@ def build_fooocus_studio_app(
                 stepper_bar_html,
                 telemetry_html,
             ],
+            concurrency_id="comfy_backend",
             concurrency_limit=1,
         )
         gen_evt.then(
@@ -2177,7 +2317,8 @@ def build_fooocus_studio_app(
             fn=on_flush_memory,
             inputs=[engine_selector],
             outputs=[telemetry_html, stepper_bar_html],
-            queue=False,
+            concurrency_id="comfy_backend",
+            concurrency_limit=1,
         )
 
         # Dedicated Galeri & History Inspector Tab Events (100% Non-Blocking: queue=False)
