@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tela_ref:
-        description: "Tag or commit of sfumato-ai/tela to build"
+        description: "Tag, branch, or commit SHA of sfumato-ai/tela to build"
         required: true
-        default: "v0.6.0"
+        default: "v0.6.1"
         type: string
       cuda_ver:
         description: "CUDA Toolkit version (13.0 native for Colab T4 2026)"
@@ -43,8 +43,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch "${{ inputs.tela_ref }}" https://github.com/sfumato-ai/tela.git tela-src
-          git -C tela-src rev-parse HEAD
+          REF="${{ inputs.tela_ref }}"
+          if git clone --depth 1 --branch "${REF}" https://github.com/sfumato-ai/tela.git tela-src 2>/dev/null; then
+            echo "Cloned branch/tag: ${REF}"
+          else
+            echo "Ref '${REF}' bukan branch/tag; melakukan fetch commit SHA..."
+            git init tela-src
+            git -C tela-src remote add origin https://github.com/sfumato-ai/tela.git
+            git -C tela-src fetch --depth 1 origin "${REF}"
+            git -C tela-src checkout FETCH_HEAD
+          fi
+          COMMIT_SHA="$(git -C tela-src rev-parse HEAD)"
+          echo "TELA_COMMIT=${COMMIT_SHA}" >> "$GITHUB_ENV"
+          echo "Resolved commit: ${COMMIT_SHA}"
 
       - name: Install g++-13, Ninja, CMake >= 3.28, and CUDA ${{ inputs.cuda_ver }}
         shell: bash
@@ -54,7 +65,7 @@ jobs:
           CUDA_PKG="${CUDA_VER//./-}"
 
           sudo apt-get update
-          sudo apt-get install -y software-properties-common wget gnupg ca-certificates ninja-build
+          sudo apt-get install -y software-properties-common wget gnupg ca-certificates ninja-build pkg-config libcurl4-openssl-dev libssl-dev
 
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
@@ -100,28 +111,63 @@ jobs:
           ls -lh build/tela
           ldd build/tela || true
 
-      - name: Package release archive (binary + assets)
+      - name: Package release archive (binary + assets + presets + build manifest)
         shell: bash
         run: |
           set -euo pipefail
           CUDA_TAG="cu${{ inputs.cuda_ver }}"
           CUDA_TAG="${CUDA_TAG//./}"
           ARCHIVE="tela-cli-linux-x86_64-sm75-${CUDA_TAG}.tar.gz"
+
+          rm -rf dist
           mkdir -p dist
           cp build/tela dist/tela-cli
           chmod +x dist/tela-cli
           cp -r tela-src/native/assets dist/assets
+          cp -r tela-src/native/presets dist/presets
           cp tela-src/LICENSE dist/LICENSE
-          tar -czf "${ARCHIVE}" -C dist tela-cli assets LICENSE
+
+          # Verifikasi kelengkapan file runtime wajib sebelum packaging
+          test -x dist/tela-cli
+          test -d dist/assets/qwen2-tokenizer
+          test -f dist/assets/h3-act-scales.safetensors
+          test -f dist/presets/recipes.json
+          test -f dist/presets/default.txt
+
+          # Tulis manifest JSON versi & daftar isi paket
+          python3 - << 'PYEOF'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          dist = Path("dist")
+          manifest = {
+              "tela_ref": os.environ.get("INPUT_TELA_REF", ""),
+              "tela_commit": os.environ.get("TELA_COMMIT", ""),
+              "cuda_ver": os.environ.get("INPUT_CUDA_VER", ""),
+              "cuda_arch": "sm_75",
+              "built_at_utc": datetime.now(timezone.utc).isoformat(),
+              "assets": sorted(p.relative_to(dist).as_posix() for p in (dist / "assets").rglob("*") if p.is_file()),
+              "presets": sorted(p.relative_to(dist).as_posix() for p in (dist / "presets").rglob("*") if p.is_file()),
+          }
+          (dist / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PYEOF
+
+          tar -czf "${ARCHIVE}" -C dist tela-cli assets presets LICENSE build-manifest.json
           sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256"
           cat "${ARCHIVE}.sha256"
-          echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+          echo "=== Archive contents ==="
+          tar -tzf "${ARCHIVE}"
 
+          echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
           TAG="${{ inputs.release_tag }}"
           if [[ -z "${TAG}" ]]; then
             TAG="tela-${{ inputs.tela_ref }}-sm75"
           fi
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+        env:
+          INPUT_TELA_REF: ${{ inputs.tela_ref }}
+          INPUT_CUDA_VER: ${{ inputs.cuda_ver }}
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -129,9 +175,13 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "tela-cli ${{ inputs.tela_ref }} (Linux x86_64 sm_75 / Tesla T4)"
           body: |
-            Precompiled `tela-cli` from `sfumato-ai/tela` (`${{ inputs.tela_ref }}`) targeting NVIDIA Turing `sm_75` (Tesla T4 / RTX 20-series) with CUDA ${{ inputs.cuda_ver }}.
+            Precompiled `tela-cli` from `sfumato-ai/tela` (`${{ inputs.tela_ref }}`, commit `${{ env.TELA_COMMIT }}`) targeting NVIDIA Turing `sm_75` (Tesla T4 / RTX 20-series) with CUDA ${{ inputs.cuda_ver }}.
 
-            Includes `tela-cli`, `assets/` (`qwen2-tokenizer`, `h3-act-scales.safetensors`, `h3-image-act-scales.safetensors`, `qwen3vl-act-scales.safetensors`), and upstream `LICENSE`.
+            Includes:
+            - `tela-cli` (Linux x86_64 `sm_75`)
+            - `assets/` (`qwen2-tokenizer`, `h3-act-scales.safetensors`, dan seluruh file kalibrasi upstream)
+            - `presets/` (`recipes.json`, `default.txt`, dan seluruh preset resmi `tela`)
+            - `build-manifest.json` & upstream `LICENSE`
           files: |
             ${{ env.ARCHIVE }}
             ${{ env.ARCHIVE }}.sha256
