@@ -60,6 +60,14 @@ Choose a model and preset in the settings sidebar. On a phone, use the **Setting
 - **Gallery:** Filter by media type and engine, sort by date, and open a thumbnail to inspect the original and its metadata. Load additional items in groups of 24. You can download, delete or send an image to the upscaler. **Export ZIP** includes all active results, regardless of the current filters.
 - **Reuse Parameters:** Applies available prompt, negative prompt, width, height, steps, CFG, shift and seed. Engine, model, LoRAs, sampler and scheduler are unchanged. Use `-1` to request a random seed.
 
+### MOSS-Image
+
+Turbo uses eight Euler steps, CFG 1, shift 5 and the `sgm_uniform` scheduler. If no DMD LoRA is selected, the latest adapter is applied automatically at strength 0.7 (legacy adapter: 1.0). Selecting one DMD adapter in a LoRA mixer slot overrides the automatic filename and strength. At strength 0, DMD is disabled and Turbo may not produce suitable results. DMD is only supported in the Turbo preset; negative prompts are inactive at CFG 1.
+
+Balanced uses 25 steps with CFG 2.5 and `er_sde / simple`; Quality uses 50 Euler steps, CFG 3 and negative-branch skip layer 22. Turbo remains the default.
+
+MOSS requests FP32 VAE decoding. The original `flux2-vae.safetensors` remains the default; select `flux2-vae_small.safetensors` under **Model overrides > VAE** to download the alternative on demand. The effect of switching VAE weights or schedulers on image quality has not yet been established by controlled tests.
+
 ## Memory management and downloads
 
 Open **Advanced settings > Memory profile** to choose how ComfyUI manages memory.
@@ -70,7 +78,7 @@ Open **Advanced settings > Memory profile** to choose how ComfyUI manages memory
 | Profile 1 | Favours retaining image model weights in VRAM for faster reuse. |
 | Profile 2 | Uses ComfyUI's `--lowvram` mode and sequential memory cleanup for Wan. |
 
-Manual profile selections remain active until you select Auto again. ComfyUI may restart when a different profile is required. A native C++ memory helper assists with heap trimming and inactive weight-file cache eviction. Actual memory usage depends on the model, resolution and settings.
+Manual profile selections remain active until you select Auto again. ComfyUI restarts when its required launch flags change, including switching between MOSS's FP32 VAE and the other engines' FP16 VAE. The service requests ComfyUI memory cleanup and uses a native C++ helper for local heap trimming and model-file cache advice; this is not a guarantee of memory release in the separate ComfyUI process. Actual memory usage depends on the model, resolution and settings.
 
 The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Face or HTTP fallback when needed. It checks for incomplete files and HTML error responses before accepting downloaded weights.
 
@@ -90,6 +98,8 @@ The following results were reported for the workspace redesign at commit [`0a3e7
 | Cloud, Python 3.12.14 / Gradio 6.34.0 / Chromium | 82 tests and 72 subtests passed, including browser tests at three screen sizes |
 | Colab T4 | 80 tests and 69 subtests passed; two browser tests skipped because Chromium was unavailable |
 
-The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Full GPU inference, peak VRAM measurements, real checkpoint downloads and full Wan video generation have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
+The MOSS-Image updates in [PR #9](https://github.com/sevunk/ai-studio-t4-gmn/pull/9), commit [`c69e857`](https://github.com/sevunk/ai-studio-t4-gmn/commit/c69e8576fc20511fd18f8b049a7235c4394b2a7d), report 94 tests and 102 subtests passed in the cloud environment, including Chromium. CPU daemon startup verified that switching between MOSS and other engines applies the requested VAE precision flags; this does not establish GPU decode precision or visual quality on every render.
+
+The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Full GPU inference, peak VRAM measurements, controlled VAE/scheduler A/B comparisons, real checkpoint downloads and full Wan video generation have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
 
 See [tests/](tests/) for the regression and opt-in browser suites.
