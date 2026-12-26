@@ -224,10 +224,12 @@ def render_telemetry_bar_html(backend: HeadlessComfyManager, engine_id: str) -> 
     status = "Online" if snap["online"] else "Standby"
     profile = WANGP_PROFILES[backend.memory_manager.profile_for_engine(engine_id)].short_badge
     metrics = [("VRAM", snap["vram_used_gb"], snap["vram_total_gb"]),
-               ("RAM", snap["ram_used_gb"], snap["ram_total_gb"]), ("Disk", total - free, total)]
-    bars = "".join(f'<span>{name} <b>{used:.1f} / {capacity:.1f} GB</b>'
-                   f'<meter value="{used}" max="{capacity or 1}" aria-label="{name}"></meter></span>'
-                   for name, used, capacity in metrics)
+               (f"{snap.get('ram_source', 'System')} RAM", snap["ram_used_gb"], snap["ram_total_gb"]), ("Disk", total - free, total)]
+    bars = "".join(
+        (f'<span>{name} <b>{used:.1f} / {capacity:.1f} GiB</b>'
+         f'<meter value="{used}" max="{capacity}" aria-label="{name}"></meter></span>')
+        if used is not None and capacity else f'<span>{name} <b>N/A</b></span>'
+        for name, used, capacity in metrics)
     return (f'<div class="metrics"><span class="{status}" title="Backend · {escape(profile)}">{status}</span>'
             f'<span>GPU <b>{escape(redact(snap["gpu_name"]))}</b></span>{bars}</div>')
 

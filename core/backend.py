@@ -3,7 +3,7 @@
 Headless ComfyUI Daemon Manager & Smart WebSocket Client (`core/backend.py`)
 Mengintegrasikan:
 - WanGP-style Memory Manager + Native C++ RAM & VFS Page-Cache Controller (`WanGPMemoryManager`, `trim_native_memory()`, Pre-Flight RAM Watchdog)
-- Engine Transition Guard (`self.active_engine_id` -> otomatis `POST /free` + C++ `POSIX_FADV_DONTNEED` + `malloc_trim(0)` saat ganti engine)
+- Async ComfyUI unload requests and local CPU heap trim on transitions
 - In-Memory Node & Sampler Cache (`self._node_cache`, `self._samplers_cache`) agar klik Generate memiliki 0.0 detik overhead HTTP pre-flight
 - Smart Phase-Aware WebSocket Client: membedakan fase `is_cold_loading` (baca bobot awal) vs fase `is_sampling` (Steps 1/N..N/N)
   sehingga tidak pernah menampilkan label 'Cold-load' palsu di tengah step maupun mengganggu ComfyUI dengan polling `/history` setiap 4 detik.
@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from contextlib import suppress
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -31,7 +32,9 @@ from config.catalog import BASE_DIR, COMFY_DIR
 from core.memory_manager import (
     WanGPMemoryManager,
     get_gpu_vram_metrics,
-    get_system_ram_metrics,
+    ram_budget,
+    evict_models_page_cache,
+    workflow_weights,
     trim_native_memory,
 )
 
@@ -57,6 +60,7 @@ class HeadlessComfyManager:
         self.memory_manager = memory_manager or WanGPMemoryManager()
         self.active_engine_id: Optional[str] = None
         self._launched_cli_flags: List[str] = []
+        self._last_weights = set()
         self._active_prompt_id: Optional[str] = None
         self._lock = threading.Lock()
         # Cache in-memory untuk menghindari request HTTP berulang ke /object_info pada setiap klik Generate
@@ -87,6 +91,7 @@ class HeadlessComfyManager:
                     pass
                 self.process = None
             self._launched_cli_flags = []
+            self._last_weights = set()
             self.active_engine_id = self.memory_manager.active_engine_id = None
 
             if self.pid_file.exists():
@@ -167,14 +172,14 @@ class HeadlessComfyManager:
             )
 
     def restart(self, engine_id: Optional[str] = None, cancelled: Optional[threading.Event] = None) -> str:
-        """Me-restart penuh server Headless ComfyUI dan mengosongkan RAM/VRAM."""
+        """Restart the managed daemon without claiming a particular memory change."""
         self.stop()
         self.active_engine_id = None
         self.memory_manager.active_engine_id = None
         if cancelled is not None and cancelled.is_set():
             raise InterruptedError("Generate dibatalkan.")
         self.start(engine_id=engine_id, force_restart=False)
-        return "Server Headless ComfyUI berhasil di-restart dan memori telah disegarkan."
+        return "ComfyUI restarted."
 
     def get_recent_logs(self, lines: int = 40) -> str:
         """Membaca N baris terakhir dari file log daemon ComfyUI."""
@@ -204,45 +209,68 @@ class HeadlessComfyManager:
         except Exception as exc:
             return f"Gagal mengirim sinyal interrupt: {exc}"
 
-    def free_memory(self, unload_models: bool = True) -> str:
-        """
-        Memanggil endpoint `POST /free` di ComfyUI lalu mengeksekusi `trim_native_memory()`
-        (`gc.collect()`, `torch.cuda.empty_cache()`, C++ `studio_aggressive_trim()`).
-        """
-        status_note = ""
-        if self.is_ready():
+    def _device_stats(self, timeout=0.5):
+        with urllib.request.urlopen(f"{self.http_url}/system_stats", timeout=timeout) as resp:
+            return json.load(resp).get("devices", [])
+
+    def _gpu_sample(self):
+        """An observation, not an acknowledgement of /free completion."""
+        try:
+            return get_gpu_vram_metrics(self._device_stats())
+        except (OSError, HTTPException, ValueError, TypeError, AttributeError):
+            return None, None, None, "Unavailable"
+
+    def free_memory(self, unload_models: bool = True, cancelled: Optional[threading.Event] = None) -> str:
+        """Request asynchronous unload and briefly observe backend GPU headroom."""
+        token = cancelled or threading.Event()
+        if token.is_set():
+            raise InterruptedError("Generate dibatalkan.")
+        # ComfyUI only sets truthy flags and defaults unload_models to free_memory.
+        note = "ComfyUI unload skipped (keep models warm)"
+        if unload_models:
+            _, before, total, name = self._gpu_sample()
+            if token.is_set():
+                raise InterruptedError("Generate dibatalkan.")
             try:
-                payload = json.dumps(
-                    {"unload_models": bool(unload_models), "free_memory": True}
-                ).encode("utf-8")
                 req = urllib.request.Request(
                     f"{self.http_url}/free",
-                    data=payload,
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
+                    data=json.dumps({"unload_models": True, "free_memory": True}).encode(),
+                    headers={"Content-Type": "application/json"}, method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=10.0) as _:
-                    pass
-                status_note = "ComfyUI /free OK"
-            except Exception as exc:
-                status_note = f"ComfyUI /free warning: {exc}"
-        else:
-            status_note = "ComfyUI offline"
-
-        trimmed = trim_native_memory()
-        if unload_models:
-            self.active_engine_id = None
-            self.memory_manager.active_engine_id = None
-        return f"RAM & VRAM dibersihkan ({status_note}, C++ malloc_trim={'OK' if trimmed else 'N/A'})."
+                with urllib.request.urlopen(req, timeout=1.0) as response:
+                    if response.status != 200:
+                        raise OSError(f"HTTP {response.status}")
+                self.active_engine_id = self.memory_manager.active_engine_id = None
+                note = "ComfyUI /free accepted. Memory release unconfirmed"
+                if before is not None:
+                    for delay in (0.05, 0.1, 0.2):
+                        if token.wait(delay):
+                            raise InterruptedError("Generate dibatalkan.")
+                        _, after, capacity, device = self._gpu_sample()
+                        if (capacity, device) != (total, name) or after is None:
+                            break
+                        if after > before:
+                            note += f" (observed GPU headroom +{(after - before) * 1024:.1f} MiB)"
+                            break
+            except InterruptedError:
+                raise
+            except (OSError, HTTPException) as exc:
+                note = f"ComfyUI /free failed: {exc}"
+        if token.is_set():
+            raise InterruptedError("Generate dibatalkan.")
+        report = f"{note}. Studio local CPU trim ({trim_native_memory().value})."
+        print(report, flush=True)
+        return report
 
     def prepare_for_engine(
-        self, requested_engine_id: str, cancelled: Optional[threading.Event] = None
+        self, requested_engine_id: str, cancelled: Optional[threading.Event] = None,
+        workflow: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str]:
         """Apply the engine guard and reconcile the daemon's full managed flag list."""
-        flushed, msg = self.memory_manager.enforce_engine_transition(
+        previous, process, weights = self.active_engine_id, self.process, self._last_weights
+        recovered, msg = self.memory_manager.enforce_engine_transition(
             requested_engine_id=requested_engine_id,
-            free_comfy_cb=lambda unload: self.free_memory(unload_models=unload),
-            models_dir=self.comfy_dir / "models",
+            free_comfy_cb=lambda unload: self.free_memory(unload_models=unload, cancelled=cancelled),
         )
         desired_flags = self.memory_manager.get_comfy_launch_flags(engine_id=requested_engine_id)
         if self.is_ready():
@@ -262,10 +290,18 @@ class HeadlessComfyManager:
             if self._launched_cli_flags and desired_flags != self._launched_cli_flags:
                 print(f"[COMFYUI] Restart for {requested_engine_id}: {' '.join(desired_flags)}", flush=True)
                 self.restart(engine_id=requested_engine_id, cancelled=cancelled)
-                flushed = True
+                if (process is not None and process.poll() is not None
+                        and not (cancelled and cancelled.is_set())):
+                    hints = evict_models_page_cache(
+                        self.comfy_dir / "models", previous=previous, incoming=requested_engine_id,
+                        previous_weights=weights, incoming_weights=workflow_weights(workflow),
+                        threshold=self.memory_manager.min_available_ram_gib,
+                    )
+                    if hints:
+                        print(f"Page-cache advice accepted for {hints} files. Eviction unverified.", flush=True)
                 msg += f" | Restarted ComfyUI with {' '.join(desired_flags)}."
         self.active_engine_id = self.memory_manager.active_engine_id = requested_engine_id
-        return flushed, msg
+        return recovered, msg
 
     def _vae_log_precision(self, offset: Optional[int]) -> Optional[str]:
         """Only a fresh, unambiguous ComfyUI VAE load line is runtime evidence."""
@@ -316,40 +352,29 @@ class HeadlessComfyManager:
             return False
 
     def get_telemetry_snapshot(self, current_engine_label: str = "Anima 2B") -> Dict[str, Any]:
-        """Mengambil metrik real-time GPU VRAM, CPU System RAM, Status Backend, dan Profil WanGP."""
-        ram_used, ram_avail, ram_total = get_system_ram_metrics()
-        vram_used, _, vram_total, gpu_name = get_gpu_vram_metrics()
-        online = False
-
+        """Use backend GPU telemetry and the limiting host/cgroup RAM estimate."""
+        budget = ram_budget()
         try:
-            req = urllib.request.Request(f"{self.http_url}/system_stats", method="GET")
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
-                if resp.status == 200:
-                    online = True
-                    data = json.loads(resp.read().decode("utf-8"))
-                    devices = data.get("devices", [])
-                    if devices:
-                        dev = devices[0]
-                        gpu_name = dev.get("name", gpu_name)
-                        vt = dev.get("vram_total", 0) / (1024**3)
-                        vf = dev.get("vram_free", 0) / (1024**3)
-                        if vt > 0:
-                            vram_total = vt
-                            vram_used = max(0.0, vt - vf)
-        except Exception:
+            devices = self._device_stats(timeout=2.0)
+            vram_used, _, vram_total, gpu_name = get_gpu_vram_metrics(devices)
+            online = True
+        except (OSError, HTTPException, ValueError, TypeError, AttributeError):
             online = False
+            vram_used, vram_total, gpu_name = None, None, "Unavailable"
 
+        ram_used = budget.total - budget.available if budget else None
         return {
             "online": online,
             "status_text": "ONLINE" if online else "STANDBY / OFFLINE",
             "gpu_name": gpu_name,
-            "vram_used_gb": round(vram_used, 2),
-            "vram_total_gb": round(vram_total, 1),
-            "vram_pct": min(100, int((vram_used / max(0.1, vram_total)) * 100)),
-            "ram_used_gb": round(ram_used, 2),
-            "ram_avail_gb": round(ram_avail, 2),
-            "ram_total_gb": round(ram_total, 1),
-            "ram_pct": min(100, int((ram_used / max(0.1, ram_total)) * 100)),
+            "vram_used_gb": vram_used,
+            "vram_total_gb": vram_total,
+            "vram_pct": int(100 * vram_used / vram_total) if vram_total else None,
+            "ram_source": budget.source if budget else "Unknown",
+            "ram_used_gb": ram_used,
+            "ram_avail_gb": budget.available if budget else None,
+            "ram_total_gb": budget.total if budget else None,
+            "ram_pct": int(100 * ram_used / budget.total) if budget and budget.total else None,
             "active_engine": current_engine_label,
             "wangp_profile": self.memory_manager.active_profile.short_badge,
         }
@@ -373,7 +398,7 @@ class HeadlessComfyManager:
     ) -> Tuple[List[bytes], Dict[str, Any]]:
         """
         Mengeksekusi workflow JSON ComfyUI dengan:
-        1. Engine Transition Guard + C++ Page-Cache Eviction + Pre-Flight System RAM Watchdog
+        1. Engine transition guard and bounded RAM preflight
         2. Smart Phase-Aware WebSocket Monitoring:
            - Membedakan fase pemuatan model (`is_sampling_phase = False`) vs fase perhitungan step (`is_sampling_phase = True`)
            - Tidak pernah menampilkan teks 'Cold-load' saat sudah masuk ke tahap Sampling Step 1/N..N/N
@@ -393,7 +418,7 @@ class HeadlessComfyManager:
         check_cancelled()
 
         # 1. Jalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
-        self.prepare_for_engine(engine_id, cancelled=cancelled)
+        self.prepare_for_engine(engine_id, cancelled=cancelled, workflow=workflow)
         check_cancelled()
 
         vae_log_offset = None
@@ -465,6 +490,7 @@ class HeadlessComfyManager:
                     resp_data = json.loads(resp.read().decode("utf-8"))
                     prompt_id = resp_data["prompt_id"]
                     self._active_prompt_id = prompt_id
+                    self._last_weights = workflow_weights(workflow)
                     if cancelled is not None and cancelled.is_set():
                         self.interrupt()
             except urllib.error.HTTPError as http_err:
@@ -615,9 +641,9 @@ class HeadlessComfyManager:
         if not output_bytes_list:
             raise RuntimeError("Eksekusi ComfyUI selesai tanpa gambar atau frame.")
 
-        # Jika Profile 2 (Low-RAM Sequential Stage) aktif, bersihkan cache setelah render selesai
+        # Profile 2 trims Studio's heap after a workflow and keeps the daemon warm.
         if self.memory_manager.active_profile.sequential_stage_flush:
-            self.free_memory(unload_models=False)
+            self.free_memory(unload_models=False, cancelled=cancelled)
 
         timings: Dict[str, Any] = {
             "t_stage1": round(max(0.1, t_stage1_end - t_start), 2),
