@@ -23,6 +23,7 @@ from config.catalog import (
     ENGINE_CATALOG,
     GALLERY_DIR,
     MODELS_DIR,
+    MOSS_SMALL_VAE,
     UPSCALER_CATALOG,
     check_engine_installed,
     check_file_installed,
@@ -113,6 +114,17 @@ PRESET_MODES: List[str] = [
     "🚀 Speed (Balanced + LazyCache)",
     "🎯 High Quality",
 ]
+
+
+def preset_choices(engine_id):
+    labels = ["Turbo", "Balanced", "Quality"] if engine_id == "moss" else ["Turbo", "Speed", "Quality"]
+    return list(zip(labels, PRESET_MODES))
+
+
+def preset_title(engine_id, value):
+    if engine_id == "moss":
+        return {key: label for label, key in preset_choices(engine_id)}.get(value, value)
+    return value.split(" ", 1)[-1]
 
 
 def get_gradio_allowed_paths(
@@ -268,6 +280,8 @@ def get_file_dropdown_choices(engine_id: str) -> Tuple[List[str], str, List[str]
         disk_unets = [def_unet] + disk_unets
     if def_te and def_te not in disk_tes:
         disk_tes = [def_te] + disk_tes
+    if engine_id == "moss" and MOSS_SMALL_VAE.filename not in disk_vaes:
+        disk_vaes.append(MOSS_SMALL_VAE.filename)
     if def_vae and def_vae not in disk_vaes:
         disk_vaes = [def_vae] + disk_vaes
 
@@ -360,7 +374,7 @@ def build_fooocus_studio_app(
                     engine_selector = gr.Dropdown(engine_radio_choices, value=initial_engine_id,
                                                   label="Model / engine", elem_id="engine")
                     preset_mode_radio = gr.Radio(
-                        list(zip(["Turbo", "Speed", "Quality"], PRESET_MODES)),
+                        preset_choices(initial_engine_id),
                         value=init_preset_val, label="Preset", elem_id="preset")
                     aspect_dropdown = gr.Dropdown(aspects(init_aspects), value=init_aspect_val, label="Aspect ratio")
                     with gr.Row():
@@ -388,7 +402,8 @@ def build_fooocus_studio_app(
                             use_lazycache_chk = gr.Checkbox(bool(init_def.get("use_lazycache", False)), label="LazyCache / Qwen cache")
                             lazycache_thresh_slider = gr.Slider(0.05, 0.50, step=0.05, value=0.20, label="Cache threshold")
                         with gr.Row(visible=initial_engine_id == "moss") as moss_arch_row:
-                            moss_slg_chk = gr.Checkbox(bool(init_def.get("use_slg", False)), label="MOSS SLG")
+                            moss_slg_chk = gr.Checkbox(bool(init_def.get("use_slg", False)), label="MOSS SLG",
+                                                      info="At CFG 1, negative prompts and SLG are inactive.")
                             moss_skip_layer_num = gr.Number(value=int(init_def.get("skip_layer", 22)), precision=0, label="Skip layer")
                         with gr.Row(visible=initial_engine_id == "chroma") as chroma_arch_row:
                             chroma_alpha_slider = gr.Slider(0.1, 1, step=0.05, value=float(init_def.get("beta_alpha", 0.45)), label="Beta alpha")
@@ -543,7 +558,7 @@ def build_fooocus_studio_app(
                 gr.update(placeholder=("Describe the scene or reference <image1>, <image2> or <image3>."
                                        if eng_id == "qwen21" else d["placeholder"])),
                 gr.update(value=str(d.get("negative_prompt", ""))),
-                gr.update(value=def_preset),
+                gr.update(choices=preset_choices(eng_id), value=def_preset),
                 # 6-8. Aspect ratio & ukuran
                 gr.update(choices=aspects(aspect_keys), value=def_aspect),
                 gr.update(value=w_val),
@@ -584,7 +599,7 @@ def build_fooocus_studio_app(
                 render_telemetry_bar_html(backend_mgr, eng_id),
                 render_stepper_html(
                     banner_msg=(
-                        f"{feed.ENGINES[eng_id]} · {def_preset.split(maxsplit=1)[1]} "
+                        f"{feed.ENGINES[eng_id]} · {preset_title(eng_id, def_preset)} "
                         f"({p_cfg.get('steps', d['steps'])} steps, CFG {p_cfg.get('cfg', d['cfg'])}, "
                         f"{target_sampler}/{target_scheduler}) applied."
                     )
@@ -641,7 +656,7 @@ def build_fooocus_studio_app(
                 gr.update(value=float(p_cfg.get("lightx2v_strength", d.get("lightx2v_strength", 1.0)))),
                 render_stepper_html(
                     banner_msg=(
-                        f"{preset_label.split(' ', 1)[-1]} applied to {eng_id.upper()} · "
+                        f"{preset_title(eng_id, preset_label)} applied to {eng_id.upper()} · "
                         f"Steps={steps_v}, CFG={cfg_v}, Sampler={target_sampler}, Scheduler={target_scheduler}."
                     )
                 ),
@@ -923,6 +938,8 @@ def build_fooocus_studio_app(
         def missing_workflow_models(eng_id, workflow):
             # Validasi semua override sebelum mengunduh bobot bawaan yang dipakai.
             specs = list(ENGINE_CATALOG[eng_id]["files"]) + list(UPSCALER_CATALOG.values())
+            if eng_id == "moss":
+                specs.append(MOSS_SMALL_VAE)
             required = set()
             for node in workflow.values():
                 for key, folder in (
@@ -940,6 +957,8 @@ def build_fooocus_studio_app(
                 if key in required:
                     required.remove(key)
                     if not check_file_installed(spec, MODELS_DIR)[0]:
+                        if spec == MOSS_SMALL_VAE and spec.resolve_local_path(MODELS_DIR).exists():
+                            raise ValueError(f"Existing {spec.filename} is incomplete. Check it before retrying.")
                         missing.append(spec)
             for folder, name in required:
                 if name not in list_local_models(folder, MODELS_DIR):
@@ -1279,6 +1298,7 @@ def build_fooocus_studio_app(
                                 "vae_name": vae_name,
                                 "loras": active_loras,
                                 "upscale_info": upscale_note,
+                                **(eng.workflow_metadata(workflow) if eng_id == "moss" else {}),
                                 **timings,
                             },
                         )
@@ -1319,11 +1339,12 @@ def build_fooocus_studio_app(
                     )
                 tb = traceback.format_exc()
                 print(redact(tb), flush=True)
+                precision_note = " · MOSS VAE requested FP32" if eng_id == "moss" else ""
                 err_stepper = render_stepper_html(
                     s1_state="idle",
                     s2_state="idle",
                     s3_state="idle",
-                    banner_msg=f"Generation failed · {type(exc).__name__}: {exc}",
+                    banner_msg=f"Generation failed{precision_note} · {type(exc).__name__}: {exc}",
                 )
                 return (
                     gr.update(),

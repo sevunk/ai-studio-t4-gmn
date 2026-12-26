@@ -65,6 +65,14 @@ class ModelFileSpec:
 # ==============================================================================
 # A. 8 ENGINE UTAMA (RESMI & TERVALIDASI UKURAN AKTUAL HUGGING FACE)
 # ==============================================================================
+# Optional override only. Full Bundle and TE/VAE setup use the original VAE.
+MOSS_SMALL_VAE = ModelFileSpec(
+    role="vae", subdir="vae", filename="flux2-vae_small.safetensors",
+    url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/vae/flux2-vae_small.safetensors",
+    min_bytes=249_521_340,
+    description="MOSS FLUX.2 small VAE (native ComfyUI template)",
+)
+
 ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
     "anima": {
         "engine_id": "anima",
@@ -146,7 +154,7 @@ ENGINE_CATALOG: Dict[str, Dict[str, object]] = {
                 subdir="vae",
                 filename="flux2-vae.safetensors",
                 url="https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/vae/flux2-vae.safetensors",
-                min_bytes=300_000_000,  # Aktual HF: 336 MB (FP32, bebas banding)
+                min_bytes=300_000_000,  # Aktual HF: 336 MB
                 description="Flux2 FP32 VAE Resmi Comfy-Org untuk MOSS-Image (Aktual HF: 336 MB)",
             ),
             ModelFileSpec(

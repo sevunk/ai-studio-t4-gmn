@@ -12,6 +12,7 @@ Mengintegrasikan:
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -134,6 +135,7 @@ class HeadlessComfyManager:
             ]
             print(f"[COMFYUI] Menyalakan Headless Daemon: {' '.join(cmd)}", flush=True)
             with open(self.log_file, "a", encoding="utf-8", errors="replace") as log_fh:
+                print(f"[Studio] Launch: {' '.join(cmd)}", file=log_fh, flush=True)
                 self.process = subprocess.Popen(
                     cmd,
                     cwd=str(self.comfy_dir),
@@ -236,35 +238,47 @@ class HeadlessComfyManager:
     def prepare_for_engine(
         self, requested_engine_id: str, cancelled: Optional[threading.Event] = None
     ) -> Tuple[bool, str]:
-        """
-        Menjalankan Engine Transition Guard, C++ Page-Cache Eviction (`POSIX_FADV_DONTNEED`),
-        Pre-Flight System RAM Watchdog, serta auto-restart daemon bila flag `--lowvram`
-        berubah antara Profile 1 (gambar) dan Profile 2 (Wan 2.1).
-        """
+        """Apply the engine guard and reconcile the daemon's full managed flag list."""
         flushed, msg = self.memory_manager.enforce_engine_transition(
             requested_engine_id=requested_engine_id,
             free_comfy_cb=lambda unload: self.free_memory(unload_models=unload),
             models_dir=self.comfy_dir / "models",
         )
         desired_flags = self.memory_manager.get_comfy_launch_flags(engine_id=requested_engine_id)
-        if self.is_ready() and self._launched_cli_flags:
-            want_lowvram = "--lowvram" in desired_flags
-            has_lowvram = "--lowvram" in self._launched_cli_flags
-            if want_lowvram != has_lowvram:
-                mode_label = "Profile 2 (--lowvram)" if want_lowvram else "Profile 1 (VRAM-Resident Speed)"
-                print(
-                    f"[COMFYUI] Mengganti mode daemon ke {mode_label} untuk engine '{requested_engine_id}'...",
-                    flush=True,
-                )
-                if cancelled is not None and cancelled.is_set():
+        if self.is_ready():
+            if cancelled is not None and cancelled.is_set():
+                self.memory_manager.active_engine_id = self.active_engine_id
+                raise InterruptedError("Generate dibatalkan.")
+            if not self._launched_cli_flags and requested_engine_id == "moss":
+                # Never terminate a daemon started outside Studio.
+                try:
+                    with urllib.request.urlopen(f"{self.http_url}/system_stats", timeout=2.5) as response:
+                        argv = json.load(response)["system"]["argv"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    argv = []
+                if "--fp32-vae" not in argv or "--fp16-vae" in argv or "--bf16-vae" in argv:
                     self.memory_manager.active_engine_id = self.active_engine_id
-                    raise InterruptedError("Generate dibatalkan.")
+                    raise RuntimeError("MOSS needs --fp32-vae. Check the external ComfyUI launch flags.")
+            if self._launched_cli_flags and desired_flags != self._launched_cli_flags:
+                print(f"[COMFYUI] Restart for {requested_engine_id}: {' '.join(desired_flags)}", flush=True)
                 self.restart(engine_id=requested_engine_id, cancelled=cancelled)
                 flushed = True
-                msg = f"{msg} | Daemon di-restart ke {mode_label}."
-
+                msg += f" | Restarted ComfyUI with {' '.join(desired_flags)}."
         self.active_engine_id = self.memory_manager.active_engine_id = requested_engine_id
         return flushed, msg
+
+    def _vae_log_precision(self, offset: Optional[int]) -> Optional[str]:
+        """Only a fresh, unambiguous ComfyUI VAE load line is runtime evidence."""
+        if offset is None:
+            return None
+        try:
+            with self.log_file.open("rb") as log:
+                log.seek(offset)
+                dtypes = {match[1].decode() for line in log
+                          if (match := re.search(rb"VAE load device: .*dtype: torch\.([a-z0-9]+)", line))}
+        except OSError:
+            return None
+        return dtypes.pop() if len(dtypes) == 1 else None
 
     def get_samplers_and_schedulers(self) -> Tuple[List[str], List[str]]:
         """Mengambil daftar sampler_name dan scheduler dinamis dari /object_info/KSampler (dengan in-memory cache)."""
@@ -356,7 +370,7 @@ class HeadlessComfyManager:
         progress_cb: Optional[Callable[[float, str], None]] = None,
         timeout_sec: int = 2400,
         cancelled: Optional[threading.Event] = None,
-    ) -> Tuple[List[bytes], Dict[str, float]]:
+    ) -> Tuple[List[bytes], Dict[str, Any]]:
         """
         Mengeksekusi workflow JSON ComfyUI dengan:
         1. Engine Transition Guard + C++ Page-Cache Eviction + Pre-Flight System RAM Watchdog
@@ -381,6 +395,11 @@ class HeadlessComfyManager:
         # 1. Jalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
         self.prepare_for_engine(engine_id, cancelled=cancelled)
         check_cancelled()
+
+        vae_log_offset = None
+        if engine_id == "moss" and self.process is not None:
+            with suppress(OSError):
+                vae_log_offset = self.log_file.stat().st_size
 
         import websocket
 
@@ -600,10 +619,15 @@ class HeadlessComfyManager:
         if self.memory_manager.active_profile.sequential_stage_flush:
             self.free_memory(unload_models=False)
 
-        timings = {
+        timings: Dict[str, Any] = {
             "t_stage1": round(max(0.1, t_stage1_end - t_start), 2),
             "t_stage2": round(max(0.1, t_stage2_end - t_stage1_end), 2),
             "t_stage3": round(max(0.1, t_end - t_stage2_end), 2),
             "total_elapsed_sec": round(max(0.1, t_end - t_start), 2),
         }
+        if engine_id == "moss":
+            precision = self._vae_log_precision(vae_log_offset)
+            if precision and precision != "float32":
+                raise RuntimeError(f"MOSS requested FP32 VAE but ComfyUI logged {precision}. Check daemon flags.")
+            timings["vae_precision_effective"] = precision
         return output_bytes_list, timings

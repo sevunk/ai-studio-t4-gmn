@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 """
 2. OpenMOSS MOSS-Image-SFT 5B Engine (`engines/moss_engine.py`)
-Spesifikasi Resmi (OpenMOSS/MOSS-Image & lodestones/MOSS-Image-SFT-8-steps-dmd):
-- Resolusi kelipatan 16.
-- Default 8-Step Turbo (DMD LoRA): steps=8, cfg=1.0, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  otomatis memasang `moss_sft_8step_dmd.safetensors` (strength 1.0), use_slg=False.
-- Default Speed (Balanced + LazyCache): steps=20, cfg=2.5, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  use_slg=True (layer 22), use_lazycache=True.
-- Default High Quality (SFT Base): steps=28, cfg=3.0, shift=5.0, sampler="euler", scheduler="sgm_uniform",
-  use_slg=True (layer 22), use_lazycache=False.
+Native ComfyUI, shift 5, LazyCache off. Turbo uses Euler/sgm_uniform,
+8 steps, CFG 1 (no negative conditioning), DMD latest 0.7 or legacy 1.0.
+Balanced follows the 25-step er_sde/simple template without SLG.
+Quality uses 50 Euler steps, CFG 3 and negative-branch layer 22.
+sgm_uniform approximates the SFT schedule, without claiming Diffusers parity.
 """
 
 from typing import Any, Dict, List, Tuple
@@ -83,12 +80,12 @@ class MossEngine(BaseEngine):
                     "sampler": "er_sde",
                     "scheduler": "simple",
                     "use_dmd_lora": False,
-                    "use_slg": True,
+                    "use_slg": False,
                     "skip_layer": 22,
                     "use_lazycache": False,
                 },
                 "🎯 High Quality": {
-                    "steps": 28,
+                    "steps": 50,
                     "cfg": 3.0,
                     "shift": 5.0,
                     "sampler": "euler",
@@ -174,7 +171,7 @@ class MossEngine(BaseEngine):
         dmd_latest_exists = (self.models_dir / "loras" / MOSS_DMD_LORA).is_file()
         dmd_legacy_exists = (self.models_dir / "loras" / MOSS_DMD_LORA_LEGACY).is_file()
         if p.get("use_dmd_lora", True):
-            if dmd_latest_exists or p.get("assume_turbo_lora", False):
+            if dmd_latest_exists or (not dmd_legacy_exists and p.get("assume_turbo_lora", False)):
                 nodes["19"] = {
                     "class_type": "LoraLoaderModelOnly",
                     "inputs": {
@@ -199,7 +196,11 @@ class MossEngine(BaseEngine):
             p.get("lora_slots", []),
             exclude_names=[MOSS_DMD_LORA, MOSS_DMD_LORA_LEGACY],
         )
+        seen = set()
         for idx, (lora_name, strength) in enumerate(custom_loras):
+            if lora_name in seen:
+                continue
+            seen.add(lora_name)
             node_id = str(20 + idx)
             nodes[node_id] = {
                 "class_type": "LoraLoaderModelOnly",
@@ -242,23 +243,19 @@ class MossEngine(BaseEngine):
             },
         }
 
-        single_layers_val = (
-            str(int(p["skip_layer"]))
-            if (p.get("use_slg", False) and float(p["cfg"]) > 1.0)
-            else ""
-        )
-        nodes["8"] = {
-            "class_type": "SkipLayerGuidanceDiTSimple",
-            "inputs": {
-                "double_layers": "",
-                "single_layers": single_layers_val,
-                "start_percent": 0.0,
-                "end_percent": 1.0,
-                "model": ["7", 0],
-            },
-        }
-
-        sampler_model_ref: List[Any] = ["8", 0]
+        sampler_model_ref: List[Any] = ["7", 0]
+        if p["use_slg"] and p["cfg"] > 1.0:
+            nodes["8"] = {
+                "class_type": "SkipLayerGuidanceDiTSimple",
+                "inputs": {
+                    "double_layers": "",
+                    "single_layers": str(p["skip_layer"]),
+                    "start_percent": 0.0,
+                    "end_percent": 1.0,
+                    "model": sampler_model_ref,
+                },
+            }
+            sampler_model_ref = ["8", 0]
         if p.get("use_lazycache", False) and int(p["steps"]) >= 12 and p.get("has_lazycache", True):
             nodes["12"] = {
                 "class_type": "LazyCache",
@@ -301,3 +298,26 @@ class MossEngine(BaseEngine):
             filename_prefix="MOSS_Studio",
             save_node_id="11",
         )
+
+    @staticmethod
+    def workflow_metadata(workflow: Dict[str, Any]) -> Dict[str, Any]:
+        """Follow the submitted sampler chain, excluding unused override slots."""
+        sampler = workflow["9"]["inputs"]
+        node = workflow[sampler["model"][0]]
+        loras = []
+        skip_layer = None
+        while "model" in node["inputs"]:
+            inputs = node["inputs"]
+            if node["class_type"] == "LoraLoaderModelOnly":
+                loras.append({"name": inputs["lora_name"], "strength": inputs["strength_model"]})
+            elif node["class_type"] == "SkipLayerGuidanceDiTSimple":
+                skip_layer = int(inputs["single_layers"])
+            node = workflow[inputs["model"][0]]
+        return {
+            "loras": loras[::-1], "steps": sampler["steps"], "cfg": sampler["cfg"],
+            "sampler": sampler["sampler_name"], "scheduler": sampler["scheduler"],
+            "shift": workflow["7"]["inputs"]["shift"], "use_slg": skip_layer is not None,
+            "skip_layer": skip_layer, "negative_prompt_active": sampler["cfg"] > 1,
+            "vae_name": workflow["3"]["inputs"]["vae_name"],
+            "vae_precision_requested": "float32",
+        }
