@@ -91,7 +91,7 @@ body, .gradio-container {
   color:var(--ink); font:500 13px/1.4 var(--font); padding:8px 12px; text-decoration:none;
 }
 #studio-root nav button:hover, #studio-root article button:hover, #studio-root article a:hover, #studio-root dialog button:hover, #studio-root dialog a:hover { color:var(--teal); border-color:#526663; }
-#studio-root #media-events, #studio-root #settings,
+#studio-root #media-events, #studio-root #settings, #studio-root #composer-toggle,
 #studio-root:not([data-view=gallery]) #library,
 #studio-root[data-view=gallery] #workspace { display:none !important; }
 #topbar, #sidebar, #viewer dialog, #composer { background:var(--glass); }
@@ -260,7 +260,7 @@ body, .gradio-container {
 #batch > div:has(input[type=range]) { gap:3px; }
 #studio-root #batch div:has(>input[type=number]) { max-width:57px; }
 #studio-root #batch input[type=number] { width:30px; }
-#studio-root[data-view=gallery] #settings { display:none !important; }
+#studio-root[data-view=gallery] #settings, #studio-root[data-view=gallery] #composer-toggle { display:none !important; }
 #studio-root #tools { position:sticky; top:0; z-index:2; background:#191d21; }
 #studio-root #viewer dialog { height:fit-content; max-height:94dvh; }
 #studio-root #viewer dialog:not([data-key]) { padding:24px; }
@@ -302,12 +302,15 @@ body, .gradio-container {
   #studio-root #stop { padding-inline:10px; }
   #tools > :first-child { max-width:none; }
   #studio-root #composer { padding:10px; max-height:58dvh; }
-  #studio-root #settings { display:inline-flex !important; padding:8px; }
+  #studio-root #settings, #studio-root #composer-toggle { display:inline-flex !important; padding:8px; }
+  #studio-root.composer-collapsed #composer-toggle { background:#1e3e3c; color:var(--teal); border-color:#315a56; }
+  #studio-root.composer-collapsed #composer-toggle svg { transform:rotate(180deg); }
+  #studio-root.composer-collapsed #composer { display:none !important; }
 
   #sidebar { display:none; }
-  #studio-root.expanded #sidebar { display:flex; position:absolute; inset:0; z-index:4; background:var(--glass); }
+  #studio-root.expanded #sidebar { display:flex; position:absolute; inset:0; z-index:40; background:var(--glass); }
   #workspace { position:relative; }
-  #topbar { padding:9px 12px 12px; }
+  #topbar { padding:9px 12px 12px; z-index:50; }
   #navigation { width:100%; }
   #navigation nav { gap:3px; }
   #navigation strong { font-size:16px; margin-right:auto; gap:3px; }
@@ -316,7 +319,7 @@ body, .gradio-container {
   #studio-root nav button[data-view] svg { display:none; }
   .metrics { font-size:10px; gap:8px; justify-content:space-between; overflow:auto; padding-bottom:4px; }
   .metrics span { gap:3px; }
-  #canvas { padding:12px 10px 0; }
+  #canvas { position:relative; z-index:1; isolation:isolate; padding:12px 10px 0; }
   #studio-root #generate { padding:0 12px; }
   #batch { flex-basis:92px; }
   .stages { gap:9px; flex-wrap:wrap; font-size:11px; padding:12px 0; }
