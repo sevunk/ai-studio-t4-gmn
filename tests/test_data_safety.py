@@ -74,7 +74,7 @@ class DataSafetyTests(unittest.TestCase):
                 self.assertCountEqual(archive.namelist(), [saved.name, jpg.name, meta.name])
             self.assertTrue(gallery.delete_item(str(saved)))
             self.assertIsNone(gallery.export_all_to_zip())
-            self.assertEqual(list(gallery.gallery_dir.iterdir()), [orphan])
+            self.assertCountEqual(list(gallery.gallery_dir.iterdir()), [orphan, gallery.gallery_dir / "exports"])
             image, record = gallery.save_image_item(self.frames[0], "anima", 42, {})
             with ZipFile(gallery.export_all_to_zip()) as archive:
                 self.assertCountEqual(archive.namelist(), [image.name, record.name])

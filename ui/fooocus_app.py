@@ -134,31 +134,20 @@ def get_gradio_allowed_paths(
     comfy_dir: Optional[Path] = None,
     gallery_dir: Optional[Path] = None,
 ) -> List[str]:
+    """Media directories Gradio may serve — and nothing broader.
+
+    Only the gallery (history/preview/ZIP exports), ComfyUI output, and
+    ComfyUI input (staged Qwen/Wan uploads) are exposed. Never the base
+    dir, repo root, ComfyUI root, /content, /tmp, or Drive.
     """
-    Mengembalikan daftar direktori yang diizinkan untuk disajikan/dipindahkan oleh Gradio 4/5/6
-    (mencegah `gradio.exceptions.InvalidPathError` saat menyajikan gambar/video dari `/content/Studio_Gallery`).
-    """
-    b_dir = Path(base_dir or BASE_DIR).resolve()
     c_dir = Path(comfy_dir or COMFY_DIR).resolve()
     g_dir = Path(gallery_dir or GALLERY_DIR).resolve()
-
-    candidates = [
-        str(b_dir),
-        str(g_dir),
-        str(c_dir),
-        str(c_dir / "output"),
-        str(c_dir / "input"),
-        str(Path.cwd().resolve()),
-        "/content",
-        "/content/Studio_Gallery",
-        "/content/ComfyUI",
-        "/content/ai-studio-t4",
-        "/tmp",
-    ]
+    candidates = [g_dir, g_dir / "exports", c_dir / "output", c_dir / "input"]
     deduped: List[str] = []
-    for p in candidates:
-        if p and p not in deduped:
-            deduped.append(p)
+    for path in candidates:
+        text = str(path)
+        if text not in deduped:
+            deduped.append(text)
     return deduped
 
 

@@ -37,6 +37,21 @@ def find_free_port(start_port: int = 7860, max_tries: int = 20) -> int:
     return start_port
 
 
+def resolve_launch_auth(share: bool, auth: bool, username: str,
+                        password: str) -> Tuple[Optional[Tuple[str, str]], bool]:
+    """Public share requires authentication; local-only may run without.
+
+    Returns (auth_tuple, generated_password). When sharing without explicit
+    --auth, authentication is enabled with a generated password instead of
+    exposing an unauthenticated public link.
+    """
+    if not share and not auth:
+        return None, False
+    generated = not password.strip()
+    pwd = password.strip() or secrets.token_urlsafe(10)
+    return (username, pwd), generated
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch Unified Multi-Engine AI Studio (T4 Edition)")
     parser.add_argument("--host", type=str, default="0.0.0.0", help="Host Gradio (default: 0.0.0.0)")
@@ -83,14 +98,14 @@ def main() -> None:
     queued_demo = demo.queue(default_concurrency_limit=8)
 
     gradio_port = find_free_port(args.port)
-    auth_tuple: Optional[Tuple[str, str]] = None
-    if args.auth:
-        pwd = args.password.strip() or secrets.token_urlsafe(10)
-        auth_tuple = (args.username, pwd)
+    auth_tuple, generated_pwd = resolve_launch_auth(
+        args.share, args.auth, args.username,
+        args.password or os.environ.get("STUDIO_PASSWORD", ""))
+    if auth_tuple:
         print("=" * 68, flush=True)
-        print(f"Gradio authentication enabled for {args.username}", flush=True)
-        if not args.password.strip():
-            print(f"Temporary login password: {pwd}", flush=True)
+        print(f"Gradio authentication enabled for {auth_tuple[0]}", flush=True)
+        if generated_pwd:
+            print(f"Temporary login password: {auth_tuple[1]}", flush=True)
         print("=" * 68, flush=True)
 
     launch_kwargs: Dict[str, Any] = {
