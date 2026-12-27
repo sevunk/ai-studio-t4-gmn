@@ -1,0 +1,1492 @@
+{
+  "setup": {
+    "clone_sec": 1.3,
+    "head": "58523e9c64fd94e48d82140d8400c16bbb092cfc",
+    "bootstrap_sec": 186.8,
+    "comfyui_rev": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+    "pip_sec": 1.6,
+    "nvidia": "Tesla T4, 580.82.07, 15360 MiB",
+    "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+    "torch": "2.14.1+cu130",
+    "setup_total_sec": 194.3
+  },
+  "policies": {
+    "legacy": {
+      "rows": [
+        {
+          "engine": "anima",
+          "seed": 1000,
+          "kind": "warmup_cold",
+          "wall_sec": 57.933,
+          "pid_before": null,
+          "pid_after": 3069,
+          "restarted": false,
+          "image": "legacy_anima_warmup_cold_seed1000.png",
+          "sha256": "add041ca205fc7a093d9d1a2d32e17e2a719746afdf05e9194220bf742d501a5",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 91.18,
+            "std": 64.5,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 23.027,
+          "prepare_sec": 0.005,
+          "queue_wait_sec": 0.006,
+          "t_stage1": 11.359,
+          "t_stage2": 21.122,
+          "t_stage3": 2.313,
+          "inference_sec": 34.793,
+          "total_elapsed_sec": 57.869,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 66,
+            "coverage": {
+              "pids": [
+                1099,
+                3069
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 66,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.236,
+              "rss_gib": 7.985,
+              "cgroup_gib": 0.47,
+              "vram_used_gib": 5.503,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 1001,
+          "kind": "warmup_switch",
+          "wall_sec": 78.738,
+          "pid_before": 3069,
+          "pid_after": 3479,
+          "restarted": true,
+          "image": "legacy_moss_warmup_switch_seed1001.png",
+          "sha256": "d505cfee967e271c7d05f9ff33b016e1e5861e312597b884f38f00ef92af0c8c",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 142.68,
+            "std": 67.32,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 11.157,
+          "queue_wait_sec": 0.006,
+          "t_stage1": 28.824,
+          "t_stage2": 35.641,
+          "t_stage3": 3.085,
+          "inference_sec": 67.549,
+          "total_elapsed_sec": 78.738,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 126,
+            "coverage": {
+              "pids": [
+                1099,
+                3479
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 126,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.684,
+              "rss_gib": 10.263,
+              "cgroup_gib": 0.442,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 142,
+          "kind": "switch",
+          "wall_sec": 48.385,
+          "pid_before": 3479,
+          "pid_after": 4079,
+          "restarted": true,
+          "image": "legacy_anima_switch_seed142.png",
+          "sha256": "a4675eb770462ec91d48b10c16335f85dd9b27c517e99f392fe5d1ced22270e0",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 88.16,
+            "std": 55.74,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.055,
+          "prepare_sec": 15.066,
+          "queue_wait_sec": 0.005,
+          "t_stage1": 9.663,
+          "t_stage2": 21.302,
+          "t_stage3": 2.276,
+          "inference_sec": 33.24,
+          "total_elapsed_sec": 48.385,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 63,
+            "coverage": {
+              "pids": [
+                1099,
+                4079
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 63,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.182,
+              "rss_gib": 7.847,
+              "cgroup_gib": 0.296,
+              "vram_used_gib": 6.161,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 42,
+          "kind": "switch",
+          "wall_sec": 78.228,
+          "pid_before": 4079,
+          "pid_after": 4434,
+          "restarted": true,
+          "image": "legacy_moss_switch_seed42.png",
+          "sha256": "1db1ba4a0ff4083a728c88546b5d71f1ed65b3f94b2bd512f58aaf284a0c2eb9",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 142.51,
+            "std": 61.66,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 12.024,
+          "queue_wait_sec": 0.005,
+          "t_stage1": 28.14,
+          "t_stage2": 34.923,
+          "t_stage3": 3.113,
+          "inference_sec": 66.176,
+          "total_elapsed_sec": 78.227,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 124,
+            "coverage": {
+              "pids": [
+                1099,
+                4434
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 124,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.665,
+              "rss_gib": 10.245,
+              "cgroup_gib": 0.295,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 143,
+          "kind": "switch",
+          "wall_sec": 46.964,
+          "pid_before": 4434,
+          "pid_after": 5026,
+          "restarted": true,
+          "image": "legacy_anima_switch_seed143.png",
+          "sha256": "e92ce1a67045eedcb0363606f7f16bafdccdc6599180e66e183f4ff70f312118",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 98.82,
+            "std": 68.8,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.048,
+          "prepare_sec": 14.076,
+          "queue_wait_sec": 0.004,
+          "t_stage1": 9.518,
+          "t_stage2": 20.956,
+          "t_stage3": 2.348,
+          "inference_sec": 32.822,
+          "total_elapsed_sec": 46.964,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 62,
+            "coverage": {
+              "pids": [
+                1099,
+                5026
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 62,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.178,
+              "rss_gib": 7.836,
+              "cgroup_gib": 0.282,
+              "vram_used_gib": 6.099,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 43,
+          "kind": "switch",
+          "wall_sec": 78.596,
+          "pid_before": 5026,
+          "pid_after": 5371,
+          "restarted": true,
+          "image": "legacy_moss_switch_seed43.png",
+          "sha256": "26ab38a35a62b432a91bde275405a425982cf06849e90a99dff0fbe8dbf945b0",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 147.27,
+            "std": 67.11,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 12.131,
+          "queue_wait_sec": 0.005,
+          "t_stage1": 28.195,
+          "t_stage2": 35.114,
+          "t_stage3": 2.717,
+          "inference_sec": 66.025,
+          "total_elapsed_sec": 78.596,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 124,
+            "coverage": {
+              "pids": [
+                1099,
+                5371
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 124,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.666,
+              "rss_gib": 10.212,
+              "cgroup_gib": 0.281,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 144,
+          "kind": "switch",
+          "wall_sec": 47.282,
+          "pid_before": 5371,
+          "pid_after": 5967,
+          "restarted": true,
+          "image": "legacy_anima_switch_seed144.png",
+          "sha256": "a8ec03d28ffcc5d085546c409731bedd5dd149d55881376329117e14823ffa6b",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 86.16,
+            "std": 72.12,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.006,
+          "prepare_sec": 14.17,
+          "queue_wait_sec": 0.004,
+          "t_stage1": 9.341,
+          "t_stage2": 21.494,
+          "t_stage3": 2.253,
+          "inference_sec": 33.087,
+          "total_elapsed_sec": 47.282,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 62,
+            "coverage": {
+              "pids": [
+                1099,
+                5967
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 62,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.182,
+              "rss_gib": 7.836,
+              "cgroup_gib": 0.282,
+              "vram_used_gib": 5.661,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 44,
+          "kind": "switch",
+          "wall_sec": 79.205,
+          "pid_before": 5967,
+          "pid_after": 6312,
+          "restarted": true,
+          "image": "legacy_moss_switch_seed44.png",
+          "sha256": "1446d1875b14aaca4b7fe82830f67fe9654855eab1b6359fd1dab5e4b6477cfd",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 114.08,
+            "std": 58.44,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 11.955,
+          "queue_wait_sec": 0.006,
+          "t_stage1": 27.573,
+          "t_stage2": 36.535,
+          "t_stage3": 3.116,
+          "inference_sec": 67.224,
+          "total_elapsed_sec": 79.205,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 125,
+            "coverage": {
+              "pids": [
+                1099,
+                6312
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 125,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.699,
+              "rss_gib": 10.204,
+              "cgroup_gib": 0.282,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 45,
+          "kind": "warm_repeat",
+          "wall_sec": 12.079,
+          "pid_before": 6312,
+          "pid_after": 6312,
+          "restarted": false,
+          "image": "legacy_moss_warm_repeat_seed45.png",
+          "sha256": "d09fd6d87c8c8b217811b7d5659c4dd82e78b4dae98947a96b1b42099a44e8d1",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 158.21,
+            "std": 62.86,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.012,
+          "prepare_sec": 0.003,
+          "queue_wait_sec": 0.003,
+          "t_stage1": 0.0,
+          "t_stage2": 10.214,
+          "t_stage3": 1.834,
+          "inference_sec": 12.048,
+          "total_elapsed_sec": 12.079,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "unverified",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": null,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 23,
+            "coverage": {
+              "pids": [
+                1099,
+                6312
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 23,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.928,
+              "rss_gib": 9.395,
+              "cgroup_gib": 0.28,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 46,
+          "kind": "warm_repeat",
+          "wall_sec": 12.396,
+          "pid_before": 6312,
+          "pid_after": 6312,
+          "restarted": false,
+          "image": "legacy_moss_warm_repeat_seed46.png",
+          "sha256": "949853cc7bb5c123573a15cf99dbfce01c0e2cc9e9e9ba45aea0c5092d330149",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 157.29,
+            "std": 62.67,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.003,
+          "queue_wait_sec": 0.002,
+          "t_stage1": 0.0,
+          "t_stage2": 10.465,
+          "t_stage3": 1.91,
+          "inference_sec": 12.375,
+          "total_elapsed_sec": 12.395,
+          "moss_vae_loader_requested": "legacy",
+          "moss_vae_loader_configured": "legacy",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "unverified",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": null,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 24,
+            "coverage": {
+              "pids": [
+                1099,
+                6312
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 24,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.959,
+              "rss_gib": 9.396,
+              "cgroup_gib": 0.28,
+              "vram_used_gib": 12.755,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 145,
+          "kind": "switch",
+          "wall_sec": 48.031,
+          "pid_before": 6312,
+          "pid_after": 7110,
+          "restarted": true,
+          "image": "legacy_anima_switch_seed145.png",
+          "sha256": "9843a65d0c9e799a0393ce8cf16a00d4bcca39add1bf267d047a5d7d2521bf13",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 94.25,
+            "std": 65.89,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 15.139,
+          "queue_wait_sec": 0.011,
+          "t_stage1": 9.422,
+          "t_stage2": 21.175,
+          "t_stage3": 1.843,
+          "inference_sec": 32.44,
+          "total_elapsed_sec": 48.031,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 61,
+            "coverage": {
+              "pids": [
+                1099,
+                7110
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 61,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.176,
+              "rss_gib": 7.81,
+              "cgroup_gib": 0.28,
+              "vram_used_gib": 6.161,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 146,
+          "kind": "warm_repeat",
+          "wall_sec": 5.221,
+          "pid_before": 7110,
+          "pid_after": 7110,
+          "restarted": false,
+          "image": "legacy_anima_warm_repeat_seed146.png",
+          "sha256": "f950eb58ad1217d1be210dcb6f3a39cfc0ec54580f00a674697081106fc799b4",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 91.85,
+            "std": 67.38,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 0.003,
+          "queue_wait_sec": 0.006,
+          "t_stage1": 0.0,
+          "t_stage2": 4.661,
+          "t_stage3": 0.536,
+          "inference_sec": 5.196,
+          "total_elapsed_sec": 5.22,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 10,
+            "coverage": {
+              "pids": [
+                1099,
+                7110
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 10,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.209,
+              "rss_gib": 7.833,
+              "cgroup_gib": 0.28,
+              "vram_used_gib": 6.13,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        }
+      ]
+    },
+    "optin": {
+      "rows": [
+        {
+          "engine": "anima",
+          "seed": 1000,
+          "kind": "warmup_cold",
+          "wall_sec": 42.453,
+          "pid_before": null,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_warmup_cold_seed1000.png",
+          "sha256": "add041ca205fc7a093d9d1a2d32e17e2a719746afdf05e9194220bf742d501a5",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 91.18,
+            "std": 64.5,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 11.017,
+          "prepare_sec": 0.007,
+          "queue_wait_sec": 0.005,
+          "t_stage1": 8.69,
+          "t_stage2": 20.165,
+          "t_stage3": 2.461,
+          "inference_sec": 31.316,
+          "total_elapsed_sec": 42.36,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 59,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 59,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 8.209,
+              "rss_gib": 7.776,
+              "cgroup_gib": 0.28,
+              "vram_used_gib": 6.161,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 1001,
+          "kind": "warmup_switch",
+          "wall_sec": 64.671,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_warmup_switch_seed1001.png",
+          "sha256": "9c9ce6d8ee1f001795640b65b0bb3d9b7510d79e275eb104de70c640c0f662fe",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 142.68,
+            "std": 67.32,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 0.232,
+          "queue_wait_sec": 0.831,
+          "t_stage1": 25.71,
+          "t_stage2": 35.497,
+          "t_stage3": 1.961,
+          "inference_sec": 63.168,
+          "total_elapsed_sec": 64.671,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 120,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 120,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.686,
+              "rss_gib": 10.163,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 142,
+          "kind": "switch",
+          "wall_sec": 29.656,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_switch_seed142.png",
+          "sha256": "a4675eb770462ec91d48b10c16335f85dd9b27c517e99f392fe5d1ced22270e0",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 88.16,
+            "std": 55.74,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 0.215,
+          "queue_wait_sec": 1.104,
+          "t_stage1": 6.139,
+          "t_stage2": 20.849,
+          "t_stage3": 1.332,
+          "inference_sec": 28.32,
+          "total_elapsed_sec": 29.656,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 55,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 55,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.006,
+              "rss_gib": 8.039,
+              "cgroup_gib": 0.274,
+              "vram_used_gib": 6.132,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 42,
+          "kind": "switch",
+          "wall_sec": 63.201,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_switch_seed42.png",
+          "sha256": "d9d7b3464c02cf011d8e4621dbff1b2f4f46aa7adb408039138a8d36e290d1b9",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 142.51,
+            "std": 61.66,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.007,
+          "prepare_sec": 0.394,
+          "queue_wait_sec": 1.273,
+          "t_stage1": 24.377,
+          "t_stage2": 34.67,
+          "t_stage3": 2.464,
+          "inference_sec": 61.511,
+          "total_elapsed_sec": 63.2,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 117,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 117,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.68,
+              "rss_gib": 9.772,
+              "cgroup_gib": 0.274,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 143,
+          "kind": "switch",
+          "wall_sec": 28.366,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_switch_seed143.png",
+          "sha256": "e92ce1a67045eedcb0363606f7f16bafdccdc6599180e66e183f4ff70f312118",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 98.82,
+            "std": 68.8,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.006,
+          "prepare_sec": 0.369,
+          "queue_wait_sec": 1.494,
+          "t_stage1": 5.233,
+          "t_stage2": 19.75,
+          "t_stage3": 1.482,
+          "inference_sec": 26.465,
+          "total_elapsed_sec": 28.366,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 53,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 53,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.455,
+              "rss_gib": 8.463,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 6.132,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 43,
+          "kind": "switch",
+          "wall_sec": 63.205,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_switch_seed43.png",
+          "sha256": "b5b10b5845eb24d2aa67e1536467038c822f6ab1e4013ed328cc1e08a531b544",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 147.27,
+            "std": 67.11,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 0.234,
+          "queue_wait_sec": 0.883,
+          "t_stage1": 24.982,
+          "t_stage2": 34.654,
+          "t_stage3": 1.999,
+          "inference_sec": 61.634,
+          "total_elapsed_sec": 63.204,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 117,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 117,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.674,
+              "rss_gib": 9.992,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 144,
+          "kind": "switch",
+          "wall_sec": 28.762,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_switch_seed144.png",
+          "sha256": "a8ec03d28ffcc5d085546c409731bedd5dd149d55881376329117e14823ffa6b",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 86.16,
+            "std": 72.12,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.005,
+          "prepare_sec": 0.221,
+          "queue_wait_sec": 1.156,
+          "t_stage1": 5.753,
+          "t_stage2": 20.173,
+          "t_stage3": 1.444,
+          "inference_sec": 27.37,
+          "total_elapsed_sec": 28.762,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 54,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 54,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.3,
+              "rss_gib": 8.335,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 6.255,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 44,
+          "kind": "switch",
+          "wall_sec": 61.969,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_switch_seed44.png",
+          "sha256": "76289619a55362f662bcb04e797b4ef43b47bf9ab1a4da451b33a9d3169b96c1",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 114.08,
+            "std": 58.44,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.228,
+          "queue_wait_sec": 0.858,
+          "t_stage1": 24.703,
+          "t_stage2": 33.794,
+          "t_stage3": 2.372,
+          "inference_sec": 60.869,
+          "total_elapsed_sec": 61.968,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "float32",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": "float32",
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 115,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 115,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.641,
+              "rss_gib": 9.979,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 45,
+          "kind": "warm_repeat",
+          "wall_sec": 12.913,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_warm_repeat_seed45.png",
+          "sha256": "fb71e6efb57572cb417afb3ecd5eb6f804b688bdfc5ddacef549e36c650e0e63",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 158.21,
+            "std": 62.86,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.008,
+          "queue_wait_sec": 0.006,
+          "t_stage1": 0.0,
+          "t_stage2": 10.927,
+          "t_stage3": 1.958,
+          "inference_sec": 12.885,
+          "total_elapsed_sec": 12.913,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "unverified",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": null,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 25,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 25,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.158,
+              "rss_gib": 9.153,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "moss",
+          "seed": 46,
+          "kind": "warm_repeat",
+          "wall_sec": 12.928,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_moss_warm_repeat_seed46.png",
+          "sha256": "a9f0b83b91b844f74959932986fbd34b3243b5b3ba5efe5db9c65fac12721a4e",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 157.29,
+            "std": 62.67,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.007,
+          "queue_wait_sec": 0.003,
+          "t_stage1": 0.0,
+          "t_stage2": 10.987,
+          "t_stage3": 1.916,
+          "inference_sec": 12.903,
+          "total_elapsed_sec": 12.928,
+          "moss_vae_loader_requested": "explicit_fp32",
+          "moss_vae_loader_configured": "explicit_fp32",
+          "moss_vae_loader_fallback_reason": null,
+          "vae_load_dtype_effective": "unverified",
+          "vae_compute_dtype_configured": "float32",
+          "vae_compute_dtype_effective": "unverified",
+          "vae_precision_effective": null,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 25,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 25,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 10.169,
+              "rss_gib": 9.153,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 12.757,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 145,
+          "kind": "switch",
+          "wall_sec": 28.964,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_switch_seed145.png",
+          "sha256": "9843a65d0c9e799a0393ce8cf16a00d4bcca39add1bf267d047a5d7d2521bf13",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 94.25,
+            "std": 65.89,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.216,
+          "queue_wait_sec": 1.15,
+          "t_stage1": 5.602,
+          "t_stage2": 20.533,
+          "t_stage3": 1.444,
+          "inference_sec": 27.579,
+          "total_elapsed_sec": 28.964,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 54,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 54,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.382,
+              "rss_gib": 8.357,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 6.132,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        },
+        {
+          "engine": "anima",
+          "seed": 146,
+          "kind": "warm_repeat",
+          "wall_sec": 5.163,
+          "pid_before": 7493,
+          "pid_after": 7493,
+          "restarted": false,
+          "image": "optin_anima_warm_repeat_seed146.png",
+          "sha256": "f950eb58ad1217d1be210dcb6f3a39cfc0ec54580f00a674697081106fc799b4",
+          "dims": [
+            768,
+            768
+          ],
+          "pixel_flags": {
+            "mean": 91.85,
+            "std": 67.38,
+            "blank_suspect": false,
+            "washed_suspect": false
+          },
+          "preset": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+          "steps": 8,
+          "cfg": 1.0,
+          "daemon_start_sec": 0.004,
+          "prepare_sec": 0.003,
+          "queue_wait_sec": 0.005,
+          "t_stage1": 0.0,
+          "t_stage2": 4.677,
+          "t_stage3": 0.465,
+          "inference_sec": 5.142,
+          "total_elapsed_sec": 5.163,
+          "resources": {
+            "interval_sec": 0.5,
+            "samples": 10,
+            "coverage": {
+              "pids": [
+                1099,
+                7493
+              ],
+              "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+              "interval_sec": 0.5,
+              "samples": 10,
+              "blocking_on_caller": false
+            },
+            "observed_peak": {
+              "ram_used_gib": 9.112,
+              "rss_gib": 8.089,
+              "cgroup_gib": 0.275,
+              "vram_used_gib": 6.224,
+              "gpu_util_pct": 100.0
+            },
+            "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+          }
+        }
+      ]
+    }
+  },
+  "parity": {
+    "moss": {
+      "42": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      },
+      "43": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      },
+      "44": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      }
+    },
+    "anima": {
+      "142": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      },
+      "143": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      },
+      "144": {
+        "mae": 0.0,
+        "max": 0.0,
+        "psnr_db": null,
+        "identical": true
+      }
+    }
+  },
+  "summary": {
+    "legacy": {
+      "switch_median_sec": 48.385,
+      "switch_moss_median_sec": 78.596,
+      "switch_anima_median_sec": 47.656,
+      "warm_moss_median_sec": 12.238,
+      "warm_anima_sec": 5.221,
+      "restarts_measured_switches": 7,
+      "pids": [
+        3069,
+        3479,
+        4079,
+        4434,
+        5026,
+        5371,
+        5967,
+        6312,
+        6312,
+        6312,
+        7110,
+        7110
+      ]
+    },
+    "optin": {
+      "switch_median_sec": 29.656,
+      "switch_moss_median_sec": 63.201,
+      "switch_anima_median_sec": 28.863,
+      "warm_moss_median_sec": 12.921,
+      "warm_anima_sec": 5.163,
+      "restarts_measured_switches": 0,
+      "pids": [
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493,
+        7493
+      ]
+    },
+    "switch_improvement_pct": 38.71
+  }
+}

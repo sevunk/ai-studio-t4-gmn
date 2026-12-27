@@ -386,11 +386,22 @@ class WanGPMemoryManager:
         self.active_profile_id = self.profile_for_engine(self.active_engine_id)
         return self.active_profile
 
-    def get_comfy_launch_flags(self, engine_id: Optional[str] = None) -> List[str]:
-        """Mengembalikan daftar CLI flags ComfyUI sesuai profil memori aktif."""
+    def get_comfy_launch_flags(
+        self, engine_id: Optional[str] = None,
+        moss_vae_loader: Optional[str] = None,
+    ) -> List[str]:
+        """Mengembalikan daftar CLI flags ComfyUI sesuai profil memori aktif.
+
+        MOSS legacy (default) swaps the profile's ``--fp16-vae`` for
+        ``--fp32-vae``. With the P3B opt-in explicit FP32 loader the
+        profile flag stays ``--fp16-vae``: the per-workflow loader
+        keeps MOSS VAE weights FP32, so Anima <-> MOSS no longer needs
+        a daemon restart for the VAE flag alone. Profile differences
+        (e.g. ``--lowvram``) still restart as before.
+        """
         pid = self.profile_for_engine(engine_id) if engine_id else self.active_profile_id
         flags = list(WANGP_PROFILES[pid].comfy_cli_flags)
-        if engine_id == "moss":
+        if engine_id == "moss" and moss_vae_loader != "explicit_fp32":
             flags[flags.index("--fp16-vae")] = "--fp32-vae"
         return flags
 
