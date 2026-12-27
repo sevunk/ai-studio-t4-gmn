@@ -10,6 +10,7 @@ Mengintegrasikan:
 - Auto-Heal Daemon: otomatis mendeteksi jika proses ComfyUI mati dan menyalakannya kembali dengan `self.start()`.
 """
 
+import copy
 import json
 import os
 import re
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from config.catalog import BASE_DIR, COMFY_DIR
-from core import perf
+from core import moss_vae, perf
 from core.memory_manager import (
     WanGPMemoryManager,
     get_gpu_vram_metrics,
@@ -69,6 +70,7 @@ class HeadlessComfyManager:
         self._samplers_cache: Optional[Tuple[List[str], List[str]]] = None
         self._attention_schema_cache: Optional[Dict[str, Any]] = None
         self._qwen_cache_schema_cache: Optional[Dict[str, Any]] = None
+        self._moss_vae_schema_cache: Optional[Dict[str, Any]] = None
         self._environment_cache: Optional[Dict[str, Any]] = None
 
     def is_ready(self) -> bool:
@@ -87,6 +89,7 @@ class HeadlessComfyManager:
             self._samplers_cache = None
             self._attention_schema_cache = None
             self._qwen_cache_schema_cache = None
+            self._moss_vae_schema_cache = None
             if self.process is not None and self.process.poll() is None:
                 try:
                     self.process.terminate()
@@ -114,7 +117,8 @@ class HeadlessComfyManager:
 
             trim_native_memory()
 
-    def start(self, engine_id: Optional[str] = None, timeout_sec: int = 240, force_restart: bool = False) -> None:
+    def start(self, engine_id: Optional[str] = None, timeout_sec: int = 240, force_restart: bool = False,
+              moss_vae_loader: Optional[str] = None) -> None:
         """Menyalakan daemon Headless ComfyUI dengan flag profil memori WanGP."""
         if force_restart:
             self.stop()
@@ -127,6 +131,7 @@ class HeadlessComfyManager:
             self._samplers_cache = None
             self._attention_schema_cache = None
             self._qwen_cache_schema_cache = None
+            self._moss_vae_schema_cache = None
             self.active_engine_id = self.memory_manager.active_engine_id = None
             if not (self.comfy_dir / "main.py").exists():
                 raise RuntimeError(
@@ -135,7 +140,15 @@ class HeadlessComfyManager:
 
             if engine_id:
                 self.memory_manager.active_profile_id = self.memory_manager.profile_for_engine(engine_id)
-            cli_flags = self.memory_manager.get_comfy_launch_flags(engine_id=engine_id)
+            if engine_id == "moss" and moss_vae_loader == moss_vae.EXPLICIT_FP32:
+                # Studio-owned node only; failure here must not block
+                # the legacy path, capability validation decides later.
+                try:
+                    moss_vae.install_studio_node(self.comfy_dir)
+                except (OSError, RuntimeError) as exc:
+                    print(f"[MOSS-VAE] Studio node install failed: {exc}", flush=True)
+            cli_flags = self.memory_manager.get_comfy_launch_flags(
+                engine_id=engine_id, moss_vae_loader=moss_vae_loader)
             cmd = [
                 sys.executable,
                 "main.py",
@@ -179,14 +192,16 @@ class HeadlessComfyManager:
                 f"ComfyUI melewati batas waktu startup {timeout_sec}s. Log:\n{self.get_recent_logs(50)}"
             )
 
-    def restart(self, engine_id: Optional[str] = None, cancelled: Optional[threading.Event] = None) -> str:
+    def restart(self, engine_id: Optional[str] = None, cancelled: Optional[threading.Event] = None,
+                moss_vae_loader: Optional[str] = None) -> str:
         """Restart the managed daemon without claiming a particular memory change."""
         self.stop()
         self.active_engine_id = None
         self.memory_manager.active_engine_id = None
         if cancelled is not None and cancelled.is_set():
             raise InterruptedError("Generate dibatalkan.")
-        self.start(engine_id=engine_id, force_restart=False)
+        self.start(engine_id=engine_id, force_restart=False,
+                   moss_vae_loader=moss_vae_loader)
         return "ComfyUI restarted."
 
     def get_recent_logs(self, lines: int = 40) -> str:
@@ -273,14 +288,22 @@ class HeadlessComfyManager:
     def prepare_for_engine(
         self, requested_engine_id: str, cancelled: Optional[threading.Event] = None,
         workflow: Optional[Dict[str, Any]] = None,
+        moss_vae_loader: Optional[str] = None,
     ) -> Tuple[bool, str]:
-        """Apply the engine guard and reconcile the daemon's full managed flag list."""
+        """Apply the engine guard and reconcile the daemon's full managed flag list.
+
+        ``moss_vae_loader`` is the already-validated P3B policy for this
+        job: ``explicit_fp32`` only after live capability validation,
+        otherwise legacy. It is never read from the environment here,
+        so the FP32 guard is released only on validated capability.
+        """
         previous, process, weights = self.active_engine_id, self.process, self._last_weights
         recovered, msg = self.memory_manager.enforce_engine_transition(
             requested_engine_id=requested_engine_id,
             free_comfy_cb=lambda unload: self.free_memory(unload_models=unload, cancelled=cancelled),
         )
-        desired_flags = self.memory_manager.get_comfy_launch_flags(engine_id=requested_engine_id)
+        desired_flags = self.memory_manager.get_comfy_launch_flags(
+            engine_id=requested_engine_id, moss_vae_loader=moss_vae_loader)
         if self.is_ready():
             if cancelled is not None and cancelled.is_set():
                 self.memory_manager.active_engine_id = self.active_engine_id
@@ -292,12 +315,24 @@ class HeadlessComfyManager:
                         argv = json.load(response)["system"]["argv"]
                 except (OSError, ValueError, KeyError, TypeError):
                     argv = []
-                if "--fp32-vae" not in argv or "--fp16-vae" in argv or "--bf16-vae" in argv:
+                explicit = moss_vae_loader == moss_vae.EXPLICIT_FP32
+                if explicit:
+                    # Validated Studio loader keeps MOSS FP32 under a
+                    # global FP16 (or FP32) daemon; BF16 global is not
+                    # the validated profile, keep the old guard.
+                    if "--bf16-vae" in argv:
+                        self.memory_manager.active_engine_id = self.active_engine_id
+                        raise RuntimeError(
+                            "MOSS explicit FP32 VAE loader is validated under "
+                            "--fp16-vae/--fp32-vae, not --bf16-vae. Check the "
+                            "external ComfyUI launch flags.")
+                elif "--fp32-vae" not in argv or "--fp16-vae" in argv or "--bf16-vae" in argv:
                     self.memory_manager.active_engine_id = self.active_engine_id
                     raise RuntimeError("MOSS needs --fp32-vae. Check the external ComfyUI launch flags.")
             if self._launched_cli_flags and desired_flags != self._launched_cli_flags:
                 print(f"[COMFYUI] Restart for {requested_engine_id}: {' '.join(desired_flags)}", flush=True)
-                self.restart(engine_id=requested_engine_id, cancelled=cancelled)
+                self.restart(engine_id=requested_engine_id, cancelled=cancelled,
+                             moss_vae_loader=moss_vae_loader)
                 if (process is not None and process.poll() is not None
                         and not (cancelled and cancelled.is_set())):
                     hints = evict_models_page_cache(
@@ -432,6 +467,25 @@ class HeadlessComfyManager:
                 pass
         return schema
 
+    def moss_vae_schema(self) -> Dict[str, Any]:
+        """Live /object_info capability of the Studio MOSS loader (cached)."""
+        if self._moss_vae_schema_cache is not None:
+            return self._moss_vae_schema_cache
+        schema = {"node_available": False, "supported": False,
+                  "vae_options": [],
+                  "reason": f"{moss_vae.NODE_CLASS} node unavailable in /object_info"}
+        if self.is_ready():
+            try:
+                req = urllib.request.Request(
+                    f"{self.http_url}/object_info/{moss_vae.NODE_CLASS}", method="GET")
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    schema = moss_vae.parse_loader_schema(
+                        json.loads(resp.read().decode("utf-8")))
+                self._moss_vae_schema_cache = schema
+            except Exception:
+                pass
+        return schema
+
     def _system_stats(self) -> Dict[str, Any]:
         try:
             with urllib.request.urlopen(f"{self.http_url}/system_stats", timeout=2.0) as resp:
@@ -476,15 +530,60 @@ class HeadlessComfyManager:
         timer = perf.StageTimer()
         timer.mark("entry")
         check_cancelled()
+        # P3B MOSS VAE loader policy: opt-in only, default legacy.
+        # Capability is validated live BEFORE submit and before the
+        # FP32 global-flag guard is released; unsupported falls back
+        # to legacy FP32 (restart if managed) before any prompt is
+        # sent. A submitted prompt is never retried.
+        moss_loader_requested, moss_loader_fallback = (
+            moss_vae.requested_loader() if engine_id == "moss"
+            else (moss_vae.LEGACY, None))
+        moss_loader_configured = moss_vae.LEGACY
         if not self.is_ready():
             check_cancelled()
-            self.start(engine_id=engine_id)
+            self.start(engine_id=engine_id,
+                       moss_vae_loader=moss_loader_requested)
         check_cancelled()
         timer.mark("daemon_ready")
+        if moss_loader_requested == moss_vae.EXPLICIT_FP32:
+            schema = self.moss_vae_schema()
+            vae_name = ((workflow.get("3") or {}).get("inputs") or {}).get("vae_name")
+            if not schema["supported"]:
+                moss_loader_fallback = schema["reason"]
+            elif schema["vae_options"] and vae_name not in schema["vae_options"]:
+                moss_loader_fallback = (
+                    f"{vae_name!r} not offered by {moss_vae.NODE_CLASS} schema")
+            else:
+                try:
+                    workflow = moss_vae.apply_loader_patch(workflow)
+                    moss_loader_configured = moss_vae.EXPLICIT_FP32
+                except ValueError as exc:
+                    moss_loader_fallback = str(exc)
+            if moss_loader_fallback:
+                print(f"[MOSS-VAE] Fallback to legacy FP32 VAE: "
+                      f"{moss_loader_fallback}", flush=True)
 
         # 1. Jalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
-        self.prepare_for_engine(engine_id, cancelled=cancelled, workflow=workflow)
+        self.prepare_for_engine(engine_id, cancelled=cancelled, workflow=workflow,
+                                moss_vae_loader=moss_loader_configured)
         check_cancelled()
+        if moss_loader_configured == moss_vae.EXPLICIT_FP32:
+            # Prepare may have restarted the daemon (profile change or
+            # legacy FP32 -> FP16); revalidate on the daemon that will
+            # actually receive the prompt, still before submit.
+            schema = self.moss_vae_schema()
+            if not schema["supported"]:
+                moss_loader_fallback = schema["reason"]
+                moss_loader_configured = moss_vae.LEGACY
+                workflow = copy.deepcopy(workflow)
+                workflow["3"] = {"class_type": "VAELoader",
+                                 "inputs": workflow["3"]["inputs"]}
+                print(f"[MOSS-VAE] Fallback to legacy FP32 VAE: "
+                      f"{moss_loader_fallback}", flush=True)
+                self.prepare_for_engine(engine_id, cancelled=cancelled,
+                                        workflow=workflow,
+                                        moss_vae_loader=moss_loader_configured)
+                check_cancelled()
         timer.mark("prepared")
 
         # P1 attention opt-in: validate capability BEFORE submit. Unsupported
@@ -559,7 +658,9 @@ class HeadlessComfyManager:
                 print("[AUTO-HEAL] Daemon ComfyUI terdeteksi berhenti! Menyalakan ulang...", flush=True)
                 trim_native_memory()
                 check_cancelled()
-                self.start(engine_id=engine_id, force_restart=True)
+                self.start(engine_id=engine_id, force_restart=True,
+                           **({"moss_vae_loader": moss_loader_configured}
+                              if engine_id == "moss" else {}))
                 raise RuntimeError(
                     "Daemon ComfyUI sempat terhenti (kemungkinan kehabisan memori/OOM) dan telah "
                     f"dinyalakan ulang secara otomatis (Auto-Healed). Silakan klik Generate lagi.\nLog:\n{tail_log}"
@@ -809,8 +910,29 @@ class HeadlessComfyManager:
             "environment": self._environment_cache,
         }
         if engine_id == "moss":
-            precision = self._vae_log_precision(vae_log_offset)
-            if precision and precision != "float32":
-                raise RuntimeError(f"MOSS requested FP32 VAE but ComfyUI logged {precision}. Check daemon flags.")
-            timings["vae_precision_effective"] = precision
+            timings["moss_vae_loader_requested"] = moss_loader_requested
+            timings["moss_vae_loader_configured"] = moss_loader_configured
+            timings["moss_vae_loader_fallback_reason"] = moss_loader_fallback
+            if moss_loader_configured == moss_vae.EXPLICIT_FP32:
+                # Bound evidence only: node 3 executed in this prompt
+                # plus the Studio loader log line for this vae_name.
+                # Generic VAE log lines (other VAEs, upscale) are not
+                # read as MOSS proof, and a cache hit stays unverified.
+                vae_name = ((workflow.get("3") or {}).get("inputs") or {}).get("vae_name")
+                evidence = moss_vae.classify_runtime_evidence(
+                    self._log_delta(vae_log_offset), vae_name,
+                    loader_executed="3" in executed_node_ids)
+                if evidence["mismatch"]:
+                    raise RuntimeError(evidence["mismatch"])
+                timings["vae_load_dtype_effective"] = evidence["load_dtype_effective"]
+                timings["vae_compute_dtype_effective"] = evidence["compute_dtype_effective"]
+                timings["vae_precision_effective"] = (
+                    "float32" if evidence["load_dtype_effective"] == "float32" else None)
+            else:
+                precision = self._vae_log_precision(vae_log_offset)
+                if precision and precision != "float32":
+                    raise RuntimeError(f"MOSS requested FP32 VAE but ComfyUI logged {precision}. Check daemon flags.")
+                timings["vae_load_dtype_effective"] = precision or "unverified"
+                timings["vae_compute_dtype_effective"] = precision or "unverified"
+                timings["vae_precision_effective"] = precision
         return output_bytes_list, timings

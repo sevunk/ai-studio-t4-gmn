@@ -180,6 +180,18 @@ def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
         print("[CLEANUP] Menghapus plugin legacy moss-image (kini native di ComfyUI v0.42+)...", flush=True)
         shutil.rmtree(legacy_moss_node, ignore_errors=True)
 
+    # 3. Studio-owned MOSS FP32 VAE loader (P3B opt-in). Installed
+    # always so capability validation can find it, used only when
+    # AI_STUDIO_MOSS_VAE_LOADER=explicit_fp32. Only our own directory
+    # is touched; a foreign same-name directory is left alone.
+    from core.moss_vae import install_studio_node
+
+    try:
+        installed = install_studio_node(comfy_dir)
+        print(f"[OK] Studio MOSS FP32 VAE loader node di {installed}.", flush=True)
+    except (OSError, RuntimeError) as exc:
+        print(f"[WARN] Studio MOSS FP32 VAE loader node tidak terpasang: {exc}", flush=True)
+
 
 def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
     """

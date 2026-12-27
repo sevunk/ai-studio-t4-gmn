@@ -328,4 +328,10 @@ class MossEngine(BaseEngine):
             "skip_layer": skip_layer, "negative_prompt_active": sampler["cfg"] > 1,
             "vae_name": workflow["3"]["inputs"]["vae_name"],
             "vae_precision_requested": "float32",
+            # Configured loader only; effective dtype is runtime
+            # evidence recorded by the backend, never claimed here.
+            "moss_vae_loader_configured": (
+                "explicit_fp32"
+                if workflow["3"]["class_type"] == "AIStudioMossFP32VAELoader"
+                else "legacy"),
         }
