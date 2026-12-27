@@ -177,8 +177,12 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(self.dest.read_bytes(), b"old")
             response.iter_content.return_value = [b"complete"]
             response.headers = {"Content-Length": "8"}
-            self.dl.download_custom_url(self.spec.url + "|test.gguf", "diffusion_models")
-            self.assertEqual(self.dest.read_bytes(), b"complete")
+            published = self.dl.download_custom_url(
+                self.spec.url + "|test.gguf", "diffusion_models")[0]
+            # Existing file is never overwritten without explicit opt-in.
+            self.assertEqual(self.dest.read_bytes(), b"old")
+            self.assertEqual(published.name, "test__2.gguf")
+            self.assertEqual(published.read_bytes(), b"complete")
 
     @patch("shutil.which", return_value="aria2c")
     def test_04_hub_fallback_after_failed_aria(self, _which):

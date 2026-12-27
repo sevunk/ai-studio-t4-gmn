@@ -295,7 +295,8 @@ class GalleryManager:
         if not files:
             return None
 
-        zip_dir = BASE_DIR if BASE_DIR.exists() else Path.cwd()
+        zip_dir = self.gallery_dir / "exports"
+        zip_dir.mkdir(parents=True, exist_ok=True)
         zip_path = zip_dir / f"Studio_Gallery_Export_{time.strftime('%Y%m%d_%H%M%S')}.zip"
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for f in files:
