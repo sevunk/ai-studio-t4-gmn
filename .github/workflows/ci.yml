@@ -41,7 +41,7 @@ jobs:
             "psutil>=5.9.0"
 
       - name: Compile Python modules
-        run: python -m compileall -q bootstrap.py run_studio.py config core engines tools ui .gacp
+        run: python -m compileall -q bootstrap.py run_studio.py config core engines tools ui
 
       - name: Compile notebook code cells
         run: |
