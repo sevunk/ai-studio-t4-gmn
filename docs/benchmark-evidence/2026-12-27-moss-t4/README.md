@@ -17,8 +17,11 @@ performance lab (PR #14). Archived as measured; no speedup is claimed.
 MOSS Turbo at 768×768 and 1024×1024, baseline (stock PyTorch attention)
 vs opt-in comfy-kitchen INT8 attention. Cold render recorded separately
 (76.3 s), warm-up discarded, 3 warm renders per variant, paired seeds
-42/43/44. Full raw records in `results-moss-t4.json`; paired 1024×1024
-seed-42 outputs in the two PNG files.
+42/43/44. Full raw records in `results-moss-t4.json`; paired 1024×1024 seed-42 outputs archived as 512×512 JPEG copies in
+`moss_1024_baseline_seed42.jpg.b64` and `moss_1024_ck_seed42.jpg.b64`
+(base64 text, because the available GitHub connector cannot push binary
+files; decode with `base64 -d`). The original 1024×1024 PNGs are
+retained with the local benchmark evidence.
 
 ## Results (median wall-clock, warm renders)
 
