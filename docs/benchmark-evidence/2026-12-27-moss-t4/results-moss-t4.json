@@ -1,0 +1,1000 @@
+{
+  "engine": "moss",
+  "mode": "t2i",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "warmup_seed": 45,
+  "sizes": {
+    "768": {
+      "baseline": {
+        "renders": [
+          {
+            "seed": 42,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_baseline_seed42.png",
+            "cli_wall_sec": 11.616,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 99.57,
+              "std": 57.3,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.005,
+            "t_stage1": 0.0,
+            "t_stage2": 9.847,
+            "t_stage3": 1.749,
+            "inference_sec": 11.596,
+            "output_transfer_sec": 0.004,
+            "total_elapsed_sec": 11.615,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 22,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 22,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.85,
+                "rss_gib": 8.9,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 43,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_baseline_seed43.png",
+            "cli_wall_sec": 11.768,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 134.26,
+              "std": 56.18,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.008,
+            "t_stage1": 0.0,
+            "t_stage2": 9.909,
+            "t_stage3": 1.382,
+            "inference_sec": 11.291,
+            "output_transfer_sec": 0.457,
+            "total_elapsed_sec": 11.767,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 22,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 22,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.854,
+                "rss_gib": 8.902,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 44,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_baseline_seed44.png",
+            "cli_wall_sec": 11.833,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 67.79,
+              "std": 59.71,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.004,
+            "queue_wait_sec": 0.006,
+            "t_stage1": 0.0,
+            "t_stage2": 10.041,
+            "t_stage3": 1.77,
+            "inference_sec": 11.811,
+            "output_transfer_sec": 0.004,
+            "total_elapsed_sec": 11.832,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 23,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 23,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.863,
+                "rss_gib": 8.902,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          }
+        ],
+        "median_cli_wall_sec": 11.768,
+        "median_sampling_sec": 9.909,
+        "median_total_sec": 11.767
+      },
+      "ck": {
+        "renders": [
+          {
+            "seed": 42,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_ck_seed42.png",
+            "cli_wall_sec": 12.033,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 103.74,
+              "std": 57.91,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.003,
+            "t_stage1": 0.0,
+            "t_stage2": 10.203,
+            "t_stage3": 1.808,
+            "inference_sec": 12.011,
+            "output_transfer_sec": 0.005,
+            "total_elapsed_sec": 12.032,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 23,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 23,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.87,
+                "rss_gib": 8.902,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 43,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_ck_seed43.png",
+            "cli_wall_sec": 11.891,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 131.05,
+              "std": 56.45,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.004,
+            "t_stage1": 0.0,
+            "t_stage2": 10.011,
+            "t_stage3": 1.456,
+            "inference_sec": 11.467,
+            "output_transfer_sec": 0.406,
+            "total_elapsed_sec": 11.89,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 22,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 22,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.857,
+                "rss_gib": 8.902,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 44,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_768_ck_seed44.png",
+            "cli_wall_sec": 11.958,
+            "output_width": 768,
+            "output_height": 768,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 63.47,
+              "std": 57.6,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.007,
+            "t_stage1": 0.0,
+            "t_stage2": 9.952,
+            "t_stage3": 1.979,
+            "inference_sec": 11.931,
+            "output_transfer_sec": 0.006,
+            "total_elapsed_sec": 11.956,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 23,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 23,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.853,
+                "rss_gib": 8.903,
+                "cgroup_gib": 0.255,
+                "vram_used_gib": 12.755,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          }
+        ],
+        "median_cli_wall_sec": 11.958,
+        "median_sampling_sec": 10.011,
+        "median_total_sec": 11.956
+      },
+      "comparison_valid": false,
+      "comparison_status": "pending",
+      "invalid_reasons": [
+        "ck seed=42 INT8 dispatch not proven (state=unverified, effective=unverified)",
+        "ck seed=43 INT8 dispatch not proven (state=unverified, effective=unverified)",
+        "ck seed=44 INT8 dispatch not proven (state=unverified, effective=unverified)"
+      ],
+      "median_cli_wall_sec": {
+        "baseline": 11.768,
+        "ck": 11.958
+      },
+      "speedup_pct": null,
+      "target_10pct_met": null,
+      "visual_quality_approved": null,
+      "visual_quality_note": "separate human approval from paired images; not inferred from latency or pixel flags"
+    },
+    "1024": {
+      "baseline": {
+        "renders": [
+          {
+            "seed": 42,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_baseline_seed42.png",
+            "cli_wall_sec": 21.714,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 92.41,
+              "std": 54.12,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.002,
+            "t_stage1": 0.0,
+            "t_stage2": 18.748,
+            "t_stage3": 2.944,
+            "inference_sec": 21.692,
+            "output_transfer_sec": 0.005,
+            "total_elapsed_sec": 21.713,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 41,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 41,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.88,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.254,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 43,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_baseline_seed43.png",
+            "cli_wall_sec": 21.894,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 111.13,
+              "std": 54.25,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.004,
+            "t_stage1": 0.0,
+            "t_stage2": 18.753,
+            "t_stage3": 2.619,
+            "inference_sec": 21.373,
+            "output_transfer_sec": 0.504,
+            "total_elapsed_sec": 21.892,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 40,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 40,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.872,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.254,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 44,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_baseline_seed44.png",
+            "cli_wall_sec": 21.51,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 119.37,
+              "std": 61.05,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.009,
+            "prepare_sec": 0.009,
+            "queue_wait_sec": 0.009,
+            "t_stage1": 0.0,
+            "t_stage2": 18.583,
+            "t_stage3": 2.886,
+            "inference_sec": 21.469,
+            "output_transfer_sec": 0.004,
+            "total_elapsed_sec": 21.508,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "pytorch",
+            "attention_configured": "pytorch",
+            "attention_effective": "pytorch",
+            "attention_state": "effective",
+            "attention_evidence": null,
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 41,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 41,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.883,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.264,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          }
+        ],
+        "median_cli_wall_sec": 21.714,
+        "median_sampling_sec": 18.748,
+        "median_total_sec": 21.713
+      },
+      "ck": {
+        "renders": [
+          {
+            "seed": 42,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_ck_seed42.png",
+            "cli_wall_sec": 21.824,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 88.97,
+              "std": 56.34,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.005,
+            "t_stage1": 0.0,
+            "t_stage2": 18.651,
+            "t_stage3": 3.15,
+            "inference_sec": 21.801,
+            "output_transfer_sec": 0.005,
+            "total_elapsed_sec": 21.822,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 41,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 41,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.882,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.254,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 43,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_ck_seed43.png",
+            "cli_wall_sec": 21.676,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 109.5,
+              "std": 54.93,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.004,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.005,
+            "t_stage1": 0.0,
+            "t_stage2": 18.703,
+            "t_stage3": 2.949,
+            "inference_sec": 21.652,
+            "output_transfer_sec": 0.005,
+            "total_elapsed_sec": 21.674,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 41,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 41,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.874,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.254,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          },
+          {
+            "seed": 44,
+            "warmup": false,
+            "status": "completed",
+            "image": "moss_1024_ck_seed44.png",
+            "cli_wall_sec": 21.64,
+            "output_width": 1024,
+            "output_height": 1024,
+            "output_dimensions_ok": true,
+            "pixel_flags": {
+              "mean": 119.13,
+              "std": 58.17,
+              "blank_suspect": false,
+              "washed_suspect": false
+            },
+            "daemon_start_sec": 0.003,
+            "prepare_sec": 0.003,
+            "queue_wait_sec": 0.002,
+            "t_stage1": 0.0,
+            "t_stage2": 18.655,
+            "t_stage3": 2.962,
+            "inference_sec": 21.618,
+            "output_transfer_sec": 0.005,
+            "total_elapsed_sec": 21.638,
+            "sampler_observed": true,
+            "decode_observed": true,
+            "attention_requested": "comfy_kitchen_int8",
+            "attention_configured": "comfy_kitchen_int8",
+            "attention_effective": "unverified",
+            "attention_state": "unverified",
+            "attention_evidence": {
+              "state": "unverified",
+              "dispatch_evidence": false,
+              "fallback_signal": false,
+              "pytorch_dispatch_signal": false
+            },
+            "attention_fallback_reason": null,
+            "resources": {
+              "interval_sec": 0.5,
+              "samples": 41,
+              "coverage": {
+                "pids": [
+                  6093,
+                  6100
+                ],
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": 0.5,
+                "samples": 41,
+                "blocking_on_caller": false
+              },
+              "observed_peak": {
+                "ram_used_gib": 9.88,
+                "rss_gib": 8.924,
+                "cgroup_gib": 0.254,
+                "vram_used_gib": 14.317,
+                "gpu_util_pct": 100.0
+              },
+              "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+            },
+            "environment": {
+              "python": "3.13.18",
+              "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+              "torch": "2.14.1+cu130",
+              "torch_cuda": "2.14.1+cu130",
+              "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+              "comfyui_version": "0.50.0",
+              "comfy_kitchen": "0.2.45",
+              "gpu_name": "Tesla T4",
+              "driver_version": "580.82.07",
+              "compute_capability": "7.5",
+              "version_mismatches": []
+            },
+            "vae_precision_effective": null
+          }
+        ],
+        "median_cli_wall_sec": 21.676,
+        "median_sampling_sec": 18.655,
+        "median_total_sec": 21.674
+      },
+      "comparison_valid": false,
+      "comparison_status": "pending",
+      "invalid_reasons": [
+        "ck seed=42 INT8 dispatch not proven (state=unverified, effective=unverified)",
+        "ck seed=43 INT8 dispatch not proven (state=unverified, effective=unverified)",
+        "ck seed=44 INT8 dispatch not proven (state=unverified, effective=unverified)"
+      ],
+      "median_cli_wall_sec": {
+        "baseline": 21.714,
+        "ck": 21.676
+      },
+      "speedup_pct": null,
+      "target_10pct_met": null,
+      "visual_quality_approved": null,
+      "visual_quality_note": "separate human approval from paired images; not inferred from latency or pixel flags"
+    }
+  },
+  "status": "completed",
+  "partial": false,
+  "timing_scope": "CLI wall-clock, workflow build -> output image saved; not UI click-to-result time",
+  "daemon": {
+    "isolated": true,
+    "port": 44605,
+    "log": "/content/bench-moss2/benchmark_comfyui.log",
+    "pid_file": "/content/bench-moss2/benchmark_comfyui.pid"
+  },
+  "cold_render": {
+    "status": "completed",
+    "cli_wall_sec": 76.269,
+    "includes_daemon_restart": true,
+    "image": "moss_768_cold.png",
+    "daemon_start_sec": 0.005,
+    "prepare_sec": 0.004,
+    "queue_wait_sec": 0.008,
+    "t_stage1": 28.462,
+    "t_stage2": 35.52,
+    "t_stage3": 3.051,
+    "inference_sec": 67.032,
+    "output_transfer_sec": 0.007,
+    "total_elapsed_sec": 67.104,
+    "sampler_observed": true,
+    "decode_observed": true,
+    "attention_requested": "pytorch",
+    "attention_configured": "pytorch",
+    "attention_effective": "pytorch",
+    "attention_state": "effective",
+    "attention_evidence": null,
+    "attention_fallback_reason": null,
+    "resources": {
+      "interval_sec": 0.5,
+      "samples": 125,
+      "coverage": {
+        "pids": [
+          6093,
+          6100
+        ],
+        "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+        "interval_sec": 0.5,
+        "samples": 125,
+        "blocking_on_caller": false
+      },
+      "observed_peak": {
+        "ram_used_gib": 10.673,
+        "rss_gib": 9.709,
+        "cgroup_gib": 0.27,
+        "vram_used_gib": 12.755,
+        "gpu_util_pct": 100.0
+      },
+      "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+    },
+    "environment": {
+      "python": "3.13.18",
+      "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "torch": "2.14.1+cu130",
+      "torch_cuda": "2.14.1+cu130",
+      "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+      "comfyui_version": "0.50.0",
+      "comfy_kitchen": "0.2.45",
+      "gpu_name": "Tesla T4",
+      "driver_version": "580.82.07",
+      "compute_capability": "7.5",
+      "version_mismatches": []
+    },
+    "vae_precision_effective": "float32"
+  }
+}
