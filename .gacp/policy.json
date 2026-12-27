@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "max_rework_cycles": 3,
+  "kill_switch_label": "state:paused",
+  "role_map": {},
+  "role_map_note": "Map verified GitHub logins to roles here. Empty means every handoff is unverified and waits for the maintainer; agents currently share one GitHub identity.",
+  "merge_authority": "human_maintainer only; no agent role may merge via this protocol"
+}

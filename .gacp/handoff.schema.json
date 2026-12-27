@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gacp.local/schemas/handoff.schema.json",
+  "title": "GaCP Lite handoff contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "handoff_id",
+    "repo",
+    "pr_number",
+    "base_sha",
+    "head_sha",
+    "sender_role",
+    "target_role",
+    "from_state",
+    "to_state",
+    "scope",
+    "acceptance_criteria",
+    "rework_cycle",
+    "merge_allowed",
+    "allowed_actions",
+    "summary",
+    "evidence",
+    "known_limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "handoff_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{6,64}$"
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "sender_role": {
+      "enum": [
+        "coder",
+        "reviewer",
+        "ci_gate",
+        "human_maintainer"
+      ]
+    },
+    "target_role": {
+      "enum": [
+        "coder",
+        "reviewer",
+        "ci_gate",
+        "human_maintainer"
+      ]
+    },
+    "from_state": {
+      "enum": [
+        "state:coding",
+        "state:ci-green",
+        "state:in-review",
+        "state:rework",
+        "state:awaiting-human-merge",
+        "state:blocked",
+        "state:paused"
+      ]
+    },
+    "to_state": {
+      "enum": [
+        "state:coding",
+        "state:ci-green",
+        "state:in-review",
+        "state:rework",
+        "state:awaiting-human-merge",
+        "state:blocked",
+        "state:paused"
+      ]
+    },
+    "scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "rework_cycle": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "merge_allowed": {
+      "type": "boolean"
+    },
+    "allowed_actions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "sync_with_main",
+          "apply_patch",
+          "run_unit_tests",
+          "run_security_regression",
+          "post_review_findings",
+          "mark_ready_for_human_review",
+          "human_merge"
+        ]
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 500
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tests_passed",
+        "tests_failed",
+        "tests_skipped",
+        "ci_run_url"
+      ],
+      "properties": {
+        "tests_passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tests_failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tests_skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ci_run_url": {
+          "type": "string",
+          "pattern": "^https://github\\.com/"
+        }
+      }
+    },
+    "known_limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
