@@ -583,7 +583,14 @@ class HeadlessComfyManager:
             # actually receive the prompt, still before submit.
             schema = self.moss_vae_schema(force=True)
             vae_name = ((workflow.get("3") or {}).get("inputs") or {}).get("vae_name")
-            if not schema["supported"]:
+            if self._moss_vae_install_error:
+                # Reinstall during the prepare restart failed; a stale
+                # node may still answer schema, but opt-in must not
+                # continue on it. Fail closed to legacy pre-submit.
+                moss_loader_fallback = (
+                    f"Studio node install failed after restart: "
+                    f"{self._moss_vae_install_error}")
+            elif not schema["supported"]:
                 moss_loader_fallback = schema["reason"]
             elif not isinstance(vae_name, str) or not vae_name:
                 moss_loader_fallback = "MOSS node 3 vae_name is not a valid string"

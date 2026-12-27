@@ -527,6 +527,26 @@ class ExecuteTests(unittest.TestCase):
         self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
         self.assertIn("install failed", timings["moss_vae_loader_fallback_reason"])
 
+    def test_revalidate_install_error_after_restart_falls_back(self):
+        # Reinstall during the prepare restart fails, but the stale
+        # node still answers schema as supported: opt-in must not
+        # continue on it.
+        self.backend.moss_vae_schema = Mock(return_value=dict(SUPPORTED))
+
+        def prepare(engine_id, **kwargs):
+            if kwargs.get("moss_vae_loader") == moss_vae.EXPLICIT_FP32:
+                self.backend._moss_vae_install_error = "foreign directory"
+
+        self.backend.prepare_for_engine = Mock(side_effect=prepare)
+        _, timings = self.run_moss([message("executing")])
+        policies = [c.kwargs["moss_vae_loader"]
+                    for c in self.backend.prepare_for_engine.call_args_list]
+        self.assertEqual(policies, [moss_vae.EXPLICIT_FP32, moss_vae.LEGACY])
+        self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
+        self.assertEqual(timings["moss_vae_loader_configured"], "legacy")
+        self.assertIn("install failed after restart",
+                      timings["moss_vae_loader_fallback_reason"])
+
     def test_revalidate_vae_name_after_restart_falls_back(self):
         self.backend.moss_vae_schema = Mock(side_effect=[
             dict(SUPPORTED),
