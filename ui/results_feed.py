@@ -38,6 +38,7 @@ ICONS = {
     "video": "M7 4l12 8-12 8z",
     "settings": "M3 7h4m4 0h10 M3 17h10m4 0h4 M7 5h4v4H7z M13 15h4v4h-4z",
     "image": "M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1v1h-1z",
+    "composer": "M4 5h16v6H4z M8 17l4-4 4 4",
 }
 
 
@@ -54,6 +55,7 @@ NAV = f"""
  </svg>AI Studio <span>T4</span></strong>
  <button data-view="studio" aria-pressed="true">{icon('studio')}Studio</button>
  <button data-view="gallery" aria-pressed="false">{icon('grid')}Gallery</button>
+ <button id="composer-toggle" aria-expanded="true" aria-controls="composer" aria-label="Hide generator" title="Hide generator">{icon('composer')}</button>
  <button id="settings" aria-expanded="false" aria-controls="sidebar" aria-label="Settings">{icon('settings')}</button>
 </nav>"""
 
@@ -218,6 +220,7 @@ BIND_UI = """() => {
   if (!root || root.dataset.view) return;
   const find = selector => root.querySelector(selector);
   const settings = find("#settings");
+  const composerToggle = find("#composer-toggle");
   // Gradio 6.34 measures on open and resize but misses nested panel scrolls.
   // Blur closes its listbox without changing the selection. Option scrolling stays native.
   const expandedCombo = '[role="combobox"][aria-expanded="true"]';
@@ -229,6 +232,15 @@ BIND_UI = """() => {
     root.classList.toggle("expanded", open);
     find("#canvas").inert = open;
   }
+  function setComposerCollapsed(collapsed) {
+    root.classList.toggle("composer-collapsed", collapsed);
+    if (composerToggle) {
+      composerToggle.setAttribute("aria-expanded", String(!collapsed));
+      const label = collapsed ? "Show generator" : "Hide generator";
+      composerToggle.setAttribute("aria-label", label);
+      composerToggle.setAttribute("title", label);
+    }
+  }
   function view(name) {
     drawer(false);
     root.dataset.view = name;
@@ -236,7 +248,7 @@ BIND_UI = """() => {
       button.setAttribute("aria-pressed", String(button.dataset.view === name)));
   }
   view("studio");
-  matchMedia("(max-width: 800px)").addEventListener("change", () => drawer(false));
+  matchMedia("(max-width: 800px)").addEventListener("change", () => { drawer(false); setComposerCollapsed(false); });
   let origin;
   new MutationObserver(() => {
     const dialog = find("dialog");
@@ -263,6 +275,10 @@ BIND_UI = """() => {
     if (!button) return;
     if (button.dataset.view) return view(button.dataset.view);
     if (button === settings) return drawer(!root.classList.contains("expanded"));
+    if (button === composerToggle) {
+      drawer(false);
+      return setComposerCollapsed(!root.classList.contains("composer-collapsed"));
+    }
     const action = button.dataset.action;
     if (!action) return;
     const dialog = find("dialog");
@@ -287,6 +303,7 @@ BIND_UI = """() => {
     field.dispatchEvent(new Event("input", {bubbles:true}));
     find("#action-" + action).click();
     if (action === "send" || action === "reuse") {
+      setComposerCollapsed(false);
       view("studio");
       find("#composer").scrollTop = 0;
     }
