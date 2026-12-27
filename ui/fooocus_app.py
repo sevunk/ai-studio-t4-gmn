@@ -134,31 +134,20 @@ def get_gradio_allowed_paths(
     comfy_dir: Optional[Path] = None,
     gallery_dir: Optional[Path] = None,
 ) -> List[str]:
+    """Media directories Gradio may serve — and nothing broader.
+
+    Only the gallery (history/preview/ZIP exports), ComfyUI output, and
+    ComfyUI input (staged Qwen/Wan uploads) are exposed. Never the base
+    dir, repo root, ComfyUI root, /content, /tmp, or Drive.
     """
-    Mengembalikan daftar direktori yang diizinkan untuk disajikan/dipindahkan oleh Gradio 4/5/6
-    (mencegah `gradio.exceptions.InvalidPathError` saat menyajikan gambar/video dari `/content/Studio_Gallery`).
-    """
-    b_dir = Path(base_dir or BASE_DIR).resolve()
     c_dir = Path(comfy_dir or COMFY_DIR).resolve()
     g_dir = Path(gallery_dir or GALLERY_DIR).resolve()
-
-    candidates = [
-        str(b_dir),
-        str(g_dir),
-        str(c_dir),
-        str(c_dir / "output"),
-        str(c_dir / "input"),
-        str(Path.cwd().resolve()),
-        "/content",
-        "/content/Studio_Gallery",
-        "/content/ComfyUI",
-        "/content/ai-studio-t4",
-        "/tmp",
-    ]
+    candidates = [g_dir, g_dir / "exports", c_dir / "output", c_dir / "input"]
     deduped: List[str] = []
-    for p in candidates:
-        if p and p not in deduped:
-            deduped.append(p)
+    for path in candidates:
+        text = str(path)
+        if text not in deduped:
+            deduped.append(text)
     return deduped
 
 
@@ -432,6 +421,8 @@ def build_fooocus_studio_app(
                         custom_dl_url_box = gr.Textbox(lines=2, label="Hugging Face, Civitai or ModelScope URLs")
                         custom_dl_folder_dd = gr.Dropdown(["loras", "diffusion_models", "text_encoders", "vae", "upscale_models"],
                                                           value="loras", label="Target folder")
+                        custom_dl_overwrite_chk = gr.Checkbox(
+                            False, label="Overwrite existing file (otherwise saved as name__2)")
                         btn_custom_dl = gr.Button("Download via aria2c")
                     with gr.Accordion("Backend & maintenance", open=False):
                         flush_btn = gr.Button("Flush RAM / VRAM")
@@ -729,14 +720,17 @@ def build_fooocus_studio_app(
             )
 
         @safe_errors
-        def on_custom_url_download(raw_urls: str, target_folder: str, selected_eng_val: str):
+        def on_custom_url_download(raw_urls: str, target_folder: str, selected_eng_val: str,
+                                   overwrite_existing: bool = False):
             eng_id = resolve_engine_id(selected_eng_val)
             entries = UniversalDownloader.parse_entries(raw_urls)
             if not entries:
                 raise gr.Error("Enter a Hugging Face, Civitai or ModelScope URL.")
             downloaded_names: List[str] = []
             for item in entries:
-                paths = dl_mgr.download_custom_url(item, target_subdir=target_folder)
+                paths = dl_mgr.download_custom_url(
+                    item, target_subdir=target_folder,
+                    overwrite=bool(overwrite_existing))
                 downloaded_names.extend(p.name for p in paths)
             unets, u_val, tes, t_val, vaes, v_val, loras = get_file_dropdown_choices(eng_id)
             first_lora = downloaded_names[0] if (target_folder == "loras" and downloaded_names) else "(None)"
@@ -1624,7 +1618,8 @@ def build_fooocus_studio_app(
         )
         btn_custom_dl.click(
             fn=on_custom_url_download,
-            inputs=[custom_dl_url_box, custom_dl_folder_dd, engine_selector],
+            inputs=[custom_dl_url_box, custom_dl_folder_dd, engine_selector,
+                    custom_dl_overwrite_chk],
             outputs=[
                 unet_override_dd,
                 clip_override_dd,
