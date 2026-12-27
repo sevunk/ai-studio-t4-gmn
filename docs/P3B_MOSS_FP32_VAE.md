@@ -1,7 +1,8 @@
 # P3B — MOSS per-workflow FP32 VAE (opt-in)
 
-Status: implemented, CPU/CI validated, **not yet T4-validated**.
-Production default is unchanged. No speedup is claimed.
+Status: implemented, CPU/CI validated, **T4-validated 2026-12-27**
+(evidence `docs/benchmark-evidence/2026-12-27-p3b-moss-anima/`).
+Production default is unchanged (legacy); opt-in only.
 
 ## Why
 
@@ -73,13 +74,16 @@ Any other value falls back to legacy with a recorded reason.
   hit stays `unverified`; generic VAE log lines from other VAEs are
   not read as MOSS proof; a bound non-FP32 line rejects the job.
 
-## Pending T4 validation (separate approval)
+## T4 validation (2026-12-27)
 
-MOSS Turbo 768, paired seeds, legacy baseline vs opt-in: visual
-parity, daemon PID/restart count across Anima → MOSS → Anima, median
-end-to-end engine-switch latency (target ≥10% only if proven; warm
-render reported separately from switch latency), RAM/VRAM, fallback
-and OOM behaviour. Until then this is a surgical, rollback-able
-opt-in, not a proven optimisation.
+MOSS Turbo + Anima 768, paired seeds, legacy vs opt-in, 3 switch
+cycles per policy: daemon restarts on 7/7 measured legacy switches
+vs 0/7 opt-in (one PID); median switch+render latency Anima→MOSS
+78.596 → 63.201 s (19.6%) and MOSS→Anima 47.656 → 28.863 s (39.4%),
+meeting the ≥10% switch target in this run; warm repeats unchanged
+within noise; paired MOSS/Anima images pixel-identical; no
+fallback/OOM; VRAM peaks equal. Remaining switch cost is the
+deliberate unload/model reload. Full method, limits and raw results
+in the evidence README above. Default remains legacy pending review.
 
 CI note: the workflow compileall list covers core/engines/tools/ui; the Studio node package is exercised by `tests/test_p3b_moss_vae.py` against fake ComfyUI modules.
