@@ -1057,8 +1057,8 @@ def build_fooocus_studio_app(
                     video_node = workflow["8"]["inputs"]
                     sampler_node = workflow["11"]["inputs"]
                     actual_seed = sampler_node["seed"]
-                    download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
                     click_timer.mark("preprocessed")
+                    download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generation cancelled.")
@@ -1239,8 +1239,8 @@ def build_fooocus_studio_app(
                         params.update(has_lazycache=has_lazy, has_qwen_cache=has_qwen_c)
                     workflow = eng.build_workflow(params)
                     if idx == 0:
-                        download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
                         click_timer.mark("preprocessed")
+                        download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generation cancelled.")

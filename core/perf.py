@@ -83,9 +83,9 @@ def compute_stage_timings(timer: StageTimer) -> Dict[str, Optional[float]]:
         "queue_wait_sec": timer.duration("submitted", "first_executing"),
         # Legacy stage fields, now strictly observed (None = unavailable).
         "t_stage1": timer.duration("first_executing", "sampler_start"),
-        "t_stage2": timer.duration("sampler_start", "decode_start")
-        if timer.duration("sampler_start", "decode_start") is not None
-        else timer.duration("sampler_start", "execution_end"),
+        # Sampling end is only the observed decode boundary. Without it the
+        # duration is unavailable; execution_end would fold in decode/save.
+        "t_stage2": timer.duration("sampler_start", "decode_start"),
         "t_stage3": timer.duration("decode_start", "execution_end"),
         # First node -> execution finished: model load/encode + sampling + decode.
         "inference_sec": timer.duration("first_executing", "execution_end"),
@@ -118,7 +118,7 @@ def _pkg_version(name: str) -> Optional[str]:
         return None
 
 
-def _run(argv: List[str], timeout: float = 5.0) -> Optional[str]:
+def _run(argv: List[str], timeout: float = 2.0) -> Optional[str]:
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
@@ -293,11 +293,14 @@ class ResourceSampler:
         self._observe("gpu_util_pct", gpu.get("gpu_util_pct"))
 
     def _run(self) -> None:
-        while not self._stop.wait(self.interval_sec):
+        # First sample happens in the sampler thread, never on the caller's
+        # critical path (nvidia-smi can block for hundreds of ms).
+        while not self._stop.is_set():
             self.sample_once()
+            if self._stop.wait(self.interval_sec):
+                break
 
     def start(self) -> "ResourceSampler":
-        self.sample_once()
         self._thread = threading.Thread(target=self._run, name="perf-sampler", daemon=True)
         self._thread.start()
         return self
@@ -305,11 +308,18 @@ class ResourceSampler:
     def stop(self) -> Dict[str, Any]:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
-        self.sample_once()
+            # Bounded join only; no final synchronous sample on the hot path.
+            self._thread.join(timeout=1.0)
         return {
             "interval_sec": self.interval_sec,
             "samples": self.samples,
+            "coverage": {
+                "pids": list(self._pids),
+                "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                "interval_sec": self.interval_sec,
+                "samples": self.samples,
+                "blocking_on_caller": False,
+            },
             "observed_peak": dict(self.peak),
             "note": "observed peaks at sampling interval, not exact CUDA allocator peaks",
         }
@@ -392,15 +402,129 @@ def apply_attention_patch(workflow: Dict[str, Any], option: str = CK_OPTION) -> 
     return patched
 
 
-def attention_log_evidence(log_text: str) -> bool:
-    """Runtime evidence that INT8 attention actually dispatched.
+# Attention runtime states. Requested != configured != effective: a patched
+# graph only proves configuration. Effective INT8 requires explicit per-job
+# dispatch evidence in the daemon log delta for that job.
+ATTENTION_STATE_FALLBACK = "fallback"
+ATTENTION_STATE_UNVERIFIED = "unverified"
+ATTENTION_STATE_MIXED = "mixed"
+ATTENTION_STATE_EFFECTIVE = "effective"
 
-    Deliberately conservative: only explicit comfy-kitchen / int8-attention
-    log lines count. Absence of evidence keeps effective = unverified.
+# Explicit dispatch proof only. "backend enabled", fallback warnings, and
+# mere INT8/attention word occurrences are NOT dispatch evidence.
+_DISPATCH_PATTERNS = (
+    r"comfy[_ ]kitchen[^\n]*(int8[^\n]*attention|attention[^\n]*int8)[^\n]*"
+    r"(dispatch(ed)?|kernel (executed|launched|ran)|executed on)",
+    r"(int8[^\n]*attention|attention[^\n]*int8)[^\n]*"
+    r"(dispatch(ed)?|kernel (executed|launched|ran))[^\n]*comfy[_ ]kitchen",
+)
+_FALLBACK_PATTERNS = (
+    r"fallback[^\n]*(pytorch|sdpa|stock) attention",
+    r"(pytorch|sdpa|stock) attention[^\n]*fallback",
+    r"comfy[_ ]kitchen[^\n]*(unavailable|not available|disabled|failed)[^\n]*"
+    r"(fallback|pytorch|sdpa)",
+    r"warning[^\n]*comfy[_ ]kitchen[^\n]*(fallback|unavailable|disabled)",
+)
+_PYTORCH_DISPATCH_PATTERNS = (
+    r"(pytorch|sdpa|stock) attention[^\n]*(dispatch(ed)?|kernel (executed|launched|ran)|executed on)",
+)
+
+
+def _any_match(patterns, lowered: str) -> bool:
+    return any(re.search(pat, lowered) for pat in patterns)
+
+
+def classify_attention_evidence(log_text: str) -> Dict[str, Any]:
+    """Classify a per-job daemon log delta.
+
+    Returns state effective only with explicit INT8 dispatch lines and no
+    fallback/PyTorch dispatch signals; mixed when both appear; fallback when
+    only fallback signals appear; otherwise unverified.
     """
-    if not log_text:
-        return False
-    lowered = log_text.lower()
-    return ("comfy_kitchen" in lowered or "comfy kitchen" in lowered) and (
-        "int8" in lowered or "attention" in lowered
-    )
+    lowered = (log_text or "").lower()
+    dispatch = _any_match(_DISPATCH_PATTERNS, lowered)
+    fallback = _any_match(_FALLBACK_PATTERNS, lowered)
+    pytorch_dispatch = _any_match(_PYTORCH_DISPATCH_PATTERNS, lowered)
+    if dispatch and (fallback or pytorch_dispatch):
+        state = ATTENTION_STATE_MIXED
+    elif dispatch:
+        state = ATTENTION_STATE_EFFECTIVE
+    elif fallback or pytorch_dispatch:
+        state = ATTENTION_STATE_FALLBACK
+    else:
+        state = ATTENTION_STATE_UNVERIFIED
+    return {
+        "state": state,
+        "dispatch_evidence": dispatch,
+        "fallback_signal": fallback,
+        "pytorch_dispatch_signal": pytorch_dispatch,
+    }
+
+
+def attention_log_evidence(log_text: str) -> bool:
+    """True only for explicit INT8 dispatch proof (see classify_*)."""
+    return classify_attention_evidence(log_text)["state"] == ATTENTION_STATE_EFFECTIVE
+
+
+def _median(values: List[Any]) -> Optional[float]:
+    nums = sorted(v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool))
+    if not nums:
+        return None
+    mid = len(nums) // 2
+    value = nums[mid] if len(nums) % 2 else (nums[mid - 1] + nums[mid]) / 2
+    return round(value, 3)
+
+
+def benchmark_comparison(baseline_rows: List[Dict[str, Any]],
+                         ck_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Validity-gated INT8 comparison.
+
+    Raw medians are always kept. Speedup/target are null (pending) unless
+    every CK render proves effective INT8 dispatch, the sampler actually ran
+    (observed t_stage2) in both variants, and no render failed/fell back.
+    Visual quality approval is a separate human decision, never inferred
+    from latency or pixel heuristics.
+    """
+    reasons: List[str] = []
+    if not baseline_rows or not ck_rows:
+        reasons.append("missing renders for one or both variants")
+    for label, rows in (("baseline", baseline_rows), ("ck", ck_rows)):
+        for row in rows:
+            if row.get("error"):
+                reasons.append(f"{label} seed={row.get('seed')} failed: {row['error']}")
+            if row.get("t_stage2") is None:
+                reasons.append(
+                    f"{label} seed={row.get('seed')} sampler end unobserved "
+                    "(t_stage2 null); sampling not proven to have run")
+            if row.get("output_dimensions_ok") is False:
+                reasons.append(f"{label} seed={row.get('seed')} output dimensions mismatch")
+    for row in ck_rows:
+        state = row.get("attention_state")
+        effective = row.get("attention_effective")
+        if row.get("attention_fallback_reason"):
+            reasons.append(f"ck seed={row.get('seed')} fell back: "
+                           f"{row['attention_fallback_reason']}")
+        elif state != ATTENTION_STATE_EFFECTIVE or effective != ATTENTION_COMFY_KITCHEN:
+            reasons.append(
+                f"ck seed={row.get('seed')} INT8 dispatch not proven "
+                f"(state={state or 'unknown'}, effective={effective or 'unknown'})")
+    for row in baseline_rows:
+        if row.get("attention_effective") not in (ATTENTION_PYTORCH, None):
+            reasons.append(f"baseline seed={row.get('seed')} was not stock PyTorch attention")
+    base = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in baseline_rows])
+    ck = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in ck_rows])
+    valid = not reasons and bool(base) and bool(ck)
+    if not valid and not reasons:
+        reasons.append("median CLI wall-clock unavailable for one or both variants")
+    speedup = round(100 * (base - ck) / base, 2) if valid else None
+    return {
+        "comparison_valid": valid,
+        "comparison_status": "valid" if valid else "pending",
+        "invalid_reasons": reasons,
+        "median_cli_wall_sec": {"baseline": base, "ck": ck},
+        "speedup_pct": speedup,
+        "target_10pct_met": (speedup >= 10) if speedup is not None else None,
+        "visual_quality_approved": None,
+        "visual_quality_note": "separate human approval from paired images; "
+                               "not inferred from latency or pixel flags",
+    }

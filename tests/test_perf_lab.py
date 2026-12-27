@@ -188,7 +188,12 @@ class AttentionConfigTests(unittest.TestCase):
     def test_log_evidence_conservative(self):
         self.assertFalse(perf.attention_log_evidence(""))
         self.assertFalse(perf.attention_log_evidence("Model loaded in 3s"))
-        self.assertTrue(perf.attention_log_evidence("comfy_kitchen int8 attention enabled"))
+        # Enabled/keyword lines are configuration, not dispatch proof.
+        self.assertFalse(perf.attention_log_evidence("comfy_kitchen int8 attention enabled"))
+        self.assertFalse(perf.attention_log_evidence(
+            "WARNING comfy_kitchen unavailable, fallback to pytorch attention"))
+        self.assertTrue(perf.attention_log_evidence(
+            "comfy_kitchen int8 attention dispatched on cuda:0"))
 
 
 class TelemetryTests(unittest.TestCase):
@@ -220,3 +225,158 @@ class TelemetryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BenchmarkValidityTests(unittest.TestCase):
+    def row(self, seed, wall, **kw):
+        base = {"seed": seed, "cli_wall_sec": wall, "t_stage2": 5.0,
+                "attention_effective": perf.ATTENTION_PYTORCH,
+                "attention_state": perf.ATTENTION_STATE_EFFECTIVE,
+                "attention_fallback_reason": None,
+                "output_dimensions_ok": True}
+        base.update(kw)
+        return base
+
+    def test_evidence_states_separated(self):
+        cases = {
+            "comfy kitchen attention backend enabled": "unverified",
+            "INT8 attention available": "unverified",
+            "WARNING: comfy_kitchen unavailable, fallback to pytorch attention": "fallback",
+            "comfy_kitchen int8 attention dispatched": "effective",
+            "comfy_kitchen int8 attention dispatched\n"
+            "fallback to pytorch attention": "mixed",
+            "pytorch attention dispatched": "fallback",
+            "": "unverified",
+        }
+        for log, expected in cases.items():
+            with self.subTest(log=log):
+                self.assertEqual(perf.classify_attention_evidence(log)["state"], expected)
+
+    def test_faster_pytorch_fallback_claims_no_int8_speedup(self):
+        baseline = [self.row(s, 20.0) for s in (42, 43, 44)]
+        # CK variant fell back to PyTorch and happened to run faster.
+        ck = [self.row(s, 10.0, attention_state="fallback",
+                       attention_fallback_reason="schema lacks ck option")
+              for s in (42, 43, 44)]
+        result = perf.benchmark_comparison(baseline, ck)
+        self.assertFalse(result["comparison_valid"])
+        self.assertEqual(result["comparison_status"], "pending")
+        self.assertIsNone(result["speedup_pct"])
+        self.assertIsNone(result["target_10pct_met"])
+        self.assertEqual(result["median_cli_wall_sec"], {"baseline": 20.0, "ck": 10.0})
+        self.assertIsNone(result["visual_quality_approved"])
+
+    def test_unverified_mixed_failed_and_unsampled_are_pending(self):
+        baseline = [self.row(s, 20.0) for s in (42, 43, 44)]
+        variants = [
+            [self.row(s, 10.0, attention_effective="unverified",
+                      attention_state="unverified") for s in (42, 43, 44)],
+            [self.row(s, 10.0, attention_effective="mixed",
+                      attention_state="mixed") for s in (42, 43, 44)],
+            [self.row(s, 10.0, attention_effective=perf.ATTENTION_COMFY_KITCHEN,
+                      error="OOM") for s in (42, 43, 44)],
+            [self.row(s, 10.0, attention_effective=perf.ATTENTION_COMFY_KITCHEN,
+                      t_stage2=None) for s in (42, 43, 44)],
+        ]
+        for ck in variants:
+            result = perf.benchmark_comparison(baseline, ck)
+            self.assertIsNone(result["speedup_pct"])
+            self.assertIsNone(result["target_10pct_met"])
+            self.assertTrue(result["invalid_reasons"])
+
+    def test_proven_effective_int8_comparison_valid(self):
+        baseline = [self.row(s, 20.0) for s in (42, 43, 44)]
+        ck = [self.row(s, 16.0, attention_effective=perf.ATTENTION_COMFY_KITCHEN)
+              for s in (42, 43, 44)]
+        result = perf.benchmark_comparison(baseline, ck)
+        self.assertTrue(result["comparison_valid"])
+        self.assertEqual(result["speedup_pct"], 20.0)
+        self.assertTrue(result["target_10pct_met"])
+        self.assertIsNone(result["visual_quality_approved"])
+
+    def test_t_stage2_null_without_decode_boundary(self):
+        ticks = iter([0.0, 1.0, 5.0, 9.0])
+        timer = perf.StageTimer(clock=lambda: next(ticks))
+        for name in ("entry", "sampler_start", "execution_end", "outputs_ready"):
+            timer.mark(name)
+        stages = perf.compute_stage_timings(timer)
+        self.assertIsNone(stages["t_stage2"])
+        self.assertIsNone(stages["t_stage3"])
+
+    def test_sampler_start_does_not_block_caller(self):
+        import time as _time
+
+        def slow_probe():
+            _time.sleep(0.6)
+            return {"vram_used_mib": 1024, "gpu_util_pct": 1}
+
+        sampler = perf.ResourceSampler(gpu_probe=slow_probe)
+        started = _time.monotonic()
+        sampler.start()
+        self.assertLess(_time.monotonic() - started, 0.3)
+        result = sampler.stop()
+        self.assertFalse(result["coverage"]["blocking_on_caller"])
+        self.assertIn("pids", result["coverage"])
+
+
+class BenchmarkDaemonAndQwenTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "t4_benchmark", Path(__file__).parent.parent / "tools" / "t4_benchmark.py")
+        cls.bench = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bench)
+
+    def test_warmup_seed_valid_and_non_colliding(self):
+        self.assertEqual(self.bench.warmup_seed([0, 1, 2]), 3)
+        self.assertNotIn(self.bench.warmup_seed([42, 43, 44]), (42, 43, 44))
+        self.assertGreaterEqual(self.bench.warmup_seed([0, 5, 9]), 0)
+
+    def test_qwen_refs_validated_and_lock_off_for_benchmark(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as td:
+            ref = Path(td) / "ref.png"
+            Image.new("RGB", (64, 48)).save(ref)
+            missing = str(Path(td) / "nope.png")
+            with self.assertRaises(SystemExit):
+                self.bench.validate_refs([missing], "edit")
+            with self.assertRaises(SystemExit):
+                self.bench.validate_refs([], "edit")
+            engine = ENGINE_CLASSES["qwen21"](comfy_dir=Path(td))
+            args = type("A", (), {"preset": None, "prompt": "edit it",
+                                  "mode": "edit", "ref": [str(ref)]})()
+            params = self.bench.build_params(engine, 768, 42, args)
+            self.assertFalse(params["lock_ref_size"])
+            self.assertEqual(params["ref_img1"], str(ref))
+            # Missing ref in engine graph build: error, never silent T2I.
+            with self.assertRaises(ValueError):
+                engine.build_workflow({**params, "ref_img1": missing})
+
+    def test_benchmark_daemon_isolated_and_fail_closed(self):
+        bench = self.bench
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(bench, "studio_daemon_active", return_value=True):
+                with self.assertRaises(SystemExit):
+                    bench.create_benchmark_backend(Path(td))
+            with patch.object(bench, "studio_daemon_active", return_value=False):
+                backend = bench.create_benchmark_backend(Path(td))
+            self.assertNotEqual(backend.port, bench.STUDIO_PORT)
+            self.assertEqual(backend.log_file.parent, Path(td))
+            self.assertEqual(backend.pid_file.parent, Path(td))
+            # Cleanup touches only the owned Popen handle, never a PID file.
+            killed = []
+            fake = type("P", (), {
+                "poll": lambda self: None,
+                "terminate": lambda self: killed.append("terminate"),
+                "wait": lambda self, timeout=None: 0,
+                "kill": lambda self: killed.append("kill"),
+            })()
+            backend.process = fake
+            backend.pid_file.write_text("999999", encoding="utf-8")
+            bench.cleanup_benchmark_backend(backend)
+            self.assertEqual(killed, ["terminate"])
+            self.assertIsNone(backend.process)
+            self.assertTrue(backend.pid_file.exists())  # untouched by cleanup

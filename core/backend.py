@@ -68,6 +68,7 @@ class HeadlessComfyManager:
         self._node_cache: Dict[str, bool] = {}
         self._samplers_cache: Optional[Tuple[List[str], List[str]]] = None
         self._attention_schema_cache: Optional[Dict[str, Any]] = None
+        self._environment_cache: Optional[Dict[str, Any]] = None
 
     def is_ready(self) -> bool:
         """Memeriksa apakah endpoint `/system_stats` ComfyUI merespons HTTP 200."""
@@ -468,7 +469,9 @@ class HeadlessComfyManager:
         # P1 attention opt-in: validate capability BEFORE submit. Unsupported
         # keeps the exact baseline graph with an explicit fallback reason.
         attention_requested = perf.requested_attention(engine_id, attention)
+        attention_configured = perf.ATTENTION_PYTORCH
         attention_effective = perf.ATTENTION_PYTORCH
+        attention_state = perf.ATTENTION_STATE_EFFECTIVE
         attention_fallback = None
         if attention_requested == perf.ATTENTION_COMFY_KITCHEN:
             if engine_id not in perf.ATTENTION_ELIGIBLE_ENGINES:
@@ -487,12 +490,16 @@ class HeadlessComfyManager:
                 else:
                     try:
                         workflow = perf.apply_attention_patch(workflow)
-                        # Patched graph submitted; kernel dispatch still needs
-                        # runtime evidence before claiming INT8 ran.
+                        # Patched graph = configured only. Kernel dispatch
+                        # still needs per-job runtime evidence before any
+                        # effective-INT8 claim.
+                        attention_configured = perf.ATTENTION_COMFY_KITCHEN
                         attention_effective = "unverified"
+                        attention_state = perf.ATTENTION_STATE_UNVERIFIED
                     except ValueError as exc:
                         attention_fallback = str(exc)
             if attention_fallback:
+                attention_state = perf.ATTENTION_STATE_FALLBACK
                 print(f"[ATTENTION] Fallback to PyTorch attention: {attention_fallback}", flush=True)
         log_offset = None
         if self.process is not None:
@@ -724,17 +731,38 @@ class HeadlessComfyManager:
             self.free_memory(unload_models=False, cancelled=cancelled)
 
         timer.mark("outputs_ready")
-        if attention_effective == "unverified" and perf.attention_log_evidence(
-            self._log_delta(log_offset)
-        ):
-            attention_effective = perf.ATTENTION_COMFY_KITCHEN
+        attention_evidence = None
+        if attention_configured == perf.ATTENTION_COMFY_KITCHEN:
+            # Per-job log delta only; enabled/fallback/keyword lines are not
+            # dispatch proof (see perf.classify_attention_evidence).
+            attention_evidence = perf.classify_attention_evidence(
+                self._log_delta(log_offset))
+            attention_state = attention_evidence["state"]
+            if attention_state == perf.ATTENTION_STATE_EFFECTIVE:
+                attention_effective = perf.ATTENTION_COMFY_KITCHEN
+            elif attention_state == perf.ATTENTION_STATE_FALLBACK:
+                attention_effective = perf.ATTENTION_PYTORCH
+                attention_fallback = attention_fallback or (
+                    "daemon log shows fallback/PyTorch attention for this job")
+            elif attention_state == perf.ATTENTION_STATE_MIXED:
+                attention_effective = "mixed"
+            else:
+                attention_effective = "unverified"
+        if self._environment_cache is None:
+            self._environment_cache = perf.environment_snapshot(
+                self.comfy_dir, self._system_stats())
         timings: Dict[str, Any] = {
             **perf.compute_stage_timings(timer),
+            "sampler_observed": "sampler_start" in timer.marks,
+            "decode_observed": "decode_start" in timer.marks,
             "attention_requested": attention_requested,
+            "attention_configured": attention_configured,
             "attention_effective": attention_effective,
+            "attention_state": attention_state,
+            "attention_evidence": attention_evidence,
             "attention_fallback_reason": attention_fallback,
             "resources": resources,
-            "environment": perf.environment_snapshot(self.comfy_dir, self._system_stats()),
+            "environment": self._environment_cache,
         }
         if engine_id == "moss":
             precision = self._vae_log_precision(vae_log_offset)
