@@ -25,11 +25,15 @@ fallback/mixed/unverified dispatch, a failed render, unobserved sampling, or
 wrong output dimensions keep the raw latencies but force speedup and the
 10% target to null/pending. Visual quality approval is a separate human
 decision recorded as null until a person reviews the paired images.
+results.json is written atomically after every render; an error/OOM is
+recorded as a failed render, the comparison stays pending, the benchmark
+stops without auto-retry, and the partial report is preserved.
 """
 
 import argparse
 import io
 import json
+import os
 import socket
 import statistics
 import sys
@@ -46,6 +50,23 @@ from engines import ENGINE_CLASSES  # noqa: E402
 
 PRIORITY = ("moss", "qwen21", "z_image")
 STUDIO_PORT = 8188
+
+
+class BenchmarkRenderError(RuntimeError):
+    """A render failed; its record is already persisted, stop the benchmark."""
+
+
+def write_results_atomic(out_dir: Path, results: dict) -> Path:
+    """Atomically replace results.json so partial evidence survives a stop."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "results.json"
+    tmp = out_dir / ".results.json.tmp"
+    with tmp.open("w", encoding="utf-8") as fh:
+        json.dump(results, fh, indent=2)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, target)
+    return target
 
 
 def missing_models(engine_id: str):
@@ -198,35 +219,57 @@ def restart_benchmark_daemon(backend, engine_id: str) -> None:
     backend.start(engine_id=engine_id)
 
 
-def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path):
+def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
+                on_render=None):
     attention = perf.ATTENTION_COMFY_KITCHEN if variant == "ck" else perf.ATTENTION_PYTORCH
     rows = []
     # Warm-up (discarded) then measured renders, distinct seed each.
     for index, seed in enumerate([warmup_seed(seeds)] + list(seeds)):
         started = time.monotonic()  # CLI wall: build -> output saved
-        workflow = engine.build_workflow(build_params(engine, size, seed, args))
-        outputs, timings = backend.execute_workflow(
-            engine_id=engine.engine_id, workflow=workflow, attention=attention)
-        width, height = output_dimensions(outputs[0])
+        try:
+            workflow = engine.build_workflow(build_params(engine, size, seed, args))
+            outputs, timings = backend.execute_workflow(
+                engine_id=engine.engine_id, workflow=workflow, attention=attention)
+            width, height = output_dimensions(outputs[0])
+            name = f"{engine.engine_id}_{size}_{variant}_seed{seed}.png"
+            if index > 0:
+                (out_dir / name).write_bytes(outputs[0])
+        except Exception as exc:  # noqa: BLE001 - record, persist, stop; no retry
+            rows.append({
+                "seed": seed, "warmup": index == 0, "status": "failed",
+                "cli_wall_sec": round(time.monotonic() - started, 3),
+                "error": f"{type(exc).__name__}: {exc}",
+                "t_stage2": None, "output_dimensions_ok": False,
+                "attention_requested": attention,
+                "attention_effective": "unverified",
+                "attention_state": "unverified",
+                "attention_fallback_reason": None,
+            })
+            if on_render is not None:
+                on_render(variant, rows)
+            raise BenchmarkRenderError(
+                f"{variant} {size}px seed={seed} failed: {exc}") from exc
         dimensions_ok = (width, height) == (size, size)
         if index == 0:
             wall = round(time.monotonic() - started, 3)
             print(f"[{variant} {size}px] warm-up seed={seed} {wall}s (discarded)")
+            if on_render is not None:
+                on_render(variant, rows)
             continue
-        name = f"{engine.engine_id}_{size}_{variant}_seed{seed}.png"
-        (out_dir / name).write_bytes(outputs[0])
         wall = round(time.monotonic() - started, 3)
-        row = {"seed": seed, "image": name, "cli_wall_sec": wall,
+        row = {"seed": seed, "warmup": False, "status": "completed",
+               "image": name, "cli_wall_sec": wall,
                "output_width": width, "output_height": height,
                "output_dimensions_ok": dimensions_ok,
                "pixel_flags": pixel_flags(outputs[0]), **timings}
         rows.append(row)
+        if on_render is not None:
+            on_render(variant, rows)
         print(f"[{variant} {size}px] seed={seed} cli_wall={wall}s "
               f"sampling={timings.get('t_stage2')} "
               f"state={timings.get('attention_state')} "
               f"effective={timings.get('attention_effective')}")
     return rows
-
 
 def median(rows, key):
     values = [r[key] for r in rows if isinstance(r.get(key), (int, float))]
@@ -270,53 +313,86 @@ def main() -> int:
     results = {
         "engine": args.engine, "mode": args.mode, "seeds": seeds,
         "warmup_seed": warmup_seed(seeds), "sizes": {},
+        "status": "running", "partial": True,
         "timing_scope": "CLI wall-clock, workflow build -> output image saved; "
                         "not UI click-to-result time",
         "daemon": {"isolated": True, "port": backend.port,
                    "log": str(backend.log_file), "pid_file": str(backend.pid_file)},
     }
+    # Partial report exists before the first render and is atomically
+    # rewritten after every render, so an OOM/error later cannot erase
+    # measurements already taken. A failure stops the benchmark: no
+    # auto-retry and no further jobs on uncertain GPU state.
+    write_results_atomic(out_dir, results)
+    return_code = 0
     try:
         if args.cold:
             size = int(args.sizes.split(",")[0])
             started = time.monotonic()  # cold restart inside the timer
-            restart_benchmark_daemon(backend, args.engine)
-            workflow = engine.build_workflow(
-                build_params(engine, size, warmup_seed(seeds), args))
-            outputs, timings = backend.execute_workflow(
-                engine_id=args.engine, workflow=workflow)
+            try:
+                restart_benchmark_daemon(backend, args.engine)
+                workflow = engine.build_workflow(
+                    build_params(engine, size, warmup_seed(seeds), args))
+                outputs, timings = backend.execute_workflow(
+                    engine_id=args.engine, workflow=workflow)
+            except Exception as exc:  # noqa: BLE001 - record, persist, stop
+                results["cold_render"] = {
+                    "status": "failed",
+                    "cli_wall_sec": round(time.monotonic() - started, 3),
+                    "includes_daemon_restart": True,
+                    "error": f"{type(exc).__name__}: {exc}", "t_stage2": None}
+                write_results_atomic(out_dir, results)
+                raise BenchmarkRenderError(f"cold render failed: {exc}") from exc
             name = f"{args.engine}_{size}_cold.png"
             (out_dir / name).write_bytes(outputs[0])
             results["cold_render"] = {
+                "status": "completed",
                 "cli_wall_sec": round(time.monotonic() - started, 3),
                 "includes_daemon_restart": True, "image": name, **timings}
+            write_results_atomic(out_dir, results)
             print(f"[cold] {results['cold_render']['cli_wall_sec']}s (restart included)")
 
         for size in [int(s) for s in args.sizes.split(",") if s.strip()]:
-            entry = {}
-            for variant in ("baseline", "ck"):
-                rows = run_variant(backend, engine, size, seeds, variant, args, out_dir)
-                entry[variant] = {
-                    "renders": rows,
+            entry = {variant: {"renders": []} for variant in ("baseline", "ck")}
+            entry.update(perf.benchmark_comparison([], []))
+            results["sizes"][str(size)] = entry
+            write_results_atomic(out_dir, results)
+
+            def persist(variant, rows, _entry=entry):
+                _entry[variant] = {
+                    "renders": list(rows),
                     "median_cli_wall_sec": median(rows, "cli_wall_sec"),
                     "median_sampling_sec": median(rows, "t_stage2"),
                     "median_total_sec": median(rows, "total_elapsed_sec"),
                 }
-            entry.update(perf.benchmark_comparison(
-                entry["baseline"]["renders"], entry["ck"]["renders"]))
-            results["sizes"][str(size)] = entry
+                _entry.update(perf.benchmark_comparison(
+                    _entry["baseline"]["renders"], _entry["ck"]["renders"]))
+                write_results_atomic(out_dir, results)
+
+            for variant in ("baseline", "ck"):
+                run_variant(backend, engine, size, seeds, variant, args,
+                            out_dir, on_render=persist)
             print(f"[{size}px] baseline median={entry['median_cli_wall_sec']['baseline']}s "
                   f"ck median={entry['median_cli_wall_sec']['ck']}s "
                   f"valid={entry['comparison_valid']} speedup={entry['speedup_pct']} "
                   f"target10={entry['target_10pct_met']}")
             if entry["invalid_reasons"]:
                 print(f"[{size}px] comparison pending: {'; '.join(entry['invalid_reasons'])}")
+        results["status"] = "completed"
+        results["partial"] = False
+    except Exception as exc:  # noqa: BLE001 - partial report is the evidence
+        results["status"] = "failed"
+        results["partial"] = True
+        results["failure"] = f"{type(exc).__name__}: {exc}"
+        return_code = 1
+        print(f"Benchmark stopped: {results['failure']} "
+              "(partial results preserved; no auto-retry)")
     finally:
         cleanup_benchmark_backend(backend)
+        write_results_atomic(out_dir, results)
 
-    (out_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"Wrote {out_dir / 'results.json'} (paired images alongside for visual review)")
-    return 0
-
+    return return_code
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -121,6 +121,13 @@ images; it is separate from the latency target and never inferred from
 pixel flags. Target ≥10% faster CLI wall-clock with stable quality; the
 target is not a reporting precondition.
 
+`results.json` is written atomically after every render. If a render
+errors or OOMs, the failure is recorded as a failed render, the comparison
+stays pending (`speedup_pct`/`target_10pct_met` null), the benchmark stops
+with no auto-retry and no further jobs on uncertain GPU state, the daemon
+is cleaned up, and the partial report — including any completed baseline
+measurements — is preserved.
+
 ## Pending
 
 Real T4 inference and performance numbers are **PENDING** until the

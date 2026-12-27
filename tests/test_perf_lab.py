@@ -380,3 +380,98 @@ class BenchmarkDaemonAndQwenTests(unittest.TestCase):
             self.assertEqual(killed, ["terminate"])
             self.assertIsNone(backend.process)
             self.assertTrue(backend.pid_file.exists())  # untouched by cleanup
+
+    def test_ck_oom_preserves_baseline_partial_report(self):
+        # Belki simulation: baseline succeeds, INT8 variant OOMs. The
+        # partial results.json must keep baseline measurements, record the
+        # failed INT8 render, keep the comparison pending, stop without
+        # retry, and still clean up the benchmark daemon.
+        import io
+        import sys
+
+        from PIL import Image
+
+        bench = self.bench
+        buf = io.BytesIO()
+        Image.new("RGB", (768, 768), (90, 60, 30)).save(buf, format="PNG")
+        png = buf.getvalue()
+        calls = {"baseline": 0, "ck": 0}
+        seen_during_ck = {}
+
+        class FakeEngine:
+            engine_id = "moss"
+
+            def build_workflow(self, params):
+                return {"params": params}
+
+        class FakeBackend:
+            port = 18188
+
+            def __init__(self, out_dir):
+                self.log_file = out_dir / "benchmark_comfyui.log"
+                self.pid_file = out_dir / "benchmark_comfyui.pid"
+                killed = []
+                self.killed = killed
+                self.process = type("P", (), {
+                    "poll": lambda self: None,
+                    "terminate": lambda self: killed.append("terminate"),
+                    "wait": lambda self, timeout=None: 0,
+                    "kill": lambda self: killed.append("kill"),
+                })()
+
+            def execute_workflow(self, engine_id, workflow, attention=None):
+                variant = "ck" if attention == perf.ATTENTION_COMFY_KITCHEN else "baseline"
+                calls[variant] += 1
+                if variant == "ck":
+                    # Incremental persistence: baseline already on disk
+                    # before the INT8 variant even starts rendering.
+                    on_disk = json.loads(
+                        (Path(seen_during_ck["out"]) / "results.json")
+                        .read_text(encoding="utf-8"))
+                    seen_during_ck["baseline_renders"] = len(
+                        on_disk["sizes"]["768"]["baseline"]["renders"])
+                    if calls["ck"] > 1:  # warm-up ok, first measured OOMs
+                        raise RuntimeError("CUDA out of memory")
+                timings = {
+                    "t_stage2": 5.0, "total_elapsed_sec": 8.0,
+                    "attention_effective": attention,
+                    "attention_state": perf.ATTENTION_STATE_EFFECTIVE,
+                    "attention_fallback_reason": None,
+                }
+                return [png], timings
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td) / "bench"
+            seen_during_ck["out"] = str(out_dir)
+            backend = FakeBackend(out_dir)
+            argv = ["t4_benchmark.py", "--engine", "moss", "--sizes", "768",
+                    "--seeds", "42,43,44", "--out", str(out_dir)]
+            with patch.object(bench, "missing_models", return_value=[]), \
+                    patch.object(bench, "create_benchmark_backend",
+                                 return_value=backend), \
+                    patch.object(bench, "build_params",
+                                 lambda engine, size, seed, args: {"seed": seed}), \
+                    patch.dict(bench.ENGINE_CLASSES, {"moss": FakeEngine}), \
+                    patch.object(sys, "argv", argv):
+                code = bench.main()
+            self.assertEqual(code, 1)
+            self.assertEqual(calls, {"baseline": 4, "ck": 2})  # no retry/continue
+            self.assertEqual(seen_during_ck["baseline_renders"], 3)
+            results = json.loads(
+                (out_dir / "results.json").read_text(encoding="utf-8"))
+            self.assertEqual(results["status"], "failed")
+            self.assertTrue(results["partial"])
+            entry = results["sizes"]["768"]
+            baseline = entry["baseline"]["renders"]
+            self.assertEqual([r["seed"] for r in baseline], [42, 43, 44])
+            self.assertTrue(all(r["status"] == "completed" for r in baseline))
+            ck = entry["ck"]["renders"]
+            self.assertEqual(len(ck), 1)
+            self.assertEqual(ck[0]["status"], "failed")
+            self.assertIn("CUDA out of memory", ck[0]["error"])
+            self.assertFalse(entry["comparison_valid"])
+            self.assertEqual(entry["comparison_status"], "pending")
+            self.assertIsNone(entry["speedup_pct"])
+            self.assertIsNone(entry["target_10pct_met"])
+            self.assertEqual(backend.killed, ["terminate"])  # daemon cleaned
+            self.assertIsNone(backend.process)
