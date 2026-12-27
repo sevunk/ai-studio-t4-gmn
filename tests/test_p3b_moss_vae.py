@@ -93,15 +93,17 @@ class PolicyTests(unittest.TestCase):
                 moss_vae.apply_loader_patch(graph)
 
     def test_evidence_bound_cache_and_other_vae(self):
-        line = ("[AIStudioMossVAE] loaded vae_name=%s load_dtype=float32 "
-                "compute_dtype=float32\n" % VAE_NAME)
+        line = "[AIStudioMossVAE] loaded vae_name=%s load_dtype=float32\n" % VAE_NAME
         proven = moss_vae.classify_runtime_evidence(line, VAE_NAME, True)
         self.assertEqual(proven["load_dtype_effective"], "float32")
+        self.assertEqual(proven["compute_dtype_configured"], "float32")
+        # Loader log proves load dtype only, never decode compute.
+        self.assertEqual(proven["compute_dtype_effective"], "unverified")
         cached = moss_vae.classify_runtime_evidence(line, VAE_NAME, False)
         self.assertEqual(cached["load_dtype_effective"], "unverified")
         other = ("VAE load device: cuda:0, dtype: torch.float16\n"
                  "[AIStudioMossVAE] loaded vae_name=other.safetensors "
-                 "load_dtype=float16 compute_dtype=float16\n")
+                 "load_dtype=float16\n")
         ignored = moss_vae.classify_runtime_evidence(other, VAE_NAME, True)
         self.assertEqual(ignored["load_dtype_effective"], "unverified")
         self.assertIsNone(ignored["mismatch"])
@@ -122,8 +124,9 @@ class InstallTests(unittest.TestCase):
             moss_vae.install_studio_node(comfy)
             self.assertIn("AIStudioMossFP32VAELoader",
                           (target / "__init__.py").read_text(encoding="utf-8"))
-            self.assertFalse((comfy / "custom_nodes" /
-                              ".ai_studio_moss_vae.staging").exists())
+            leftovers = [p.name for p in (comfy / "custom_nodes").iterdir()
+                         if "staging" in p.name]
+            self.assertEqual(leftovers, [])
 
     def test_install_refuses_foreign_dir_and_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -168,6 +171,38 @@ def load_node_module(fake_sd, load_torch_file):
     return module, comfy_sd
 
 
+    def test_install_refuses_marker_symlink_and_keeps_user_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            comfy = Path(tmp)
+            target = comfy / "custom_nodes" / moss_vae.NODE_DIR_NAME
+            target.mkdir(parents=True)
+            (target / "__init__.py").write_text("ours", encoding="utf-8")
+            elsewhere = comfy / "marker-target"
+            elsewhere.write_text(moss_vae._MARKER_TEXT, encoding="utf-8")
+            (target / ".ai-studio-owned").symlink_to(elsewhere)
+            with self.assertRaisesRegex(RuntimeError, "marker symlink"):
+                moss_vae.install_studio_node(comfy)
+            self.assertEqual((target / "__init__.py").read_text(), "ours")
+        with tempfile.TemporaryDirectory() as tmp:
+            comfy = Path(tmp)
+            user_staging = comfy / "custom_nodes" / ".ai_studio_moss_vae.staging"
+            user_staging.mkdir(parents=True)
+            (user_staging / "keep.txt").write_text("keep", encoding="utf-8")
+            moss_vae.install_studio_node(comfy)
+            # Unique mkdtemp staging: fixed-name user folder untouched.
+            self.assertEqual((user_staging / "keep.txt").read_text(), "keep")
+
+    def test_schema_rejects_non_string_options(self):
+        payload = {moss_vae.NODE_CLASS: {
+            "input": {"required": {"vae_name": [[VAE_NAME, 42], {}]}},
+            "output": ["VAE"]}}
+        self.assertFalse(moss_vae.parse_loader_schema(payload)["supported"])
+        payload = {moss_vae.NODE_CLASS: {
+            "input": {"required": {"vae_name": [123, {}]}},
+            "output": ["VAE"]}}
+        self.assertFalse(moss_vae.parse_loader_schema(payload)["supported"])
+
+
 class FakeTensor:
     def __init__(self, dtype):
         self.dtype = dtype
@@ -179,9 +214,14 @@ class FakeTensor:
 class FakeVAE:
     instances = []
 
-    def __init__(self, sd=None, metadata=None, dtype=None):
+    # Real upstream signature at 3640a9fa:
+    # VAE(sd=None, device=None, config=None, dtype=None, metadata=None)
+    def __init__(self, sd=None, device=None, config=None, dtype=None,
+                 metadata=None):
         self.sd, self.metadata, self.vae_dtype = sd, metadata, dtype
-        self.patcher = types.SimpleNamespace(cached_patcher_init=None)
+        self.device = device
+        self.patcher = types.SimpleNamespace(
+            cached_patcher_init=None, load_device=device)
         param = FakeTensor(dtype)
         self.first_stage_model = types.SimpleNamespace(
             parameters=lambda: [param], buffers=lambda: [FakeTensor(dtype)])
@@ -208,30 +248,32 @@ class NodePackageTests(unittest.TestCase):
         self.assertEqual(vae.vae_dtype, "float32")
         self.assertEqual(vae.metadata, {"author": "studio"})
         factory, args = vae.patcher.cached_patcher_init
-        self.assertEqual(args[1:], ({"author": "studio"}, "float32"))
-        # Reload factory rebuilds with the same explicit dtype.
-        patcher = factory(*args)
+        # Third positional is device (upstream), never dtype.
+        self.assertEqual(args[1:], ({"author": "studio"}, None))
+        patcher = factory(*args, disable_dynamic=True)
         self.assertIs(patcher, FakeVAE.instances[-1].patcher)
         self.assertEqual(FakeVAE.instances[-1].vae_dtype, "float32")
+        self.assertEqual(FakeVAE.instances[-1].metadata, {"author": "studio"})
         self.assertEqual(len(calls), 2)
 
-    def test_node_reload_prefers_native_factory_with_dtype(self):
+    def test_node_reload_never_forwards_dtype_to_native_factory(self):
         module, comfy_sd = load_node_module(
             FakeVAE, lambda p, return_metadata=False: ({"w": 1}, None))
-        seen = {}
-        comfy_sd.load_vae_patcher = lambda path, meta, dtype, disable_dynamic=False: (
-            seen.update(path=path, meta=meta, dtype=dtype,
-                        disable_dynamic=disable_dynamic) or "patcher")
+        # Real upstream native signature: third positional is device.
+        def native_load_vae_patcher(path, meta, device, disable_dynamic=False):
+            raise AssertionError("native factory must not be used")
+        comfy_sd.load_vae_patcher = native_load_vae_patcher
         vae = module.AIStudioMossFP32VAELoader().load_vae(VAE_NAME)[0]
         factory, args = vae.patcher.cached_patcher_init
-        self.assertEqual(factory(*args, disable_dynamic=True), "patcher")
-        self.assertEqual(seen["dtype"], "float32")
-        self.assertTrue(seen["disable_dynamic"])
+        patcher = factory(*args, disable_dynamic=True)
+        self.assertIs(patcher, FakeVAE.instances[-1].patcher)
+        self.assertEqual(FakeVAE.instances[-1].vae_dtype, "float32")
 
     def test_node_rejects_non_fp32_state(self):
         class HalfVAE(FakeVAE):
-            def __init__(self, sd=None, metadata=None, dtype=None):
-                super().__init__(sd, metadata, dtype)
+            def __init__(self, sd=None, device=None, config=None,
+                         dtype=None, metadata=None):
+                super().__init__(sd, device, config, dtype, metadata)
                 self.first_stage_model = types.SimpleNamespace(
                     parameters=lambda: [FakeTensor("float16")],
                     buffers=lambda: [])
@@ -296,17 +338,18 @@ class TransitionTests(unittest.TestCase):
         with patch("urllib.request.urlopen") as http:
             http.return_value.__enter__.return_value.read.return_value = \
                 json.dumps(argv).encode()
-            # Explicit validated loader: FP16 global is fine, no kill.
-            self.backend.prepare_for_engine(
-                "moss", moss_vae_loader=moss_vae.EXPLICIT_FP32)
+            # Unmanaged: mandatory legacy guard, opt-in never used,
+            # even though the explicit policy was requested.
             with self.assertRaisesRegex(RuntimeError, "fp32-vae"):
-                self.backend.prepare_for_engine("moss")
-            argv["system"]["argv"] = ["main.py", "--bf16-vae"]
-            http.return_value.__enter__.return_value.read.return_value = \
-                json.dumps(argv).encode()
-            with self.assertRaisesRegex(RuntimeError, "bf16-vae"):
                 self.backend.prepare_for_engine(
                     "moss", moss_vae_loader=moss_vae.EXPLICIT_FP32)
+            with self.assertRaisesRegex(RuntimeError, "fp32-vae"):
+                self.backend.prepare_for_engine("moss")
+            argv["system"]["argv"] = ["main.py", "--fp32-vae"]
+            http.return_value.__enter__.return_value.read.return_value = \
+                json.dumps(argv).encode()
+            self.backend.prepare_for_engine(
+                "moss", moss_vae_loader=moss_vae.EXPLICIT_FP32)
         self.backend.stop.assert_not_called()
 
     def test_cancel_before_restart(self):
@@ -342,6 +385,7 @@ class ExecuteTests(unittest.TestCase):
         self.log = Path(self.enterContext(tempfile.TemporaryDirectory())) / "d.log"
         self.log.write_text("", encoding="utf-8")
         self.backend.log_file = self.log
+        self.backend._launched_cli_flags = ["--fp16-vae"]  # managed daemon
 
     def run_moss(self, events, graph=None):
         queue = iter(events)
@@ -356,8 +400,7 @@ class ExecuteTests(unittest.TestCase):
         return json.loads(posts[0].data)["prompt"]
 
     def loader_line(self, dtype="float32", name=VAE_NAME):
-        return (f"[AIStudioMossVAE] loaded vae_name={name} "
-                f"load_dtype={dtype} compute_dtype={dtype}\n")
+        return f"[AIStudioMossVAE] loaded vae_name={name} load_dtype={dtype}\n"
 
     def test_supported_patches_node3_and_proves_effective(self):
         self.backend.moss_vae_schema = Mock(return_value=dict(SUPPORTED))
@@ -379,7 +422,8 @@ class ExecuteTests(unittest.TestCase):
         self.assertEqual(timings["moss_vae_loader_requested"], "explicit_fp32")
         self.assertEqual(timings["moss_vae_loader_configured"], "explicit_fp32")
         self.assertEqual(timings["vae_load_dtype_effective"], "float32")
-        self.assertEqual(timings["vae_compute_dtype_effective"], "float32")
+        self.assertEqual(timings["vae_compute_dtype_configured"], "float32")
+        self.assertEqual(timings["vae_compute_dtype_effective"], "unverified")
         self.assertEqual(timings["vae_precision_effective"], "float32")
         self.assertIsNone(timings["moss_vae_loader_fallback_reason"])
 
@@ -445,6 +489,7 @@ class ExecuteTests(unittest.TestCase):
 
         def start(engine_id=None, **kwargs):
             ready["value"] = True
+            self.backend._launched_cli_flags = ["--fp16-vae"]
             self.assertEqual(kwargs.get("moss_vae_loader"),
                              moss_vae.EXPLICIT_FP32)
 
@@ -464,6 +509,31 @@ class ExecuteTests(unittest.TestCase):
             _, timings = self.run_moss([message("executing")])
         self.assertEqual(timings["moss_vae_loader_requested"], "legacy")
         self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
+
+    def test_unmanaged_daemon_falls_back_legacy_no_optin(self):
+        self.backend._launched_cli_flags = []
+        self.backend.moss_vae_schema = Mock(
+            side_effect=AssertionError("schema must not be checked"))
+        _, timings = self.run_moss([message("executing")])
+        self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
+        self.assertEqual(timings["moss_vae_loader_configured"], "legacy")
+        self.assertIn("unmanaged", timings["moss_vae_loader_fallback_reason"])
+
+    def test_install_failure_fails_closed_legacy(self):
+        self.backend._moss_vae_install_error = "foreign directory"
+        self.backend.moss_vae_schema = Mock(
+            side_effect=AssertionError("schema must not be checked"))
+        _, timings = self.run_moss([message("executing")])
+        self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
+        self.assertIn("install failed", timings["moss_vae_loader_fallback_reason"])
+
+    def test_revalidate_vae_name_after_restart_falls_back(self):
+        self.backend.moss_vae_schema = Mock(side_effect=[
+            dict(SUPPORTED),
+            dict(SUPPORTED, vae_options=["other.safetensors"])])
+        _, timings = self.run_moss([message("executing")])
+        self.assertEqual(self.submitted_graph()["3"]["class_type"], "VAELoader")
+        self.assertIn("after restart", timings["moss_vae_loader_fallback_reason"])
 
     def test_cancel_before_submit(self):
         self.backend.moss_vae_schema = Mock(return_value=dict(SUPPORTED))

@@ -21,6 +21,7 @@ import copy
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -38,7 +39,7 @@ _SOURCE_DIR = Path(__file__).resolve().parent.parent / "studio_nodes" / NODE_DIR
 # "VAE load device" lines from other VAEs are never read as MOSS proof.
 _LOG_RE = re.compile(
     r"\[AIStudioMossVAE\] loaded vae_name=(?P<name>\S+) "
-    r"load_dtype=(?P<load>[a-z0-9]+) compute_dtype=(?P<compute>[a-z0-9]+)"
+    r"load_dtype=(?P<load>[a-z0-9]+)"
 )
 
 
@@ -73,21 +74,33 @@ def parse_loader_schema(object_info: Any) -> Dict[str, Any]:
     vae_spec = required.get("vae_name")
     has_vae_name = isinstance(vae_spec, (list, tuple)) and bool(vae_spec)
     options = []
+    options_valid = True
     if has_vae_name:
+        raw_options = None
         if isinstance(vae_spec[0], (list, tuple)):
-            options = [str(o) for o in vae_spec[0]]
-        elif len(vae_spec) > 1 and isinstance(vae_spec[1], dict):
-            raw = vae_spec[1].get("options")
-            if isinstance(raw, (list, tuple)):
-                options = [str(o) for o in raw]
+            raw_options = list(vae_spec[0])
+        elif isinstance(vae_spec[0], str) and vae_spec[0] in ("COMBO", "STRING"):
+            if len(vae_spec) > 1 and isinstance(vae_spec[1], dict):
+                raw = vae_spec[1].get("options")
+                if isinstance(raw, (list, tuple)):
+                    raw_options = list(raw)
+                elif raw is not None:
+                    options_valid = False
+        else:
+            options_valid = False
+        if raw_options is not None:
+            if all(isinstance(o, str) and o for o in raw_options):
+                options = raw_options
+            else:
+                options_valid = False
     returns = node.get("output") or node.get("RETURN_TYPES") or []
     returns_vae = isinstance(returns, (list, tuple)) and "VAE" in [str(r) for r in returns]
-    supported = bool(node) and has_vae_name and returns_vae
+    supported = bool(node) and has_vae_name and options_valid and returns_vae
     reason = None
     if not node:
         reason = f"{NODE_CLASS} node unavailable in /object_info"
-    elif not has_vae_name:
-        reason = f"{NODE_CLASS} schema lacks required vae_name input"
+    elif not has_vae_name or not options_valid:
+        reason = f"{NODE_CLASS} schema lacks valid required vae_name input"
     elif not returns_vae:
         reason = f"{NODE_CLASS} schema does not return VAE"
     return {
@@ -144,6 +157,8 @@ def install_studio_node(comfy_dir: Path) -> Path:
         if not target.is_dir():
             raise RuntimeError(f"{target} exists and is not a directory")
         marker = target / _MARKER
+        if marker.is_symlink():
+            raise RuntimeError(f"Refusing Studio ownership marker symlink {marker}")
         if any(target.iterdir()) and not (
             marker.is_file() and marker.read_text(encoding="utf-8", errors="replace") == _MARKER_TEXT
         ):
@@ -152,11 +167,11 @@ def install_studio_node(comfy_dir: Path) -> Path:
             )
     if not _SOURCE_DIR.is_dir():
         raise RuntimeError(f"Studio node source missing at {_SOURCE_DIR}")
-    staging = custom_nodes / f".{NODE_DIR_NAME}.staging"
-    if staging.is_symlink():
-        raise RuntimeError(f"Refusing staging symlink {staging}")
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True)
+    # Unique staging per invocation; cleanup removes only this
+    # invocation's directory, never a fixed name another process or
+    # the user may own.
+    staging = Path(tempfile.mkdtemp(
+        prefix=f".{NODE_DIR_NAME}.staging-", dir=str(custom_nodes)))
     try:
         for source in sorted(_SOURCE_DIR.iterdir()):
             if source.is_file() and source.suffix in (".py", ".md"):
@@ -175,7 +190,11 @@ def classify_runtime_evidence(
     vae_name: Optional[str],
     loader_executed: bool,
 ) -> Dict[str, Any]:
-    """Effective load/compute dtype evidence bound to this prompt's loader.
+    """Effective load dtype evidence bound to this prompt's loader.
+
+    The loader log proves load dtype only. Compute is configured
+    FP32 by the explicit loader, but effective compute dtype stays
+    ``unverified`` without actual decode-operation evidence.
 
     Proven only when node 3 actually executed in this prompt and the
     daemon log delta carries the Studio loader line for the exact
@@ -185,6 +204,7 @@ def classify_runtime_evidence(
     """
     evidence: Dict[str, Any] = {
         "load_dtype_effective": "unverified",
+        "compute_dtype_configured": "float32",
         "compute_dtype_effective": "unverified",
         "mismatch": None,
     }
@@ -194,13 +214,11 @@ def classify_runtime_evidence(
     if not matches:
         return evidence
     loads = {m.group("load") for m in matches}
-    computes = {m.group("compute") for m in matches}
-    if loads != {"float32"} or computes != {"float32"}:
+    if loads != {"float32"}:
         evidence["mismatch"] = (
             f"Studio MOSS VAE loader logged load={sorted(loads)} "
-            f"compute={sorted(computes)} for {vae_name}; FP32 required"
+            f"for {vae_name}; FP32 required"
         )
         return evidence
     evidence["load_dtype_effective"] = "float32"
-    evidence["compute_dtype_effective"] = "float32"
     return evidence

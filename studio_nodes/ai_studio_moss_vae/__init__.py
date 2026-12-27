@@ -15,7 +15,9 @@ The loader mirrors the stock VAELoader file path (folder_paths
 resolution, ``comfy.utils.load_torch_file(..., return_metadata=True)``,
 metadata passed through intact) and differs only in the explicit
 ``dtype=torch.float32``. The reload factory
-(``patcher.cached_patcher_init``) carries the same explicit dtype, so
+(``patcher.cached_patcher_init``) is Studio-owned and rebuilds with
+the same explicit dtype (never forwarding dtype to a native factory
+whose third positional is ``device``), so
 offload/reload and multigpu clones cannot silently fall back to the
 global FP16 setting. No new cache is created.
 """
@@ -55,29 +57,28 @@ def _validate_fp32(vae, vae_name):
     return vae
 
 
-def _load_vae_patcher(vae_path, metadata, dtype, disable_dynamic=False):
-    """Reload factory: same explicit dtype, metadata intact.
+def _load_vae_patcher(vae_path, metadata, device=None, disable_dynamic=False):
+    """Studio reload factory, upstream patcher signature (3640a9fa).
 
-    Prefers upstream ``comfy.sd.load_vae_patcher`` (the factory the
-    stock VAELoader registers, with ``None`` dtype) when present, so
-    dynamic/non-dynamic patcher behaviour stays upstream's; otherwise
-    rebuilds the VAE explicitly and returns its patcher.
+    ``ModelPatcher.clone`` calls ``cached_patcher_init[0](*args,
+    disable_dynamic=True)``; the stock factory's third positional is
+    ``device``, never dtype, so this factory must not forward dtype
+    to any native ``load_vae_patcher``. It rebuilds the VAE itself
+    with explicit ``dtype=torch.float32`` and validates the FP32
+    parameter/buffer state before returning the patcher.
     """
-    native = getattr(comfy.sd, "load_vae_patcher", None)
-    if callable(native):
-        try:
-            return native(vae_path, metadata, dtype,
-                          disable_dynamic=disable_dynamic)
-        except TypeError:
-            return native(vae_path, metadata, dtype)
     sd, file_metadata = comfy.utils.load_torch_file(
         vae_path, return_metadata=True)
     vae = comfy.sd.VAE(
         sd=sd,
+        device=device,
+        dtype=torch.float32,
         metadata=file_metadata if file_metadata is not None else metadata,
-        dtype=dtype,
     )
     _validate_fp32(vae, vae_path)
+    if getattr(vae, "patcher", None) is not None:
+        vae.patcher.cached_patcher_init = (
+            _load_vae_patcher, (vae_path, metadata, device))
     return vae.patcher
 
 
@@ -103,14 +104,17 @@ class AIStudioMossFP32VAELoader:
         vae = comfy.sd.VAE(sd=sd, metadata=metadata, dtype=torch.float32)
         _validate_fp32(vae, vae_name)
         if getattr(vae, "patcher", None) is not None:
+            device = getattr(vae, "device", None)
+            if device is None:
+                device = getattr(vae.patcher, "load_device", None)
             vae.patcher.cached_patcher_init = (
-                _load_vae_patcher, (vae_path, metadata, torch.float32))
+                _load_vae_patcher, (vae_path, metadata, device))
         # One bound evidence line per actual load; the Studio backend
         # only claims effective FP32 when this line matches the
         # prompt's vae_name and node 3 executed.
         log.info(
-            "[AIStudioMossVAE] loaded vae_name=%s load_dtype=float32 "
-            "compute_dtype=float32", vae_name)
+            "[AIStudioMossVAE] loaded vae_name=%s load_dtype=float32",
+            vae_name)
         return (vae,)
 
 

@@ -71,6 +71,7 @@ class HeadlessComfyManager:
         self._attention_schema_cache: Optional[Dict[str, Any]] = None
         self._qwen_cache_schema_cache: Optional[Dict[str, Any]] = None
         self._moss_vae_schema_cache: Optional[Dict[str, Any]] = None
+        self._moss_vae_install_error: Optional[str] = None
         self._environment_cache: Optional[Dict[str, Any]] = None
 
     def is_ready(self) -> bool:
@@ -145,7 +146,11 @@ class HeadlessComfyManager:
                 # the legacy path, capability validation decides later.
                 try:
                     moss_vae.install_studio_node(self.comfy_dir)
+                    self._moss_vae_install_error = None
                 except (OSError, RuntimeError) as exc:
+                    # Fail closed: even if a stale node remains on
+                    # disk, this job must use the legacy loader.
+                    self._moss_vae_install_error = str(exc)
                     print(f"[MOSS-VAE] Studio node install failed: {exc}", flush=True)
             cli_flags = self.memory_manager.get_comfy_launch_flags(
                 engine_id=engine_id, moss_vae_loader=moss_vae_loader)
@@ -315,18 +320,10 @@ class HeadlessComfyManager:
                         argv = json.load(response)["system"]["argv"]
                 except (OSError, ValueError, KeyError, TypeError):
                     argv = []
-                explicit = moss_vae_loader == moss_vae.EXPLICIT_FP32
-                if explicit:
-                    # Validated Studio loader keeps MOSS FP32 under a
-                    # global FP16 (or FP32) daemon; BF16 global is not
-                    # the validated profile, keep the old guard.
-                    if "--bf16-vae" in argv:
-                        self.memory_manager.active_engine_id = self.active_engine_id
-                        raise RuntimeError(
-                            "MOSS explicit FP32 VAE loader is validated under "
-                            "--fp16-vae/--fp32-vae, not --bf16-vae. Check the "
-                            "external ComfyUI launch flags.")
-                elif "--fp32-vae" not in argv or "--fp16-vae" in argv or "--bf16-vae" in argv:
+                # Unmanaged daemon: mandatory legacy guard exactly
+                # as baseline. The opt-in node is never used here,
+                # even if its schema is available.
+                if "--fp32-vae" not in argv or "--fp16-vae" in argv or "--bf16-vae" in argv:
                     self.memory_manager.active_engine_id = self.active_engine_id
                     raise RuntimeError("MOSS needs --fp32-vae. Check the external ComfyUI launch flags.")
             if self._launched_cli_flags and desired_flags != self._launched_cli_flags:
@@ -467,8 +464,10 @@ class HeadlessComfyManager:
                 pass
         return schema
 
-    def moss_vae_schema(self) -> Dict[str, Any]:
+    def moss_vae_schema(self, force: bool = False) -> Dict[str, Any]:
         """Live /object_info capability of the Studio MOSS loader (cached)."""
+        if force:
+            self._moss_vae_schema_cache = None
         if self._moss_vae_schema_cache is not None:
             return self._moss_vae_schema_cache
         schema = {"node_available": False, "supported": False,
@@ -545,7 +544,18 @@ class HeadlessComfyManager:
                        moss_vae_loader=moss_loader_requested)
         check_cancelled()
         timer.mark("daemon_ready")
-        if moss_loader_requested == moss_vae.EXPLICIT_FP32:
+        if moss_loader_requested == moss_vae.EXPLICIT_FP32 and self._moss_vae_install_error:
+            moss_loader_fallback = (
+                f"Studio node install failed: {self._moss_vae_install_error}")
+            print(f"[MOSS-VAE] Fallback to legacy FP32 VAE: "
+                  f"{moss_loader_fallback}", flush=True)
+        elif moss_loader_requested == moss_vae.EXPLICIT_FP32 and not self._launched_cli_flags:
+            # Daemon was already running and not launched by Studio:
+            # unmanaged, mandatory legacy guard, no opt-in node.
+            moss_loader_fallback = "unmanaged daemon; legacy FP32 guard applies"
+            print(f"[MOSS-VAE] Fallback to legacy FP32 VAE: "
+                  f"{moss_loader_fallback}", flush=True)
+        elif moss_loader_requested == moss_vae.EXPLICIT_FP32:
             schema = self.moss_vae_schema()
             vae_name = ((workflow.get("3") or {}).get("inputs") or {}).get("vae_name")
             if not schema["supported"]:
@@ -571,9 +581,16 @@ class HeadlessComfyManager:
             # Prepare may have restarted the daemon (profile change or
             # legacy FP32 -> FP16); revalidate on the daemon that will
             # actually receive the prompt, still before submit.
-            schema = self.moss_vae_schema()
+            schema = self.moss_vae_schema(force=True)
+            vae_name = ((workflow.get("3") or {}).get("inputs") or {}).get("vae_name")
             if not schema["supported"]:
                 moss_loader_fallback = schema["reason"]
+            elif not isinstance(vae_name, str) or not vae_name:
+                moss_loader_fallback = "MOSS node 3 vae_name is not a valid string"
+            elif schema["vae_options"] and vae_name not in schema["vae_options"]:
+                moss_loader_fallback = (
+                    f"{vae_name!r} not offered by {moss_vae.NODE_CLASS} schema after restart")
+            if moss_loader_fallback:
                 moss_loader_configured = moss_vae.LEGACY
                 workflow = copy.deepcopy(workflow)
                 workflow["3"] = {"class_type": "VAELoader",
@@ -925,6 +942,7 @@ class HeadlessComfyManager:
                 if evidence["mismatch"]:
                     raise RuntimeError(evidence["mismatch"])
                 timings["vae_load_dtype_effective"] = evidence["load_dtype_effective"]
+                timings["vae_compute_dtype_configured"] = evidence["compute_dtype_configured"]
                 timings["vae_compute_dtype_effective"] = evidence["compute_dtype_effective"]
                 timings["vae_precision_effective"] = (
                     "float32" if evidence["load_dtype_effective"] == "float32" else None)
@@ -933,6 +951,8 @@ class HeadlessComfyManager:
                 if precision and precision != "float32":
                     raise RuntimeError(f"MOSS requested FP32 VAE but ComfyUI logged {precision}. Check daemon flags.")
                 timings["vae_load_dtype_effective"] = precision or "unverified"
-                timings["vae_compute_dtype_effective"] = precision or "unverified"
+                timings["vae_compute_dtype_configured"] = "float32"
+                # Load log does not prove decode compute dtype.
+                timings["vae_compute_dtype_effective"] = "unverified"
                 timings["vae_precision_effective"] = precision
         return output_bytes_list, timings

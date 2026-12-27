@@ -40,9 +40,13 @@ Any other value falls back to legacy with a recorded reason.
   (`folder_paths.get_full_path_or_raise`,
   `comfy.utils.load_torch_file(..., return_metadata=True)`, metadata
   intact) and differs only in `dtype=torch.float32`. It validates
-  FP32 parameters/buffers at load and registers a reload factory
-  (`patcher.cached_patcher_init`) carrying the same explicit dtype,
-  so offload/reload cannot fall back to global FP16.
+  FP32 parameters/buffers at load and registers a Studio-owned reload factory
+  (`patcher.cached_patcher_init`, upstream signature
+  `(vae_path, metadata, device, disable_dynamic=False)`) that rebuilds
+  `VAE(sd=sd, device=device, dtype=torch.float32, metadata=metadata)`
+  and revalidates FP32 state; dtype is never forwarded positionally
+  to a native factory (whose third positional is `device`), so
+  offload/reload cannot fall back to global FP16.
 - Backend policy (`core/moss_vae.py` + `core/backend.py`): live
   `/object_info/AIStudioMossFP32VAELoader` capability is validated
   **before submit** and before the FP32 global-flag guard is
@@ -50,14 +54,22 @@ Any other value falls back to legacy with a recorded reason.
   the submitted workflow; VAEDecode node 10, sampler, LoRA, presets,
   VAE override filename and upscale are untouched. The 19 default
   workflow graphs are unchanged.
-- Missing/unsupported node, schema mismatch, or an unpatchable graph
-  falls back to legacy `--fp32-vae` **before submit** (managed daemon
-  restarts; an unmanaged daemon is never killed and keeps the old
-  guard). A submitted prompt is never retried.
+- Missing/unsupported node, schema mismatch, install failure, or an
+  unpatchable graph falls back to legacy `--fp32-vae` **before
+  submit** (managed daemon restarts; an unmanaged daemon is never
+  killed, never uses the opt-in node, and keeps the mandatory legacy
+  guard). Schema and `vae_name` are rechecked fresh after any
+  prepare restart. Installer staging is a unique `tempfile.mkdtemp`
+  directory cleaned up only by its own invocation; marker symlinks
+  and foreign directories are refused and user folders never deleted.
+  A submitted prompt is never retried.
 - Metadata separates requested / configured / effective load dtype /
-  effective compute dtype / fallback reason. Effective FP32 is claimed
-  only with bound runtime evidence: node 3 executed in that prompt
-  plus the Studio loader log line for the exact `vae_name`. A cache
+  configured compute dtype / effective compute dtype / fallback
+  reason. The loader log proves load dtype only; compute is
+  configured FP32 but effective compute stays `unverified` without
+  decode-operation evidence. Effective load FP32 is claimed only
+  with bound runtime evidence: node 3 executed in that prompt plus
+  the Studio loader log line for the exact `vae_name`. A cache
   hit stays `unverified`; generic VAE log lines from other VAEs are
   not read as MOSS proof; a bound non-FP32 line rejects the job.
 
