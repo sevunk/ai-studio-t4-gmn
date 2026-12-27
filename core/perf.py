@@ -356,8 +356,15 @@ def parse_attention_schema(object_info: Any) -> Dict[str, Any]:
     required = ((node.get("input") or {}).get("required") or {}) if isinstance(node, dict) else {}
     attention = required.get("attention")
     options: List[str] = []
-    if isinstance(attention, (list, tuple)) and attention and isinstance(attention[0], (list, tuple)):
-        options = [str(o) for o in attention[0]]
+    if isinstance(attention, (list, tuple)) and attention:
+        if isinstance(attention[0], (list, tuple)):
+            # Legacy combo format: [[options...], {meta}]
+            options = [str(o) for o in attention[0]]
+        elif len(attention) > 1 and isinstance(attention[1], dict):
+            # Current io.Combo format: ["COMBO", {options: [...], ...}]
+            raw = attention[1].get("options")
+            if isinstance(raw, (list, tuple)):
+                options = [str(o) for o in raw]
     return {
         "node_available": bool(node),
         "options": options,

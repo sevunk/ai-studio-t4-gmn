@@ -184,6 +184,22 @@ class AttentionConfigTests(unittest.TestCase):
         self.assertFalse(schema["supports_comfy_kitchen"])
         self.assertFalse(perf.parse_attention_schema({})["node_available"])
         self.assertFalse(perf.parse_attention_schema(None)["node_available"])
+        # Current ComfyUI io.Combo payload (verified live on Colab T4,
+        # ComfyUI 0.50.0): ["COMBO", {options: [...]}] — not the legacy
+        # [[options], {}] shape. Parsing only the legacy shape made the
+        # CK variant always fall back despite an available INT8 kernel.
+        live = {"ModelAttentionBackend": {"input": {"required": {
+            "model": ["MODEL", {"tooltip": "The model to patch."}],
+            "attention": ["COMBO", {
+                "display_name": "backend",
+                "default": "pytorch attention",
+                "multiselect": False,
+                "options": ["pytorch attention", "comfy kitchen attention"]}]}}}}
+        schema = perf.parse_attention_schema(live)
+        self.assertTrue(schema["node_available"] and schema["has_model_input"])
+        self.assertEqual(schema["options"],
+                         ["pytorch attention", "comfy kitchen attention"])
+        self.assertTrue(schema["supports_comfy_kitchen"])
 
     def test_log_evidence_conservative(self):
         self.assertFalse(perf.attention_log_evidence(""))
