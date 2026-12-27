@@ -17,6 +17,11 @@ lost precision. That is exactly what this lab measures.
 Variants (identical settings except the flag and the node):
     A: daemon --fp32-vae, VAELoader -> VAEDecode            (baseline)
     B: daemon --fp16-vae, VAELoader -> VAEComputeDtype(fp32) -> VAEDecode
+    C: global --fp16-vae, lab-only explicit loader
+       ``comfy.sd.VAE(sd=sd, metadata=metadata, dtype=torch.float32)``
+       (P3A.1; in-process probe only, no permanent node, no monkey-patch
+       of the global flag). B already FAILED on T4 (weights rounded at
+       load); C is unproven until a separately approved T4 run.
 
 Method: fixed latents, never re-sampled. Fixtures are deterministic
 synthetic images encoded ONCE (in variant A) to .latent files in
@@ -59,6 +64,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -86,7 +92,15 @@ VARIANTS = {
     "a_fp32_vae": {"daemon_flag": "--fp32-vae", "compute_dtype_node": None},
     "b_fp16_vae_compute_fp32": {
         "daemon_flag": "--fp16-vae", "compute_dtype_node": "fp32"},
+    # C never runs as a daemon graph: no permanent custom node exists for
+    # the explicit loader, by design. It is exercised only by the
+    # in-process probe under a global FP16 VAE setting.
+    "c_fp16_vae_explicit_fp32_loader": {
+        "daemon_flag": "--fp16-vae", "compute_dtype_node": None,
+        "explicit_loader_dtype": "float32", "inprocess_only": True},
 }
+EXPECTED_FIXTURES = ("color_gradient", "texture_checker", "stress_noise")
+DECODE_NODE_ID = "4"
 
 
 def write_results_atomic(out_dir: Path, results: dict) -> Path:
@@ -405,12 +419,177 @@ def evaluate_gate(evidence: dict) -> dict:
                         "within A-vs-A-derived tolerance"]}
 
 
+def execution_evidence(history_entry: dict,
+                       decode_node: str = DECODE_NODE_ID) -> dict:
+    """Executed vs cached node IDs from a ComfyUI history entry.
+
+    A repeat that ComfyUI serves from its execution cache is not a
+    re-decode: A-vs-A repeatability and warm latency would be fiction.
+    """
+    status = (history_entry or {}).get("status") or {}
+    cached, executed = [], []
+    for message in status.get("messages") or []:
+        if not (isinstance(message, (list, tuple)) and len(message) == 2
+                and isinstance(message[1], dict)):
+            continue
+        kind, payload = message
+        nodes = [str(n) for n in payload.get("nodes") or []]
+        if kind == "execution_cached":
+            cached.extend(nodes)
+        elif kind in ("execution_success", "executed"):
+            executed.extend(nodes)
+    outputs = (history_entry or {}).get("outputs") or {}
+    return {
+        "cached_nodes": sorted(set(cached)),
+        "executed_nodes": sorted(set(executed)),
+        "decode_node": str(decode_node),
+        "decode_cached": str(decode_node) in cached,
+        # Output presence alone never proves execution; only an explicit
+        # executed record does. Absence of a cached record is recorded
+        # separately so old ComfyUI builds stay PENDING, not PASS.
+        "decode_executed": str(decode_node) in executed,
+        "has_outputs": bool(outputs),
+    }
+
+
+def require_decode_executed(evidence: dict) -> None:
+    if evidence.get("decode_cached"):
+        raise LabError(
+            "false cache hit: VAEDecode node "
+            f"{evidence.get('decode_node')} served from execution cache; "
+            "repeat is not a re-decode")
+    if not evidence.get("decode_executed"):
+        raise LabError(
+            "decode execution unproven: no executed record for VAEDecode "
+            f"node {evidence.get('decode_node')} in history status")
+
+
+def cache_disable_supported(comfy_dir: Path) -> bool:
+    """True when this ComfyUI build advertises --cache-none (lab-only)."""
+    for rel in ("comfy/cli_args.py", "main.py"):
+        try:
+            if "--cache-none" in (Path(comfy_dir) / rel).read_text(
+                    encoding="utf-8", errors="ignore"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def unique_save_prefix(variant: str, fixture: str, repeat: int) -> str:
+    return f"p3a_{variant}_{fixture}_r{repeat}_{uuid.uuid4().hex[:8]}"
+
+
+def compare_state_dicts(a_state: dict, b_state: dict) -> dict:
+    """All parameters AND buffers: names, shapes, dtypes, exact values.
+
+    Works with torch tensors and with CPU-test fakes exposing
+    ``dtype``/``shape``/``equal``. A buffer-only mismatch (e.g.
+    ``bn.running_mean`` rounded to FP16) is a mismatch, full stop.
+    """
+    a_keys, b_keys = set(a_state or {}), set(b_state or {})
+    mismatched, dtype_mismatched = [], []
+    for name in sorted(a_keys & b_keys):
+        a_t, b_t = a_state[name], b_state[name]
+        if str(getattr(a_t, "dtype", None)) != \
+                str(getattr(b_t, "dtype", None)):
+            dtype_mismatched.append(name)
+        equal = getattr(a_t, "equal", None)
+        try:
+            same = bool(equal(b_t)) if callable(equal) else a_t == b_t
+        except Exception:  # noqa: BLE001 - incomparable counts as mismatch
+            same = False
+        if list(getattr(a_t, "shape", []) or []) != \
+                list(getattr(b_t, "shape", []) or []) or not same:
+            mismatched.append(name)
+    return {
+        "a_count": len(a_keys), "b_count": len(b_keys),
+        "missing_in_b": sorted(a_keys - b_keys),
+        "extra_in_b": sorted(b_keys - a_keys),
+        "dtype_mismatched": dtype_mismatched,
+        "value_mismatched": mismatched,
+        "match": bool(a_keys) and a_keys == b_keys
+        and not dtype_mismatched and not mismatched,
+    }
+
+
+def evaluate_candidate_gate(evidence: dict) -> dict:
+    """Per-fixture gate for candidate C (and re-checks of B).
+
+    Every expected fixture is compared, not just the worst MAE.
+    Missing fixture, incomplete metrics or missing dtype evidence is
+    PENDING; NaN/Inf, max-error or MAE outside the unchanged
+    pre-registered tolerance, non-FP32 decode dtype, or any
+    parameter/buffer mismatch (at load, during decode, or after
+    reload) is FAIL.
+    """
+    if evidence.get("failures"):
+        return {"gate": "PENDING",
+                "reasons": [f"recorded failure: {f}"
+                            for f in evidence["failures"]]}
+    reasons = []
+    for key in ("checkpoint_match", "latent_match"):
+        if evidence.get(key) is not True:
+            reasons.append(f"{key} not proven")
+    dtype_ev = evidence.get("dtype_evidence") or {}
+    for key in ("a_decode_dtype", "candidate_decode_dtype",
+                "candidate_state_match", "candidate_state_match_during_decode",
+                "candidate_state_match_after_reload",
+                "reload_factory_preserves_dtype"):
+        if dtype_ev.get(key) is None:
+            reasons.append(f"{key} unobserved")
+    cand_dtype = str(dtype_ev.get("candidate_decode_dtype") or "")
+    if cand_dtype and not (cand_dtype.endswith("float32")
+                           or cand_dtype == "fp32"):
+        return {"gate": "FAIL",
+                "reasons": [f"candidate decode dtype is {cand_dtype}, "
+                            "not fp32"]}
+    for key in ("candidate_state_match",
+                "candidate_state_match_during_decode",
+                "candidate_state_match_after_reload",
+                "reload_factory_preserves_dtype"):
+        if dtype_ev.get(key) is False:
+            return {"gate": "FAIL",
+                    "reasons": [f"{key} is False (parameter/buffer or "
+                                "reload dtype mismatch vs A)"]}
+    fixtures = evidence.get("fixtures") or {}
+    per_fixture = {}
+    for name in EXPECTED_FIXTURES:
+        entry = fixtures.get(name)
+        if not entry:
+            reasons.append(f"fixture {name} missing")
+            continue
+        aa, ac = entry.get("aa_png"), entry.get("ac_png")
+        if not aa or not ac or "mae" not in aa or "max_abs" not in aa \
+                or "mae" not in ac or "max_abs" not in ac:
+            reasons.append(f"fixture {name} metrics incomplete")
+            continue
+        tol = derive_tolerance(aa, "png")
+        per_fixture[name] = {"tolerance": tol, "ac_png": ac}
+        nan_inf = ac.get("nan_inf") or {}
+        if any(nan_inf.values()):
+            return {"gate": "FAIL", "per_fixture": per_fixture,
+                    "reasons": [f"fixture {name} NaN/Inf: {nan_inf}"]}
+        if ac["mae"] > tol["mae"] or ac["max_abs"] > tol["max_abs"]:
+            return {"gate": "FAIL", "per_fixture": per_fixture,
+                    "reasons": [f"fixture {name} mae={ac['mae']} "
+                                f"max={ac['max_abs']} outside unchanged "
+                                f"pre-registered tolerance {tol}"]}
+    if reasons:
+        return {"gate": "PENDING", "per_fixture": per_fixture,
+                "reasons": reasons}
+    return {"gate": "PASS", "per_fixture": per_fixture,
+            "reasons": ["all fixtures within tolerance, FP32 decode "
+                        "observed, all parameters/buffers match A at "
+                        "load, during decode and after reload"]}
+
+
 # --------------------------------------------------------------------------
 # Isolated daemon (own port/log/PID; identical flags except VAE flag)
 # --------------------------------------------------------------------------
 
-def daemon_flags(variant: str, port: int):
-    return [
+def daemon_flags(variant: str, port: int, disable_cache: bool = False):
+    flags = [
         "--port", str(port),
         "--reserve-vram", "0.4",
         VARIANTS[variant]["daemon_flag"],
@@ -418,6 +597,10 @@ def daemon_flags(variant: str, port: int):
         "--preview-method", "none",
         "--disable-auto-launch",
     ]
+    if disable_cache:
+        # Lab daemon only; production daemon flags are untouched.
+        flags.append("--cache-none")
+    return flags
 
 
 class IsolatedDaemon:
@@ -438,8 +621,10 @@ class IsolatedDaemon:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
         log = (self.out_dir / f"daemon_{self.variant}.log").open("ab")
+        self.cache_disabled = cache_disable_supported(self.comfy_dir)
         argv = [sys.executable, str(self.comfy_dir / "main.py"),
-                *daemon_flags(self.variant, self.port)]
+                *daemon_flags(self.variant, self.port,
+                              disable_cache=self.cache_disabled)]
         self.process = self._popen(
             argv, cwd=str(self.comfy_dir), stdout=log,
             stderr=subprocess.STDOUT)
@@ -522,76 +707,184 @@ def output_files(history_entry: dict, key: str):
 # In-process probe (benchmark process only; float + dtype evidence)
 # --------------------------------------------------------------------------
 
+def explicit_fp32_vae_factory(comfy_sd, torch, sd, metadata=None):
+    """Candidate C loader (lab-only): explicit dtype at construction.
+
+    Mirrors the approved form ``comfy.sd.VAE(sd=sd, metadata=metadata,
+    dtype=torch.float32)`` at ComfyUI rev 3640a9fa, where ``VAE.__init__``
+    accepts ``dtype``. The reload factory is this same callable: a
+    reload/offload cycle must reconstruct through it, never through a
+    bare ``VAE(sd=sd)`` that would fall back to the global FP16 setting.
+    """
+    return comfy_sd.VAE(sd=dict(sd), metadata=metadata,
+                        dtype=torch.float32)
+
+
+def _state_snapshot(vae):
+    return {n: t.detach().cpu().clone()
+            for n, t in vae.first_stage_model.state_dict().items()}
+
+
+def _dtype_hist(state):
+    hist = {}
+    for tensor in state.values():
+        hist[str(tensor.dtype)] = hist.get(str(tensor.dtype), 0) + 1
+    return hist
+
+
+def _decode_observed(torch, vae, samples):
+    """Decode while observing parameter dtype inside the forward pass."""
+    observed = {}
+
+    def hook(module, _inputs, _output):
+        for name, param in module.named_parameters(recurse=False):
+            observed.setdefault("first_param", name)
+            observed["first_param_dtype_during_decode"] = str(param.dtype)
+            break
+
+    handles = [m.register_forward_hook(hook)
+               for m in vae.first_stage_model.modules()
+               if any(True for _ in m.parameters(recurse=False))]
+    try:
+        with torch.no_grad():
+            image = vae.decode(samples.clone())
+    finally:
+        for handle in handles:
+            handle.remove()
+    observed["hook_fired"] = bool(observed)
+    return image, observed
+
+
 def probe_inprocess(vae_path: Path, latent_path: Path,
                     comfy_dir: Path = COMFY_DIR) -> dict:
-    """Decode one fixed latent both ways inside this process.
+    """Decode one fixed latent A/B/C inside this process.
 
-    Records requested/configured/loader/observed decode/storage dtypes
-    and effective-weight equality. Importing ComfyUI here is diagnostic
-    only; production code paths are untouched. Any import/runtime
-    failure is recorded as unavailable evidence, never invented.
+    A: explicit FP32 (global FP32 equivalent). B: FP16 load then
+    compute-FP32 clone (known FAIL). C: explicit FP32 loader under a
+    global FP16 setting, plus a reload through the same factory.
+    Records all-parameter+buffer state equality vs A at load, during
+    decode (forward hook) and after reload. Actual dtype evidence
+    only; log lines and output dtype alone prove nothing.
     """
     try:
         sys.path.insert(0, str(comfy_dir))
         import torch
         from comfy import sd as comfy_sd
+        from safetensors import safe_open
         from safetensors.torch import load_file
     except Exception as exc:  # noqa: BLE001 - evidence, not a crash
         return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
     try:
         sd = load_file(str(vae_path))
+        with safe_open(str(vae_path), framework="pt") as handle:
+            metadata = handle.metadata()
         latent = load_file(str(latent_path))
         samples = latent.get("latent_tensor", latent.get("samples"))
         if samples is None:
             return {"available": False,
                     "error": f"no latent tensor in {latent_path.name}: "
                              f"{sorted(latent)}"}
-        results = {}
-        for label, dtype in (("a_fp32", torch.float32),
-                             ("b_fp16_then_compute_fp32", torch.float16)):
-            vae = comfy_sd.VAE(sd=dict(sd), dtype=dtype)
-            if label.startswith("b_"):
-                vae = vae.clone()
-                vae.vae_dtype = torch.float32
-                vae.patcher.set_model_compute_dtype(torch.float32)
-            storage = {}
-            for name, param in vae.first_stage_model.named_parameters():
-                storage[str(param.dtype)] = storage.get(
-                    str(param.dtype), 0) + 1
-            buffers = {}
-            for name, buf in vae.first_stage_model.named_buffers():
-                if any(t in name.lower()
-                       for t in ("norm", "bn", "running")):
-                    buffers[name] = str(buf.dtype)
-            with torch.no_grad():
-                image = vae.decode(samples.clone())
-            results[label] = {
-                "requested_dtype": str(dtype),
+        builders = {
+            "a_fp32": lambda: comfy_sd.VAE(
+                sd=dict(sd), metadata=metadata, dtype=torch.float32),
+            "b_fp16_then_compute_fp32": lambda: _b_clone(
+                comfy_sd, torch, sd, metadata),
+            "c_explicit_fp32_loader": lambda: explicit_fp32_vae_factory(
+                comfy_sd, torch, sd, metadata),
+        }
+        results, states = {}, {}
+        for label, build in builders.items():
+            vae = build()
+            state_at_load = _state_snapshot(vae)
+            image, observed = _decode_observed(torch, vae, samples)
+            state_during = _state_snapshot(vae)
+            entry = {
                 "configured_vae_dtype": str(getattr(vae, "vae_dtype", None)),
-                "patcher_class": type(vae.patcher).__name__,
-                "weight_storage_dtypes": storage,
-                "normalization_buffer_dtypes": buffers,
+                "patcher_class": type(getattr(vae, "patcher", None)).__name__,
+                "state_dtype_histogram": _dtype_hist(state_at_load),
+                "normalization_buffer_dtypes": {
+                    n: str(t.dtype) for n, t in state_at_load.items()
+                    if any(tok in n.lower()
+                           for tok in ("norm", "bn", "running"))},
+                "observed_during_decode": observed,
                 "decode_output_dtype": str(image.dtype),
                 "float": image.detach().cpu().float().numpy(),
-                "weights": {n: p.detach().cpu().float()
-                            for n, p in
-                            vae.first_stage_model.named_parameters()},
             }
-        a, b = results["a_fp32"], results["b_fp16_then_compute_fp32"]
-        weights_match = all(
-            torch.equal(a["weights"][n], b["weights"][n])
-            for n in a["weights"] if n in b["weights"]) and \
-            set(a["weights"]) == set(b["weights"])
-        float_metrics = compare_arrays(
-            a["float"][0], b["float"][0]) if a["float"].shape == \
-            b["float"].shape else None
+            if label.startswith("c_"):
+                # Reload/offload cycle: drop the instance, reconstruct
+                # only through the explicit factory, decode again.
+                del vae
+                reloaded = explicit_fp32_vae_factory(
+                    comfy_sd, torch, sd, metadata)
+                state_reload = _state_snapshot(reloaded)
+                image2, observed2 = _decode_observed(
+                    torch, reloaded, samples)
+                entry["reload"] = {
+                    "factory": "explicit_fp32_vae_factory",
+                    "configured_vae_dtype": str(
+                        getattr(reloaded, "vae_dtype", None)),
+                    "state_dtype_histogram": _dtype_hist(state_reload),
+                    "observed_during_decode": observed2,
+                    "decode_output_dtype": str(image2.dtype),
+                    "float": image2.detach().cpu().float().numpy(),
+                }
+                states[label + "_after_reload"] = state_reload
+            results[label] = entry
+            states[label] = state_at_load
+            states[label + "_during_decode"] = state_during
+        a_state = states["a_fp32"]
+        comparisons = {}
+        for label in ("b_fp16_then_compute_fp32", "c_explicit_fp32_loader"):
+            comparisons[label] = {
+                "state_vs_a": compare_state_dicts(a_state, states[label]),
+                "state_during_decode_vs_a": compare_state_dicts(
+                    a_state, states[label + "_during_decode"]),
+                "float_metrics_vs_a": compare_arrays(
+                    results["a_fp32"]["float"][0],
+                    results[label]["float"][0]),
+            }
+        comparisons["c_explicit_fp32_loader"]["state_after_reload_vs_a"] = \
+            compare_state_dicts(
+                a_state, states["c_explicit_fp32_loader_after_reload"])
+        comparisons["c_explicit_fp32_loader"]["float_metrics_reload_vs_a"] = \
+            compare_arrays(results["a_fp32"]["float"][0],
+                           results["c_explicit_fp32_loader"]
+                           ["reload"]["float"][0])
+        reload_hist = results["c_explicit_fp32_loader"]["reload"][
+            "state_dtype_histogram"]
+        preserves = bool(reload_hist) and set(reload_hist) <= {
+            "torch.float32", "torch.int64"}
         for entry in results.values():
-            entry.pop("float"), entry.pop("weights")
-        return {"available": True, "variants": results,
-                "effective_weights_match_a": bool(weights_match),
-                "float_metrics": float_metrics}
+            entry.pop("float", None)
+            if "reload" in entry:
+                entry["reload"].pop("float", None)
+        return {
+            "available": True, "variants": results,
+            "comparisons": comparisons,
+            "effective_weights_match_a": comparisons[
+                "b_fp16_then_compute_fp32"]["state_vs_a"]["match"],
+            "c_state_match_a": comparisons[
+                "c_explicit_fp32_loader"]["state_vs_a"]["match"],
+            "c_state_match_during_decode": comparisons[
+                "c_explicit_fp32_loader"]
+                ["state_during_decode_vs_a"]["match"],
+            "c_state_match_after_reload": comparisons[
+                "c_explicit_fp32_loader"]
+                ["state_after_reload_vs_a"]["match"],
+            "reload_factory_preserves_dtype": preserves,
+            "float_metrics": comparisons[
+                "b_fp16_then_compute_fp32"]["float_metrics_vs_a"],
+        }
     except Exception as exc:  # noqa: BLE001
         return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _b_clone(comfy_sd, torch, sd, metadata):
+    vae = comfy_sd.VAE(sd=dict(sd), metadata=metadata,
+                       dtype=torch.float16).clone()
+    vae.vae_dtype = torch.float32
+    vae.patcher.set_model_compute_dtype(torch.float32)
+    return vae
 
 
 # --------------------------------------------------------------------------
@@ -664,7 +957,7 @@ def run_lab(args) -> dict:
                 for rep in range(args.repeats):
                     results["decodes"].append(_decode_once(
                         daemon, "a_fp32_vae", name, latent_name,
-                        output_dir, out_dir, cold=(rep == 0)))
+                        output_dir, out_dir, cold=(rep == 0), repeat=rep))
                     write_results_atomic(out_dir, results)
         finally:
             daemon.stop()
@@ -684,45 +977,63 @@ def run_lab(args) -> dict:
                 for rep in range(args.repeats):
                     results["decodes"].append(_decode_once(
                         daemon, "b_fp16_vae_compute_fp32", name,
-                        latent_name, output_dir, out_dir, cold=(rep == 0)))
+                        latent_name, output_dir, out_dir, cold=(rep == 0),
+                        repeat=rep))
                     write_results_atomic(out_dir, results)
         finally:
             daemon.stop()
         if args.probe_inprocess:
-            first = next(iter(latent_files.values()))[1]
-            results["probe"] = probe_inprocess(vae_path, first, comfy_dir)
+            # Every fixture, identical latent files; C lives here.
+            results["probes"] = {}
+            for name, (_, latent_path) in latent_files.items():
+                if sha256_file(latent_path) != \
+                        results["fixtures"][name]["latent_sha256"]:
+                    raise LabError(f"latent {name} changed before probe")
+                results["probes"][name] = probe_inprocess(
+                    vae_path, latent_path, comfy_dir)
+            results["probe"] = next(iter(results["probes"].values()), {})
         results["comparison"] = _compare_decodes(results, out_dir)
         results["gate"] = evaluate_gate(_gate_evidence(results))
+        results["gate_c"] = evaluate_candidate_gate(
+            _candidate_gate_evidence(results))
     except (LabError, OSError) as exc:
         results["failures"].append(f"{type(exc).__name__}: {exc}")
         results["gate"] = evaluate_gate(_gate_evidence(results))
+        results["gate_c"] = evaluate_candidate_gate(
+            _candidate_gate_evidence(results))
     write_results_atomic(out_dir, results)
     return results
 
 
 def _decode_once(daemon, variant, fixture, latent_name, output_dir,
-                 out_dir, cold):
+                 out_dir, cold, repeat=0):
     sampler = perf.ResourceSampler()
     sampler.start()
     started = time.monotonic()
     try:
         entry = daemon.run_graph(build_decode_graph(
             latent_name, variant,
-            save_prefix=f"p3a_{variant}_{fixture}"))
+            save_prefix=unique_save_prefix(variant, fixture, repeat)))
     finally:
         resources = sampler.stop()
     elapsed = time.monotonic() - started
+    evidence = execution_evidence(entry)
+    # Every repeat, including A-vs-A, must be a real re-decode.
+    require_decode_executed(evidence)
     images = output_files(entry, "images")
     if not images:
         raise LabError(f"decode {variant}/{fixture}: no image output")
     src = output_dir / images[0].get("subfolder", "") / images[0]["filename"]
     data = src.read_bytes()
-    dest = out_dir / f"{variant}_{fixture}_{images[0]['filename']}"
+    dest = out_dir / f"{variant}_{fixture}_r{repeat}_{images[0]['filename']}"
     dest.write_bytes(data)
     return {
         "variant": variant, "fixture": fixture, "cold": cold,
+        "phase": "cold" if cold else "warm", "repeat": repeat,
         "latency_s": elapsed, "png": dest.name,
         "png_sha256": hashlib.sha256(data).hexdigest(),
+        "execution": evidence,
+        "cache_disabled": bool(getattr(daemon, "cache_disabled", False)),
         "resources": resources,
     }
 
@@ -777,6 +1088,55 @@ def _gate_evidence(results):
         "aa_png": worst_aa, "ab_png": worst_ab,
         "failures": results.get("failures") or [],
     }
+
+
+def _candidate_gate_evidence(results):
+    """Gate-C evidence: per-fixture PNG parity + probe dtype/state proof.
+
+    PNG parity for C comes from float probe metrics converted to PNG
+    units only when the probe ran; otherwise fixtures stay incomplete
+    and the gate is PENDING. Float MAE/max are scaled by 255, the same
+    units as the pre-registered PNG floors; tolerance unchanged.
+    """
+    probes = results.get("probes") or {}
+    comparison = results.get("comparison") or {}
+    fixtures = {}
+    for name in EXPECTED_FIXTURES:
+        aa = (comparison.get(name) or {}).get("aa_png")
+        probe = probes.get(name) or {}
+        metrics = ((probe.get("comparisons") or {})
+                   .get("c_explicit_fp32_loader") or {}).get(
+                       "float_metrics_vs_a")
+        ac = None
+        if metrics:
+            ac = {"mae": metrics["mae"] * 255.0,
+                  "max_abs": metrics["max_abs"] * 255.0,
+                  "nan_inf": metrics.get("nan_inf") or {}}
+        fixtures[name] = {"aa_png": aa, "ac_png": ac}
+    first = next((p for p in probes.values() if p.get("available")), {})
+    variants = first.get("variants") or {}
+    return {
+        "checkpoint_match": bool(results.get("vae_sha256")),
+        "latent_match": bool(results.get("fixtures"))
+        and not results.get("failures"),
+        "dtype_evidence": {
+            "a_decode_dtype": (variants.get("a_fp32") or {}).get(
+                "decode_output_dtype"),
+            "candidate_decode_dtype": (
+                variants.get("c_explicit_fp32_loader") or {}).get(
+                    "decode_output_dtype"),
+            "candidate_state_match": first.get("c_state_match_a"),
+            "candidate_state_match_during_decode": first.get(
+                "c_state_match_during_decode"),
+            "candidate_state_match_after_reload": first.get(
+                "c_state_match_after_reload"),
+            "reload_factory_preserves_dtype": first.get(
+                "reload_factory_preserves_dtype"),
+        },
+        "fixtures": fixtures,
+        "failures": results.get("failures") or [],
+    }
+
 
 
 def main(argv=None) -> int:

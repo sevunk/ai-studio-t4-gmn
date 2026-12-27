@@ -233,5 +233,173 @@ class DaemonTests(unittest.TestCase):
         self.assertFalse(result["available"])
 
 
+class _FakeTensor:
+    def __init__(self, dtype, values, shape=None):
+        self.dtype = dtype
+        self.values = tuple(values)
+        self.shape = shape if shape is not None else [len(values)]
+
+    def equal(self, other):
+        return self.values == other.values
+
+
+def _candidate_evidence(**overrides):
+    fixtures = {name: {
+        "aa_png": {"mae": 0.0, "max_abs": 0.0, "nan_inf": {}},
+        "ac_png": {"mae": 0.5, "max_abs": 2.0,
+                   "nan_inf": {"a_nan": 0, "b_nan": 0}}}
+        for name in lab.EXPECTED_FIXTURES}
+    ev = {
+        "checkpoint_match": True, "latent_match": True,
+        "dtype_evidence": {
+            "a_decode_dtype": "torch.float32",
+            "candidate_decode_dtype": "torch.float32",
+            "candidate_state_match": True,
+            "candidate_state_match_during_decode": True,
+            "candidate_state_match_after_reload": True,
+            "reload_factory_preserves_dtype": True},
+        "fixtures": fixtures, "failures": [],
+    }
+    ev.update(overrides)
+    return ev
+
+
+class P3A1Tests(unittest.TestCase):
+    def test_candidate_c_variant_explicit_loader_inprocess_only(self):
+        cfg = lab.VARIANTS["c_fp16_vae_explicit_fp32_loader"]
+        self.assertEqual(cfg["daemon_flag"], "--fp16-vae")
+        self.assertEqual(cfg["explicit_loader_dtype"], "float32")
+        self.assertTrue(cfg["inprocess_only"])
+        self.assertIsNone(cfg["compute_dtype_node"])
+
+    def test_explicit_factory_passes_dtype_and_metadata(self):
+        calls = {}
+
+        class FakeVAE:
+            def __init__(self, sd=None, metadata=None, dtype=None):
+                calls.update(sd=sd, metadata=metadata, dtype=dtype)
+
+        comfy_sd = mock.Mock(VAE=FakeVAE)
+        torch = mock.Mock(float32="torch.float32")
+        lab.explicit_fp32_vae_factory(
+            comfy_sd, torch, {"w": 1}, {"format": "pt"})
+        self.assertEqual(calls["dtype"], "torch.float32")
+        self.assertEqual(calls["metadata"], {"format": "pt"})
+        self.assertEqual(calls["sd"], {"w": 1})
+
+    def test_false_cache_hit_rejected(self):
+        entry = {"status": {"messages": [
+            ["execution_cached", {"nodes": ["1", "2", "4"]}]]},
+            "outputs": {"5": {"images": []}}}
+        evidence = lab.execution_evidence(entry)
+        self.assertTrue(evidence["decode_cached"])
+        with self.assertRaisesRegex(lab.LabError, "false cache hit"):
+            lab.require_decode_executed(evidence)
+
+    def test_unproven_execution_rejected_not_assumed(self):
+        evidence = lab.execution_evidence(
+            {"status": {"messages": []}, "outputs": {"5": {}}})
+        self.assertFalse(evidence["decode_executed"])
+        with self.assertRaisesRegex(lab.LabError, "unproven"):
+            lab.require_decode_executed(evidence)
+
+    def test_executed_decode_accepted(self):
+        entry = {"status": {"messages": [
+            ["execution_cached", {"nodes": ["1"]}],
+            ["execution_success", {"nodes": ["2", "4", "5"]}]]},
+            "outputs": {"5": {}}}
+        lab.require_decode_executed(lab.execution_evidence(entry))
+
+    def test_unique_output_names_per_repeat(self):
+        names = {lab.unique_save_prefix("a_fp32_vae", "f", r)
+                 for r in range(3)}
+        self.assertEqual(len(names), 3)
+        self.assertNotEqual(lab.unique_save_prefix("a", "f", 0),
+                            lab.unique_save_prefix("a", "f", 0))
+
+    def test_cache_disable_flag_only_when_supported(self):
+        self.assertNotIn("--cache-none", lab.daemon_flags("a_fp32_vae", 9))
+        self.assertIn("--cache-none",
+                      lab.daemon_flags("a_fp32_vae", 9, disable_cache=True))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "comfy").mkdir()
+            (root / "comfy" / "cli_args.py").write_text(
+                "parser.add_argument('--cache-none')")
+            self.assertTrue(lab.cache_disable_supported(root))
+            self.assertFalse(lab.cache_disable_supported(root / "nope"))
+
+    def test_buffer_only_mismatch_detected(self):
+        a = {"decoder.conv.weight": _FakeTensor("torch.float32", [1.0]),
+             "bn.running_mean": _FakeTensor("torch.float32", [0.5])}
+        b = {"decoder.conv.weight": _FakeTensor("torch.float32", [1.0]),
+             "bn.running_mean": _FakeTensor("torch.float16", [0.5])}
+        result = lab.compare_state_dicts(a, b)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["dtype_mismatched"], ["bn.running_mean"])
+
+    def test_state_value_and_missing_mismatch(self):
+        a = {"w": _FakeTensor("torch.float32", [1.0]),
+             "bn.running_var": _FakeTensor("torch.float32", [2.0])}
+        b = {"w": _FakeTensor("torch.float32", [1.5])}
+        result = lab.compare_state_dicts(a, b)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["missing_in_b"], ["bn.running_var"])
+        self.assertIn("w", result["value_mismatched"])
+
+    def test_candidate_gate_pass_all_fixtures(self):
+        self.assertEqual(
+            lab.evaluate_candidate_gate(_candidate_evidence())["gate"],
+            "PASS")
+
+    def test_missing_fixture_pending(self):
+        ev = _candidate_evidence()
+        del ev["fixtures"]["stress_noise"]
+        result = lab.evaluate_candidate_gate(ev)
+        self.assertEqual(result["gate"], "PENDING")
+        self.assertTrue(any("stress_noise" in r for r in result["reasons"]))
+
+    def test_incomplete_metrics_pending(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["color_gradient"]["ac_png"] = None
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_missing_dtype_evidence_pending(self):
+        ev = _candidate_evidence()
+        ev["dtype_evidence"]["candidate_state_match_after_reload"] = None
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_reload_dtype_loss_fails(self):
+        ev = _candidate_evidence()
+        ev["dtype_evidence"]["reload_factory_preserves_dtype"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_buffer_mismatch_during_decode_fails(self):
+        ev = _candidate_evidence()
+        ev["dtype_evidence"][
+            "candidate_state_match_during_decode"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_max_error_one_fixture_fails_even_if_mae_ok(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["texture_checker"]["ac_png"] = {
+            "mae": 0.1, "max_abs": 99.0, "nan_inf": {}}
+        result = lab.evaluate_candidate_gate(ev)
+        self.assertEqual(result["gate"], "FAIL")
+        self.assertTrue(any("texture_checker" in r
+                            for r in result["reasons"]))
+
+    def test_nan_inf_one_fixture_fails(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["stress_noise"]["ac_png"]["nan_inf"] = {"b_inf": 1}
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_tolerance_unchanged_floors(self):
+        tol = lab.derive_tolerance({"mae": 0.0, "max_abs": 0.0}, "png")
+        self.assertEqual((tol["mae"], tol["max_abs"]), (1.0, 4.0))
+
+
 if __name__ == "__main__":
     unittest.main()

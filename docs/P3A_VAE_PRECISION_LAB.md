@@ -93,3 +93,38 @@ python tools/p3a_vae_precision_lab.py \
 Record compute-unit balance before/after, download the raw evidence
 (`results.json`, paired PNGs, daemon logs) before ending the session,
 stop the session and verify none remains.
+
+## P3A.1 — explicit-loader candidate C (CPU stage, gate PENDING)
+
+B failed on T4 as recorded above; that result stands. P3A.1 adds
+candidate **C**: global `--fp16-vae` with a lab-only explicit loader
+`comfy.sd.VAE(sd=sd, metadata=metadata, dtype=torch.float32)`
+(`VAE.__init__` accepts `dtype` at ComfyUI rev `3640a9fa`,
+`comfy/sd.py` L752). C runs only in the in-process probe — no
+permanent custom node, no monkey-patching the global flag, production
+MOSS stays FP32 with the current restart behavior. The reload factory
+is the same explicit callable; a reload/offload cycle must reconstruct
+through it, never through a bare `VAE(sd=sd)` that would fall back to
+the global FP16 setting.
+
+Benchmark-validity fixes, pre-registered before any C measurement:
+
+- Lab daemon gets `--cache-none` when the ComfyUI build advertises it;
+  regardless, every repeat must carry an explicit executed record for
+  the VAEDecode node in history status. A cached decode (false cache
+  hit) or unproven execution aborts the comparison — A-vs-A must truly
+  re-decode. Unique output prefix per repeat; cold (first) separated
+  from warm repeats; C reload decode recorded separately.
+- All parameters **and buffers** are compared against A (names,
+  shapes, dtypes, exact values) at load, during decode (forward-hook
+  observation) and after reload. A buffer-only mismatch such as
+  `bn.running_mean` in FP16 is a FAIL. Actual dtype evidence only;
+  log lines or output dtype prove nothing.
+- Every fixture is gated individually, not just the worst MAE.
+  Missing fixture, incomplete metrics or missing dtype evidence is
+  PENDING; NaN/Inf, MAE or max error outside the unchanged
+  pre-registered tolerance (PNG floors MAE 1.0 / max 4.0) is FAIL.
+- Identical checkpoint and latent files (SHA-256) for A, B and C.
+
+CPU stage only: candidate C is **unproven** until a separately
+approved Colab T4 run. No P3B, no merge before Rao/Belki review.
