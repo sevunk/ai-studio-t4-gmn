@@ -7,6 +7,7 @@ Menyalakan Headless ComfyUI Backend dan meluncurkan Fooocus-Style Gradio Studio.
 
 import argparse
 import inspect
+import ipaddress
 import os
 import secrets
 import socket
@@ -52,9 +53,39 @@ def resolve_launch_auth(share: bool, auth: bool, username: str,
     return (username, pwd), generated
 
 
+def is_loopback_host(host: str) -> bool:
+    name = (host or "").strip().lower().strip("[]")
+    if name in ("localhost", ""):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def resolve_launch_binding(host: Optional[str], share: bool, auth: bool,
+                           username: str, password: str
+                           ) -> Tuple[str, Optional[Tuple[str, str]], bool]:
+    """Resolve (bind_host, auth_tuple, generated_password).
+
+    Local-only without auth truly binds loopback (127.0.0.1) by default.
+    A non-loopback bind or a public share link always requires auth:
+    authentication is forced on (generated password if none was given)
+    rather than exposing an unauthenticated server beyond loopback.
+    """
+    bind_host = (host or "").strip() or "127.0.0.1"
+    needs_auth = share or auth or not is_loopback_host(bind_host)
+    if not needs_auth:
+        return bind_host, None, False
+    generated = not password.strip()
+    pwd = password.strip() or secrets.token_urlsafe(10)
+    return bind_host, (username, pwd), generated
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch Unified Multi-Engine AI Studio (T4 Edition)")
-    parser.add_argument("--host", type=str, default="0.0.0.0", help="Host Gradio (default: 0.0.0.0)")
+    parser.add_argument("--host", type=str, default=None,
+                        help="Host Gradio (default: 127.0.0.1; non-loopback requires auth)")
     parser.add_argument("--port", type=int, default=7860, help="Starting Gradio port (default: 7860)")
     parser.add_argument("--comfy-port", type=int, default=8188, help="Headless ComfyUI port (default: 8188)")
     parser.add_argument("--share", action="store_true", default=True, help="Enable public link gradio.live")
@@ -98,8 +129,8 @@ def main() -> None:
     queued_demo = demo.queue(default_concurrency_limit=8)
 
     gradio_port = find_free_port(args.port)
-    auth_tuple, generated_pwd = resolve_launch_auth(
-        args.share, args.auth, args.username,
+    bind_host, auth_tuple, generated_pwd = resolve_launch_binding(
+        args.host, args.share, args.auth, args.username,
         args.password or os.environ.get("STUDIO_PASSWORD", ""))
     if auth_tuple:
         print("=" * 68, flush=True)
@@ -109,7 +140,7 @@ def main() -> None:
         print("=" * 68, flush=True)
 
     launch_kwargs: Dict[str, Any] = {
-        "server_name": args.host,
+        "server_name": bind_host,
         "server_port": gradio_port,
         "share": args.share,
         "auth": auth_tuple,

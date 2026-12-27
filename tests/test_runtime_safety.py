@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from core.backend import HeadlessComfyManager
-from core.downloader import UniversalDownloader
+from core.downloader import UniversalDownloader, _source_identity
 
 
 class StartupTests(unittest.TestCase):
@@ -64,6 +64,11 @@ class DiskTests(unittest.TestCase):
         self.response.iter_content.return_value = [b"complete"]
 
     def download(self, url="https://example.invalid/model.gguf"):
+        # The seeded partial belongs to this source (sidecar-bound), so it
+        # may resume; the existing final file is never overwritten and a
+        # successful download publishes as model__2.gguf.
+        if self.part.exists():
+            self.dl._write_sidecar(self.part, _source_identity(url))
         return self.dl.download_custom_url(url, "unet")[0]
 
     def intact(self):
@@ -87,7 +92,10 @@ class DiskTests(unittest.TestCase):
 
         self.space.return_value.free = 2**30
         self.dl._run_cmd.side_effect = resume
-        self.assertEqual(self.download().read_bytes(), b"complete")
+        published = self.download()
+        self.assertEqual(published.name, "model__2.gguf")
+        self.assertEqual(published.read_bytes(), b"complete")
+        self.assertEqual(self.dest.read_bytes(), b"original")
         self.get.assert_not_called()
 
     def test_stream_aborted_then_success_preserves_partial(self):

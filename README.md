@@ -78,7 +78,7 @@ Open **Advanced settings > Memory profile** to choose how ComfyUI manages memory
 
 Manual profile selections remain active until you select Auto again. ComfyUI restarts when its required launch flags change, including switching between MOSS's FP32 VAE and the other engines' FP16 VAE. The service requests ComfyUI memory cleanup and uses a native C++ helper for local heap trimming and model-file cache advice; this is not a guarantee of memory release in the separate ComfyUI process. Actual memory usage depends on the model, resolution and settings.
 
-The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Face or HTTP fallback when needed. It checks for incomplete files and HTML error responses before accepting downloaded weights.
+The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Face or HTTP fallback when needed. It checks for incomplete files and HTML error responses before accepting downloaded weights. Custom downloads never overwrite an existing file unless overwrite is explicitly enabled; otherwise the new file is saved as `name__2.ext`. Partial (`.part`) files are resumed only for the same source they were started from. Keep provider tokens in Colab Secrets or the token fields — URLs containing an embedded token are rejected. Local launches bind `127.0.0.1` by default; a public share link or a non-loopback host always requires authentication.
 
 ## Compatibility and troubleshooting
 
