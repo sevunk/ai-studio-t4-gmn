@@ -1,5 +1,6 @@
 """Regresi antrean, memori, dan protokol ComfyUI tanpa GPU atau bobot model."""
 import inspect
+import itertools
 import io
 import json
 import shutil
@@ -591,14 +592,14 @@ class SocketTests(unittest.TestCase):
 
     def test_11_no_repost_on_unknown_status(self):
         self.backend._fetch_history_entry.return_value = {}
-        with patch("core.backend.time.time", side_effect=range(0, 6000, 500)):
+        with patch("core.backend.time.monotonic", side_effect=itertools.count(0, 500)):
             with self.assertRaises(TimeoutError):
                 self.run_job("", "", "")
         self.backend.start.assert_not_called()
 
     def test_11_terminal_error_on_timeout(self):
         self.backend._fetch_history_entry.return_value = {"status": {"status_str": "error", "messages": ["OOM"]}}
-        with patch("core.backend.time.time", side_effect=range(0, 300, 21)):
+        with patch("core.backend.time.monotonic", side_effect=itertools.count(0, 21)):
             with self.assertRaisesRegex(RuntimeError, "OOM"):
                 self.run_job(websocket.WebSocketTimeoutException())
 

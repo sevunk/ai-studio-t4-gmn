@@ -130,6 +130,16 @@ class GalleryManager:
         json_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         return mp4_dst, jpg_dst, json_path
 
+    def update_metadata(self, json_path: Path, updates: Dict[str, Any]) -> None:
+        """Merge late-measured fields (gallery save, end-to-end) into a record."""
+        try:
+            record = json.loads(Path(json_path).read_text(encoding="utf-8"))
+            record.update(updates)
+            Path(json_path).write_text(
+                json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
     def list_items(self) -> Tuple[List[Tuple[str, str]], List[str], str]:
         """
         Mengembalikan:
@@ -228,7 +238,7 @@ class GalleryManager:
             "| :--- | :--- |",
             f"| **File & Waktu** | `{meta.get('file_name', '-')}` · `{meta.get('timestamp', '-')}` |",
             f"| **Engine Utama** | **{meta.get('engine_display', meta.get('engine_id', '-'))}** |",
-            f"| **Waktu Render** | **{meta.get('total_elapsed_sec', meta.get('elapsed_sec', '-'))} detik** (T1: `{meta.get('t_stage1', '-')}s`, T2: `{meta.get('t_stage2', '-')}s`, T3: `{meta.get('t_stage3', '-')}s`) |",
+            f"| **Waktu Render** | **{meta.get('total_elapsed_sec', meta.get('elapsed_sec', '-'))} detik** (T1: `{meta.get('t_stage1') if meta.get('t_stage1') is not None else 'n/a'}`, T2: `{meta.get('t_stage2') if meta.get('t_stage2') is not None else 'n/a'}`, T3: `{meta.get('t_stage3') if meta.get('t_stage3') is not None else 'n/a'}`) |",
             f"| **Diffusion / UNet** | `{meta.get('unet_name', '-')}` |",
             f"| **Text Encoder & VAE** | `{meta.get('clip_name', '-')}` / `{meta.get('vae_name', '-')}` |",
             f"| **Resolusi & Seed** | `{meta.get('width', '-')} × {meta.get('height', '-')}` · **Seed:** `{meta.get('seed', '-')}` |",
