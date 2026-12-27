@@ -51,6 +51,7 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import socket
 import statistics
 import struct
@@ -487,8 +488,13 @@ class IsolatedDaemon:
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/prompt", data=body,
             headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30.0) as resp:
-            prompt_id = json.loads(resp.read().decode())["prompt_id"]
+        try:
+            with urllib.request.urlopen(req, timeout=30.0) as resp:
+                prompt_id = json.loads(resp.read().decode())["prompt_id"]
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")[:2000]
+            raise LabError(
+                f"prompt rejected HTTP {exc.code}: {body}") from exc
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             history = self._get(f"/history/{prompt_id}")
@@ -639,6 +645,13 @@ def run_lab(args) -> dict:
                 latent_name = saved[0]["filename"]
                 latent_path = output_dir / saved[0].get("subfolder", "") \
                     / latent_name
+                # SaveLatent writes to output/ but LoadLatent only
+                # accepts files under input/; stage an identical copy
+                # (SHA verified below and again before variant B).
+                staged = input_dir / latent_name
+                if staged.resolve() != latent_path.resolve():
+                    shutil.copyfile(latent_path, staged)
+                latent_path = staged
                 latent_files[name] = (latent_name, latent_path)
                 results["fixtures"][name] = {
                     "image": img_name, "latent": latent_name,
