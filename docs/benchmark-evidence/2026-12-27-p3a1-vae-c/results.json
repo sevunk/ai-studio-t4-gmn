@@ -1,0 +1,5628 @@
+{
+  "lab": "p3a_vae_precision_parity",
+  "comfyui_rev_expected": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+  "vae_file": "flux2-vae.safetensors",
+  "vae_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+  "vae_header": {
+    "tensor_count": 251,
+    "dtype_histogram": {
+      "I64": 1,
+      "F32": 250
+    },
+    "metadata": {},
+    "normalization_buffers": {
+      "bn.num_batches_tracked": {
+        "dtype": "I64",
+        "shape": []
+      },
+      "bn.running_mean": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "bn.running_var": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.mid.attn_1.norm.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.attn_1.norm.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.norm_out.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.norm_out.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.0.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.0.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.1.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.1.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.1.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.2.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.0.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.attn_1.norm.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.attn_1.norm.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.norm_out.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.norm_out.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      }
+    }
+  },
+  "sizes": [
+    768
+  ],
+  "repeats": 3,
+  "variants": {
+    "a_fp32_vae": {
+      "daemon_flag": "--fp32-vae",
+      "compute_dtype_node": null
+    },
+    "b_fp16_vae_compute_fp32": {
+      "daemon_flag": "--fp16-vae",
+      "compute_dtype_node": "fp32"
+    },
+    "c_fp16_vae_explicit_fp32_loader": {
+      "daemon_flag": "--fp16-vae",
+      "compute_dtype_node": null,
+      "explicit_loader_dtype": "float32",
+      "inprocess_only": true
+    }
+  },
+  "fixtures": {
+    "color_gradient": {
+      "image": "p3a_color_gradient_768.png",
+      "latent": "p3a_latent_color_gradient_768_00002_.latent",
+      "latent_sha256": "3f7b67c7d40833a85efbff7648523eaa7efb1f05e91c9c96819af3f4910076b0",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    },
+    "texture_checker": {
+      "image": "p3a_texture_checker_768.png",
+      "latent": "p3a_latent_texture_checker_768_00002_.latent",
+      "latent_sha256": "fc2519031cb5d65f83a926246c9389154f1b6aff8769d3727ffa5147a1ca81f4",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    },
+    "stress_noise": {
+      "image": "p3a_stress_noise_768.png",
+      "latent": "p3a_latent_stress_noise_768_00002_.latent",
+      "latent_sha256": "b7e48cc4096d38b07ca8b107911209622beac8be365f2112b0f8c781fac0c96d",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    }
+  },
+  "decodes": [
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.0247764180001013,
+      "png": "a_fp32_vae_color_gradient_r0_p3a_a_fp32_vae_color_gradient_r0_dd75e3e7_00001_.png",
+      "png_sha256": "3b88909b6735a9bfff24665a357c867a1595768233aae26d61e334d735235964",
+      "execution": {
+        "prompt_id": "607608de-03d5-4eaf-9ed8-1a652a09f178",
+        "client_id": "46237d47d426451da715b33ee1c84279",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.333,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.423,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.021130188000143,
+      "png": "a_fp32_vae_color_gradient_r1_p3a_a_fp32_vae_color_gradient_r1_bf0d2c3a_00001_.png",
+      "png_sha256": "560db77957271f565e0d0b24217ffe6cbd7398f9465fa711b1cc6a7a8941b574",
+      "execution": {
+        "prompt_id": "140ad13b-22f9-4175-b639-71b7a64d65a9",
+        "client_id": "b19af2904d264589bfecfb248271be9b",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.592,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.704,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 1.513116428000103,
+      "png": "a_fp32_vae_color_gradient_r2_p3a_a_fp32_vae_color_gradient_r2_a36af6fd_00001_.png",
+      "png_sha256": "5120d2d80b9b909ef7dc03743fd053a0be96272f4b4e59588b70fbf2b784f232",
+      "execution": {
+        "prompt_id": "f0f9c2a7-e1b9-4d70-9293-0f64a7548bf2",
+        "client_id": "d123d3306c2947a38ad9bb5371ec2f28",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.591,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.423,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.0790747859998646,
+      "png": "a_fp32_vae_texture_checker_r0_p3a_a_fp32_vae_texture_checker_r0_9cb247d6_00001_.png",
+      "png_sha256": "90d16e452cb0fca171bd9f6db5aa797eefc08bd1779c799d570dde35751e5ecf",
+      "execution": {
+        "prompt_id": "627de465-273d-40c8-bf3b-dc37f6a19c1e",
+        "client_id": "22546fa5ded847d68c7d8568c3b0838e",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.582,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.704,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.019318827999996,
+      "png": "a_fp32_vae_texture_checker_r1_p3a_a_fp32_vae_texture_checker_r1_dfd7a49a_00001_.png",
+      "png_sha256": "64e4873f9ce2082fd42ee429768a9dcacbaeb4a1394695045977fee5d99b28e4",
+      "execution": {
+        "prompt_id": "eb87b5b7-8d86-4968-8132-b74ccd1b5bf3",
+        "client_id": "41f4a045317946f596e649a74fab7824",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.397,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.423,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 2.0130275409999285,
+      "png": "a_fp32_vae_texture_checker_r2_p3a_a_fp32_vae_texture_checker_r2_fb3fc37f_00001_.png",
+      "png_sha256": "0125495f0e397c55166f6165231979fbbeabcd7a4a88c7c151dc7e98ec256f32",
+      "execution": {
+        "prompt_id": "cd7d8233-c0c2-4106-8cab-989bc2ffb32e",
+        "client_id": "9811418cb8364541a174ca3c7e860b70",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.577,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.017,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.018141384999808,
+      "png": "a_fp32_vae_stress_noise_r0_p3a_a_fp32_vae_stress_noise_r0_8b66342a_00001_.png",
+      "png_sha256": "d2306476b89bdd34bed9a8eb2afafd4a5b225d973c8b0677d3daea7c05bafd2c",
+      "execution": {
+        "prompt_id": "432628d8-ab29-4651-9ab7-d04e4ad37caf",
+        "client_id": "e4ed1b08a36e4201829384464dd4d800",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.572,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.704,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.0225927290000527,
+      "png": "a_fp32_vae_stress_noise_r1_p3a_a_fp32_vae_stress_noise_r1_2afa25d1_00001_.png",
+      "png_sha256": "10e90b879fded01d04c3bf741168edffc81ef59f525ca1e298c198601db38563",
+      "execution": {
+        "prompt_id": "ded31d27-e370-4d12-ba9a-c37c6f8608ea",
+        "client_id": "ea0f58cf44534a3e828b5d91861ff079",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.847,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.985,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 2.126769817999957,
+      "png": "a_fp32_vae_stress_noise_r2_p3a_a_fp32_vae_stress_noise_r2_cd7137b7_00001_.png",
+      "png_sha256": "deab2f76ad73de162f76041fd162304fa05a08c29606301f5e10662d2ac927ba",
+      "execution": {
+        "prompt_id": "62d9ea56-3485-4d8c-9a27-0e547e7a2a4e",
+        "client_id": "292d657c2b32432895d9162602e72257",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.837,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.704,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.6863633099999333,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_r0_p3a_b_fp16_vae_compute_fp32_color_gradient_r0_c608a036_00001_.png",
+      "png_sha256": "9c09a62a7681b78cc1d61f55a32332eacc5c69e8cf73a012d48c39331ab913f9",
+      "execution": {
+        "prompt_id": "316d9ca8-2b06-4889-8521-316e1b167b93",
+        "client_id": "85e393ad7c5e439d90c778ad6f6af3e4",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 5,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 5,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.318,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.298,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.022858309999947,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_r1_p3a_b_fp16_vae_compute_fp32_color_gradient_r1_01a04e5e_00001_.png",
+      "png_sha256": "c55cd8f7f1dbd3d6c638599011bcba63601b0b58376ca57394bd52c07f229e09",
+      "execution": {
+        "prompt_id": "3a598614-fcfc-42a5-b41f-74204b2e1205",
+        "client_id": "791ff7e4ba624b4f83371df1b3c5574a",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.383,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.298,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 2.0178054769999108,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_r2_p3a_b_fp16_vae_compute_fp32_color_gradient_r2_a313b9cd_00001_.png",
+      "png_sha256": "ea04af25e7ffb7825c7f2123d655c860c7032062873dd413e3d42d67bfb71346",
+      "execution": {
+        "prompt_id": "ff68362b-bb8d-4661-b68c-34235f569394",
+        "client_id": "de1ccfb90bd34bd094a2de057041942b",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.425,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.329,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.0123567220000496,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_r0_p3a_b_fp16_vae_compute_fp32_texture_checker_r0_cfd2c37c_00001_.png",
+      "png_sha256": "650d508b41669bab351c263975669d3c9b8be32a7775ed930095a07e5ffa0ad5",
+      "execution": {
+        "prompt_id": "3608602d-9e06-4a1b-ab36-115d1dd1d969",
+        "client_id": "21c5718f1a51499db60d5e69b74266af",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.722,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.454,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.014248105999968,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_r1_p3a_b_fp16_vae_compute_fp32_texture_checker_r1_b2456504_00001_.png",
+      "png_sha256": "d718471bcce507e326f19971f47d5be56b91c1c295238ea00e8f6cee1194fcaf",
+      "execution": {
+        "prompt_id": "928047dd-7928-4906-8384-aa8879e21017",
+        "client_id": "9f0b74f0b7a6466fb09d424e03ce15e0",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.999,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.642,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 2.117124820000072,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_r2_p3a_b_fp16_vae_compute_fp32_texture_checker_r2_80de7240_00001_.png",
+      "png_sha256": "bcdb629d665c147d3cd8a56576bdf3dda732d9327c2cedac1802b9a7df400605",
+      "execution": {
+        "prompt_id": "5da9f86c-cec6-4e4f-8e35-01e5971977ae",
+        "client_id": "4abd612cffd14862871c8e00434da772",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.996,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.454,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": true,
+      "phase": "cold",
+      "repeat": 0,
+      "latency_s": 2.024464375999969,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_r0_p3a_b_fp16_vae_compute_fp32_stress_noise_r0_edf47b9e_00001_.png",
+      "png_sha256": "9e9ec81a3d7aa3e54f440b7f32d1447f402d6e4262a0539af8a6050c5093f9df",
+      "execution": {
+        "prompt_id": "d0fff77f-bbce-4709-b484-0acdffae4f88",
+        "client_id": "7e20634061434205872e67d7d7ecd4fd",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.528,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.298,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 1,
+      "latency_s": 2.021740235999914,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_r1_p3a_b_fp16_vae_compute_fp32_stress_noise_r1_9d7bbf0a_00001_.png",
+      "png_sha256": "b12c5a818343b29c2f443cb538c20453a0d2f814d947c4dbed9f87f8952a8762",
+      "execution": {
+        "prompt_id": "3c8235af-4248-48ce-96df-325b2c61a374",
+        "client_id": "1c7a0f580975441aa2be2bdd1b5b41af",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.523,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.329,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": false,
+      "phase": "warm",
+      "repeat": 2,
+      "latency_s": 2.015165779000199,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_r2_p3a_b_fp16_vae_compute_fp32_stress_noise_r2_2eb64b97_00001_.png",
+      "png_sha256": "c48f4e78ab38e88fa6d88661f595bfc41317edcc65499ab2d91999f062ea969e",
+      "execution": {
+        "prompt_id": "2fd05490-8539-43e0-a674-3ad355b812f9",
+        "client_id": "2b796d83c11d4bd3875a99c6fe84e214",
+        "ws_bound_to_client": true,
+        "executing_nodes": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "executed_nodes": [
+          "5"
+        ],
+        "cached_nodes": [],
+        "cached_message_seen": true,
+        "cache_negative": true,
+        "cache_disabled": true,
+        "terminal_success": true,
+        "terminal_error": false,
+        "decode_node": "4",
+        "decode_cached": false,
+        "decode_executed": true,
+        "has_outputs": true
+      },
+      "cache_disabled": true,
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 4,
+        "coverage": {
+          "pids": [
+            7192
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 4,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.766,
+          "rss_gib": 0.048,
+          "cgroup_gib": 1.322,
+          "vram_used_gib": 2.454,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    }
+  ],
+  "failures": [],
+  "gate": {
+    "gate": "FAIL",
+    "tolerance": {
+      "kind": "png",
+      "mae": 1.0,
+      "max_abs": 4.0,
+      "derived_from": "a_vs_a_repeatability",
+      "factor": 4.0
+    },
+    "reasons": [
+      "B effective weights differ from A (loader rounded before upcast)"
+    ]
+  },
+  "notes": [
+    "Synthetic decode parity only; real MOSS end-to-end visual quality requires separate P3B validation.",
+    "No daemon-transition speedup is claimed by P3A."
+  ],
+  "daemon_a_argv": [
+    "/content/ai-studio/ComfyUI/main.py",
+    "--port",
+    "57045",
+    "--reserve-vram",
+    "0.4",
+    "--fp32-vae",
+    "--use-pytorch-cross-attention",
+    "--preview-method",
+    "none",
+    "--disable-auto-launch",
+    "--cache-none"
+  ],
+  "daemon_b_argv": [
+    "/content/ai-studio/ComfyUI/main.py",
+    "--port",
+    "49693",
+    "--reserve-vram",
+    "0.4",
+    "--fp16-vae",
+    "--use-pytorch-cross-attention",
+    "--preview-method",
+    "none",
+    "--disable-auto-launch",
+    "--cache-none"
+  ],
+  "vae_compute_dtype_schema": {
+    "node_available": true,
+    "has_vae_input": true,
+    "dtype_options": [
+      "default",
+      "fp32",
+      "fp16",
+      "bf16"
+    ],
+    "supports_fp32": true
+  },
+  "probe": {
+    "available": true,
+    "workers": {
+      "a": {
+        "role": "a",
+        "global_flag": "--fp32-vae",
+        "available": true,
+        "args_parsing_enabled": true,
+        "parsed_fp32_vae": true,
+        "parsed_fp16_vae": false,
+        "global_vae_dtype": "torch.float32",
+        "checkpoint_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+        "reload_factory_registered": false,
+        "arrays_file": "worker_a.npz",
+        "stdout_tail": "",
+        "returncode": 0
+      },
+      "c": {
+        "role": "c",
+        "global_flag": "--fp16-vae",
+        "available": true,
+        "args_parsing_enabled": true,
+        "parsed_fp32_vae": false,
+        "parsed_fp16_vae": true,
+        "global_vae_dtype": "torch.float16",
+        "checkpoint_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+        "reload_factory_registered": true,
+        "arrays_file": "worker_c.npz",
+        "stdout_tail": "",
+        "returncode": 0
+      }
+    },
+    "fixtures": {
+      "color_gradient": {
+        "latent_sha256_a_worker": "3f7b67c7d40833a85efbff7648523eaa7efb1f05e91c9c96819af3f4910076b0",
+        "latent_sha256_c_worker": "3f7b67c7d40833a85efbff7648523eaa7efb1f05e91c9c96819af3f4910076b0",
+        "latent_shape": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "latent_shape_c_worker": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "aa_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ]
+          }
+        ],
+        "ac_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.0012443235243968015,
+                  "b_mean": -0.0012443235243968015
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.004163709563374912,
+                  "b_mean": 0.004163709563374912
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.00965569834313366,
+                  "b_mean": -0.00965569834313366
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.0012443235243968015,
+                  "b_mean": -0.0012443235243968015
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.004163709563374912,
+                  "b_mean": 0.004163709563374912
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.00965569834313366,
+                  "b_mean": -0.00965569834313366
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.499456392461626
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016976171375265
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951721390952015
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.0012443235243968015,
+                  "b_mean": -0.0012443235243968015
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.004163709563374912,
+                  "b_mean": 0.004163709563374912
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.00965569834313366,
+                  "b_mean": -0.00965569834313366
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "ac_post_reload": {
+          "units": "float_post_clamp_scaled_255_not_png",
+          "mae": 0.0,
+          "max_abs": 0.0,
+          "rmse": 0.0,
+          "psnr_db": null,
+          "shape": [
+            768,
+            768,
+            3
+          ],
+          "shape_match": true,
+          "nan_inf": {
+            "a_nan": 0,
+            "a_inf": 0,
+            "b_nan": 0,
+            "b_inf": 0
+          },
+          "channel_stats": [
+            {
+              "channel": 0,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.499456392461626,
+              "b_mean": 0.499456392461626
+            },
+            {
+              "channel": 1,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.5016976171375265,
+              "b_mean": 0.5016976171375265
+            },
+            {
+              "channel": 2,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.4951721390952015,
+              "b_mean": 0.4951721390952015
+            }
+          ]
+        },
+        "b_metrics": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.009300424079962491,
+            "max_abs": 0.040939003229141235,
+            "rmse": 0.011511865281962535,
+            "psnr_db": 86.90788963646432,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 2.5570697491477607e-05,
+                "max_abs": 9.441375732421875e-05,
+                "a_mean": 0.499456392461626,
+                "b_mean": 0.4994689863997842
+              },
+              {
+                "channel": 1,
+                "mae": 2.782002704609315e-05,
+                "max_abs": 9.289383888244629e-05,
+                "a_mean": 0.5016976171375265,
+                "b_mean": 0.5016948421159921
+              },
+              {
+                "channel": 2,
+                "mae": 5.602602934434092e-05,
+                "max_abs": 0.00016054511070251465,
+                "a_mean": 0.4951721390952015,
+                "b_mean": 0.4951175239387137
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 7.447783733014633e-05,
+              "rmse": 9.142916220268899e-05,
+              "max_abs": 0.00032107532024383545,
+              "psnr_db": 81.43689713662599,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 5.21554054984108e-05,
+                  "max_abs": 0.0002130270004272461,
+                  "a_mean": -0.0012443235243968015,
+                  "b_mean": -0.0012195010416671754
+                },
+                {
+                  "channel": 1,
+                  "mae": 5.9225244645707185e-05,
+                  "max_abs": 0.00018578767776489258,
+                  "a_mean": 0.004163709563374912,
+                  "b_mean": 0.004161744769027741
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.000112052861846321,
+                  "max_abs": 0.00032107532024383545,
+                  "a_mean": -0.00965569834313366,
+                  "b_mean": -0.009764927860368842
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "state_checks": {
+          "at_load": true,
+          "during_decode": true,
+          "during_post_reload_decode": true,
+          "after_reload": true
+        },
+        "state_comparisons": {
+          "c_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [],
+            "shape_mismatched": [],
+            "value_mismatched": [],
+            "match": true
+          },
+          "b_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "shape_mismatched": [],
+            "value_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "match": false
+          }
+        },
+        "b_state_match": false,
+        "a_input_dtype": "torch.float32",
+        "candidate_input_dtype": "torch.float32",
+        "a_decode_dtype": "torch.float32",
+        "candidate_decode_dtype": "torch.float32",
+        "candidate_post_reload_decode_dtype": "torch.float32",
+        "candidate_post_reload_input_dtype": "torch.float32",
+        "candidate_post_reload_first_param_dtype": "torch.float32",
+        "a_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "candidate_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "tiling": {
+          "a_decode_tiled_calls": 0,
+          "candidate_decode_tiled_calls": 0
+        },
+        "unload_reload": {
+          "unload_api": "comfy.model_management.unload_all_models",
+          "devices_before_unload": [
+            "cuda:0"
+          ],
+          "devices_after_unload": [
+            "cpu"
+          ],
+          "devices_after_reload_decode": [
+            "cuda:0"
+          ],
+          "patcher_id_before_unload": 137133607365968,
+          "patcher_id_after_reload": 137133607365968,
+          "same_patcher_object": true,
+          "loaded_before_unload": true,
+          "loaded_after_unload": false,
+          "loaded_after_reload_decode": true,
+          "loaded_size_before_unload": 336185492,
+          "loaded_size_after_unload": 0,
+          "loaded_size_after_reload_decode": 336185492
+        },
+        "variants": {
+          "a_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          },
+          "b_fp16_then_compute_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float16": 250,
+              "torch.int64": 1
+            }
+          },
+          "c_explicit_fp32_loader": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          }
+        }
+      },
+      "texture_checker": {
+        "latent_sha256_a_worker": "fc2519031cb5d65f83a926246c9389154f1b6aff8769d3727ffa5147a1ca81f4",
+        "latent_sha256_c_worker": "fc2519031cb5d65f83a926246c9389154f1b6aff8769d3727ffa5147a1ca81f4",
+        "latent_shape": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "latent_shape_c_worker": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "aa_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ]
+          }
+        ],
+        "ac_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.028959174423335635,
+                  "b_mean": 0.028959174423335635
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.01274393898699581,
+                  "b_mean": -0.01274393898699581
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.006964374158211544,
+                  "b_mean": -0.006964374158211544
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.028959174423335635,
+                  "b_mean": 0.028959174423335635
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.01274393898699581,
+                  "b_mean": -0.01274393898699581
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.006964374158211544,
+                  "b_mean": -0.006964374158211544
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106352592395322
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.4939200724513992
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.4962404946138829
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.028959174423335635,
+                  "b_mean": 0.028959174423335635
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.01274393898699581,
+                  "b_mean": -0.01274393898699581
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.006964374158211544,
+                  "b_mean": -0.006964374158211544
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "ac_post_reload": {
+          "units": "float_post_clamp_scaled_255_not_png",
+          "mae": 0.0,
+          "max_abs": 0.0,
+          "rmse": 0.0,
+          "psnr_db": null,
+          "shape": [
+            768,
+            768,
+            3
+          ],
+          "shape_match": true,
+          "nan_inf": {
+            "a_nan": 0,
+            "a_inf": 0,
+            "b_nan": 0,
+            "b_inf": 0
+          },
+          "channel_stats": [
+            {
+              "channel": 0,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.5106352592395322,
+              "b_mean": 0.5106352592395322
+            },
+            {
+              "channel": 1,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.4939200724513992,
+              "b_mean": 0.4939200724513992
+            },
+            {
+              "channel": 2,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.4962404946138829,
+              "b_mean": 0.4962404946138829
+            }
+          ]
+        },
+        "b_metrics": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.02444936983718233,
+            "max_abs": 0.2515465021133423,
+            "rmse": 0.033025394562419694,
+            "psnr_db": 77.75384330989223,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 6.6289309314824e-05,
+                "max_abs": 0.000968247652053833,
+                "a_mean": 0.5106352592395322,
+                "b_mean": 0.5106588580289705
+              },
+              {
+                "channel": 1,
+                "mae": 0.0001059787416327001,
+                "max_abs": 0.0007235407829284668,
+                "a_mean": 0.4939200724513992,
+                "b_mean": 0.49400264030747265
+              },
+              {
+                "channel": 2,
+                "mae": 0.00011537159419579741,
+                "max_abs": 0.0009864568710327148,
+                "a_mean": 0.4962404946138829,
+                "b_mean": 0.49633009430610603
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.00021240726827766434,
+              "rmse": 0.00026919685789759365,
+              "max_abs": 0.0019728541374206543,
+              "psnr_db": 74.39200650838232,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.00018517760723016054,
+                  "max_abs": 0.0019364655017852783,
+                  "a_mean": 0.028959174423335635,
+                  "b_mean": 0.02902952949934148
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0002198366470535815,
+                  "max_abs": 0.0014470815658569336,
+                  "a_mean": -0.01274393898699581,
+                  "b_mean": -0.012571006357446556
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.00023220755054925094,
+                  "max_abs": 0.0019728541374206543,
+                  "a_mean": -0.006964374158211544,
+                  "b_mean": -0.006784726619228663
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "state_checks": {
+          "at_load": true,
+          "during_decode": true,
+          "during_post_reload_decode": true,
+          "after_reload": true
+        },
+        "state_comparisons": {
+          "c_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [],
+            "shape_mismatched": [],
+            "value_mismatched": [],
+            "match": true
+          },
+          "b_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "shape_mismatched": [],
+            "value_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "match": false
+          }
+        },
+        "b_state_match": false,
+        "a_input_dtype": "torch.float32",
+        "candidate_input_dtype": "torch.float32",
+        "a_decode_dtype": "torch.float32",
+        "candidate_decode_dtype": "torch.float32",
+        "candidate_post_reload_decode_dtype": "torch.float32",
+        "candidate_post_reload_input_dtype": "torch.float32",
+        "candidate_post_reload_first_param_dtype": "torch.float32",
+        "a_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "candidate_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "tiling": {
+          "a_decode_tiled_calls": 0,
+          "candidate_decode_tiled_calls": 0
+        },
+        "unload_reload": {
+          "unload_api": "comfy.model_management.unload_all_models",
+          "devices_before_unload": [
+            "cuda:0"
+          ],
+          "devices_after_unload": [
+            "cpu"
+          ],
+          "devices_after_reload_decode": [
+            "cuda:0"
+          ],
+          "patcher_id_before_unload": 137133543044304,
+          "patcher_id_after_reload": 137133543044304,
+          "same_patcher_object": true,
+          "loaded_before_unload": true,
+          "loaded_after_unload": false,
+          "loaded_after_reload_decode": true,
+          "loaded_size_before_unload": 336185492,
+          "loaded_size_after_unload": 0,
+          "loaded_size_after_reload_decode": 336185492
+        },
+        "variants": {
+          "a_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          },
+          "b_fp16_then_compute_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float16": 250,
+              "torch.int64": 1
+            }
+          },
+          "c_explicit_fp32_loader": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          }
+        }
+      },
+      "stress_noise": {
+        "latent_sha256_a_worker": "b7e48cc4096d38b07ca8b107911209622beac8be365f2112b0f8c781fac0c96d",
+        "latent_sha256_c_worker": "b7e48cc4096d38b07ca8b107911209622beac8be365f2112b0f8c781fac0c96d",
+        "latent_shape": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "latent_shape_c_worker": [
+          1,
+          128,
+          48,
+          48
+        ],
+        "aa_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ]
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ]
+          }
+        ],
+        "ac_repeats": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.021247108322410294,
+                  "b_mean": -0.021247108322410294
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.03502132091323221,
+                  "b_mean": 0.03502132091323221
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.00195339294845493,
+                  "b_mean": 0.00195339294845493
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.021247108322410294,
+                  "b_mean": -0.021247108322410294
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.03502132091323221,
+                  "b_mean": 0.03502132091323221
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.00195339294845493,
+                  "b_mean": 0.00195339294845493
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          },
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "psnr_db": null,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916669637940079
+              },
+              {
+                "channel": 1,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.5167362325831972
+              },
+              {
+                "channel": 2,
+                "mae": 0.0,
+                "max_abs": 0.0,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49846919488704267
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0,
+              "rmse": 0.0,
+              "max_abs": 0.0,
+              "psnr_db": null,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": -0.021247108322410294,
+                  "b_mean": -0.021247108322410294
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.03502132091323221,
+                  "b_mean": 0.03502132091323221
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0,
+                  "max_abs": 0.0,
+                  "a_mean": 0.00195339294845493,
+                  "b_mean": 0.00195339294845493
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "ac_post_reload": {
+          "units": "float_post_clamp_scaled_255_not_png",
+          "mae": 0.0,
+          "max_abs": 0.0,
+          "rmse": 0.0,
+          "psnr_db": null,
+          "shape": [
+            768,
+            768,
+            3
+          ],
+          "shape_match": true,
+          "nan_inf": {
+            "a_nan": 0,
+            "a_inf": 0,
+            "b_nan": 0,
+            "b_inf": 0
+          },
+          "channel_stats": [
+            {
+              "channel": 0,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.4916669637940079,
+              "b_mean": 0.4916669637940079
+            },
+            {
+              "channel": 1,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.5167362325831972,
+              "b_mean": 0.5167362325831972
+            },
+            {
+              "channel": 2,
+              "mae": 0.0,
+              "max_abs": 0.0,
+              "a_mean": 0.49846919488704267,
+              "b_mean": 0.49846919488704267
+            }
+          ]
+        },
+        "b_metrics": [
+          {
+            "units": "float_post_clamp_scaled_255_not_png",
+            "mae": 0.05226864446512991,
+            "max_abs": 1.2164971232414246,
+            "rmse": 0.07136684387205794,
+            "psnr_db": 71.06087378990809,
+            "shape": [
+              768,
+              768,
+              3
+            ],
+            "shape_match": true,
+            "nan_inf": {
+              "a_nan": 0,
+              "a_inf": 0,
+              "b_nan": 0,
+              "b_inf": 0
+            },
+            "channel_stats": [
+              {
+                "channel": 0,
+                "mae": 0.00020913079399381077,
+                "max_abs": 0.0035997629165649414,
+                "a_mean": 0.4916669637940079,
+                "b_mean": 0.4916439120968587
+              },
+              {
+                "channel": 1,
+                "mae": 0.00019150950295928246,
+                "max_abs": 0.0047705769538879395,
+                "a_mean": 0.5167362325831972,
+                "b_mean": 0.516701908520948
+              },
+              {
+                "channel": 2,
+                "mae": 0.00021428493204843512,
+                "max_abs": 0.0039694905281066895,
+                "a_mean": 0.49846919488704267,
+                "b_mean": 0.49842559876520276
+              }
+            ],
+            "pre_clamp_raw": {
+              "shape": [
+                768,
+                768,
+                3
+              ],
+              "mae": 0.0004219297794256618,
+              "rmse": 0.0005721306012721896,
+              "max_abs": 0.009541153907775879,
+              "psnr_db": 73.92422312835461,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "mae": 0.00043306302282728224,
+                  "max_abs": 0.007199525833129883,
+                  "a_mean": -0.021247108322410294,
+                  "b_mean": -0.021290731711152786
+                },
+                {
+                  "channel": 1,
+                  "mae": 0.0003880557776941234,
+                  "max_abs": 0.009541153907775879,
+                  "a_mean": 0.03502132091323221,
+                  "b_mean": 0.03495360299547201
+                },
+                {
+                  "channel": 2,
+                  "mae": 0.0004446705377555797,
+                  "max_abs": 0.007938988506793976,
+                  "a_mean": 0.00195339294845493,
+                  "b_mean": 0.0018647395433038444
+                }
+              ],
+              "nan_inf": {
+                "a_nan": 0,
+                "a_inf": 0,
+                "b_nan": 0,
+                "b_inf": 0
+              }
+            }
+          }
+        ],
+        "state_checks": {
+          "at_load": true,
+          "during_decode": true,
+          "during_post_reload_decode": true,
+          "after_reload": true
+        },
+        "state_comparisons": {
+          "c_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [],
+            "shape_mismatched": [],
+            "value_mismatched": [],
+            "match": true
+          },
+          "b_at_load": {
+            "a_count": 251,
+            "b_count": 251,
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "dtype_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "shape_mismatched": [],
+            "value_mismatched": [
+              "bn.running_mean",
+              "bn.running_var",
+              "decoder.conv_in.bias",
+              "decoder.conv_in.weight",
+              "decoder.conv_out.bias",
+              "decoder.conv_out.weight",
+              "decoder.mid.attn_1.k.bias",
+              "decoder.mid.attn_1.k.weight",
+              "decoder.mid.attn_1.norm.bias",
+              "decoder.mid.attn_1.norm.weight",
+              "decoder.mid.attn_1.proj_out.bias",
+              "decoder.mid.attn_1.proj_out.weight",
+              "decoder.mid.attn_1.q.bias",
+              "decoder.mid.attn_1.q.weight",
+              "decoder.mid.attn_1.v.bias",
+              "decoder.mid.attn_1.v.weight",
+              "decoder.mid.block_1.conv1.bias",
+              "decoder.mid.block_1.conv1.weight",
+              "decoder.mid.block_1.conv2.bias",
+              "decoder.mid.block_1.conv2.weight",
+              "decoder.mid.block_1.norm1.bias",
+              "decoder.mid.block_1.norm1.weight",
+              "decoder.mid.block_1.norm2.bias",
+              "decoder.mid.block_1.norm2.weight",
+              "decoder.mid.block_2.conv1.bias",
+              "decoder.mid.block_2.conv1.weight",
+              "decoder.mid.block_2.conv2.bias",
+              "decoder.mid.block_2.conv2.weight",
+              "decoder.mid.block_2.norm1.bias",
+              "decoder.mid.block_2.norm1.weight",
+              "decoder.mid.block_2.norm2.bias",
+              "decoder.mid.block_2.norm2.weight",
+              "decoder.norm_out.bias",
+              "decoder.norm_out.weight",
+              "decoder.up.0.block.0.conv1.bias",
+              "decoder.up.0.block.0.conv1.weight",
+              "decoder.up.0.block.0.conv2.bias",
+              "decoder.up.0.block.0.conv2.weight",
+              "decoder.up.0.block.0.nin_shortcut.bias",
+              "decoder.up.0.block.0.nin_shortcut.weight",
+              "decoder.up.0.block.0.norm1.bias",
+              "decoder.up.0.block.0.norm1.weight",
+              "decoder.up.0.block.0.norm2.bias",
+              "decoder.up.0.block.0.norm2.weight",
+              "decoder.up.0.block.1.conv1.bias",
+              "decoder.up.0.block.1.conv1.weight",
+              "decoder.up.0.block.1.conv2.bias",
+              "decoder.up.0.block.1.conv2.weight",
+              "decoder.up.0.block.1.norm1.bias",
+              "decoder.up.0.block.1.norm1.weight",
+              "decoder.up.0.block.1.norm2.bias",
+              "decoder.up.0.block.1.norm2.weight",
+              "decoder.up.0.block.2.conv1.bias",
+              "decoder.up.0.block.2.conv1.weight",
+              "decoder.up.0.block.2.conv2.bias",
+              "decoder.up.0.block.2.conv2.weight",
+              "decoder.up.0.block.2.norm1.bias",
+              "decoder.up.0.block.2.norm1.weight",
+              "decoder.up.0.block.2.norm2.bias",
+              "decoder.up.0.block.2.norm2.weight",
+              "decoder.up.1.block.0.conv1.bias",
+              "decoder.up.1.block.0.conv1.weight",
+              "decoder.up.1.block.0.conv2.bias",
+              "decoder.up.1.block.0.conv2.weight",
+              "decoder.up.1.block.0.nin_shortcut.bias",
+              "decoder.up.1.block.0.nin_shortcut.weight",
+              "decoder.up.1.block.0.norm1.bias",
+              "decoder.up.1.block.0.norm1.weight",
+              "decoder.up.1.block.0.norm2.bias",
+              "decoder.up.1.block.0.norm2.weight",
+              "decoder.up.1.block.1.conv1.bias",
+              "decoder.up.1.block.1.conv1.weight",
+              "decoder.up.1.block.1.conv2.bias",
+              "decoder.up.1.block.1.conv2.weight",
+              "decoder.up.1.block.1.norm1.bias",
+              "decoder.up.1.block.1.norm1.weight",
+              "decoder.up.1.block.1.norm2.bias",
+              "decoder.up.1.block.1.norm2.weight",
+              "decoder.up.1.block.2.conv1.bias",
+              "decoder.up.1.block.2.conv1.weight",
+              "decoder.up.1.block.2.conv2.bias",
+              "decoder.up.1.block.2.conv2.weight",
+              "decoder.up.1.block.2.norm1.bias",
+              "decoder.up.1.block.2.norm1.weight",
+              "decoder.up.1.block.2.norm2.bias",
+              "decoder.up.1.block.2.norm2.weight",
+              "decoder.up.1.upsample.conv.bias",
+              "decoder.up.1.upsample.conv.weight",
+              "decoder.up.2.block.0.conv1.bias",
+              "decoder.up.2.block.0.conv1.weight",
+              "decoder.up.2.block.0.conv2.bias",
+              "decoder.up.2.block.0.conv2.weight",
+              "decoder.up.2.block.0.norm1.bias",
+              "decoder.up.2.block.0.norm1.weight",
+              "decoder.up.2.block.0.norm2.bias",
+              "decoder.up.2.block.0.norm2.weight",
+              "decoder.up.2.block.1.conv1.bias",
+              "decoder.up.2.block.1.conv1.weight",
+              "decoder.up.2.block.1.conv2.bias",
+              "decoder.up.2.block.1.conv2.weight",
+              "decoder.up.2.block.1.norm1.bias",
+              "decoder.up.2.block.1.norm1.weight",
+              "decoder.up.2.block.1.norm2.bias",
+              "decoder.up.2.block.1.norm2.weight",
+              "decoder.up.2.block.2.conv1.bias",
+              "decoder.up.2.block.2.conv1.weight",
+              "decoder.up.2.block.2.conv2.bias",
+              "decoder.up.2.block.2.conv2.weight",
+              "decoder.up.2.block.2.norm1.bias",
+              "decoder.up.2.block.2.norm1.weight",
+              "decoder.up.2.block.2.norm2.bias",
+              "decoder.up.2.block.2.norm2.weight",
+              "decoder.up.2.upsample.conv.bias",
+              "decoder.up.2.upsample.conv.weight",
+              "decoder.up.3.block.0.conv1.bias",
+              "decoder.up.3.block.0.conv1.weight",
+              "decoder.up.3.block.0.conv2.bias",
+              "decoder.up.3.block.0.conv2.weight",
+              "decoder.up.3.block.0.norm1.bias",
+              "decoder.up.3.block.0.norm1.weight",
+              "decoder.up.3.block.0.norm2.bias",
+              "decoder.up.3.block.0.norm2.weight",
+              "decoder.up.3.block.1.conv1.bias",
+              "decoder.up.3.block.1.conv1.weight",
+              "decoder.up.3.block.1.conv2.bias",
+              "decoder.up.3.block.1.conv2.weight",
+              "decoder.up.3.block.1.norm1.bias",
+              "decoder.up.3.block.1.norm1.weight",
+              "decoder.up.3.block.1.norm2.bias",
+              "decoder.up.3.block.1.norm2.weight",
+              "decoder.up.3.block.2.conv1.bias",
+              "decoder.up.3.block.2.conv1.weight",
+              "decoder.up.3.block.2.conv2.bias",
+              "decoder.up.3.block.2.conv2.weight",
+              "decoder.up.3.block.2.norm1.bias",
+              "decoder.up.3.block.2.norm1.weight",
+              "decoder.up.3.block.2.norm2.bias",
+              "decoder.up.3.block.2.norm2.weight",
+              "decoder.up.3.upsample.conv.bias",
+              "decoder.up.3.upsample.conv.weight",
+              "encoder.conv_in.bias",
+              "encoder.conv_in.weight",
+              "encoder.conv_out.bias",
+              "encoder.conv_out.weight",
+              "encoder.down.0.block.0.conv1.bias",
+              "encoder.down.0.block.0.conv1.weight",
+              "encoder.down.0.block.0.conv2.bias",
+              "encoder.down.0.block.0.conv2.weight",
+              "encoder.down.0.block.0.norm1.bias",
+              "encoder.down.0.block.0.norm1.weight",
+              "encoder.down.0.block.0.norm2.bias",
+              "encoder.down.0.block.0.norm2.weight",
+              "encoder.down.0.block.1.conv1.bias",
+              "encoder.down.0.block.1.conv1.weight",
+              "encoder.down.0.block.1.conv2.bias",
+              "encoder.down.0.block.1.conv2.weight",
+              "encoder.down.0.block.1.norm1.bias",
+              "encoder.down.0.block.1.norm1.weight",
+              "encoder.down.0.block.1.norm2.bias",
+              "encoder.down.0.block.1.norm2.weight",
+              "encoder.down.0.downsample.conv.bias",
+              "encoder.down.0.downsample.conv.weight",
+              "encoder.down.1.block.0.conv1.bias",
+              "encoder.down.1.block.0.conv1.weight",
+              "encoder.down.1.block.0.conv2.bias",
+              "encoder.down.1.block.0.conv2.weight",
+              "encoder.down.1.block.0.nin_shortcut.bias",
+              "encoder.down.1.block.0.nin_shortcut.weight",
+              "encoder.down.1.block.0.norm1.bias",
+              "encoder.down.1.block.0.norm1.weight",
+              "encoder.down.1.block.0.norm2.bias",
+              "encoder.down.1.block.0.norm2.weight",
+              "encoder.down.1.block.1.conv1.bias",
+              "encoder.down.1.block.1.conv1.weight",
+              "encoder.down.1.block.1.conv2.bias",
+              "encoder.down.1.block.1.conv2.weight",
+              "encoder.down.1.block.1.norm1.bias",
+              "encoder.down.1.block.1.norm1.weight",
+              "encoder.down.1.block.1.norm2.bias",
+              "encoder.down.1.block.1.norm2.weight",
+              "encoder.down.1.downsample.conv.bias",
+              "encoder.down.1.downsample.conv.weight",
+              "encoder.down.2.block.0.conv1.bias",
+              "encoder.down.2.block.0.conv1.weight",
+              "encoder.down.2.block.0.conv2.bias",
+              "encoder.down.2.block.0.conv2.weight",
+              "encoder.down.2.block.0.nin_shortcut.bias",
+              "encoder.down.2.block.0.nin_shortcut.weight",
+              "encoder.down.2.block.0.norm1.bias",
+              "encoder.down.2.block.0.norm1.weight",
+              "encoder.down.2.block.0.norm2.bias",
+              "encoder.down.2.block.0.norm2.weight",
+              "encoder.down.2.block.1.conv1.bias",
+              "encoder.down.2.block.1.conv1.weight",
+              "encoder.down.2.block.1.conv2.bias",
+              "encoder.down.2.block.1.conv2.weight",
+              "encoder.down.2.block.1.norm1.bias",
+              "encoder.down.2.block.1.norm1.weight",
+              "encoder.down.2.block.1.norm2.bias",
+              "encoder.down.2.block.1.norm2.weight",
+              "encoder.down.2.downsample.conv.bias",
+              "encoder.down.2.downsample.conv.weight",
+              "encoder.down.3.block.0.conv1.bias",
+              "encoder.down.3.block.0.conv1.weight",
+              "encoder.down.3.block.0.conv2.bias",
+              "encoder.down.3.block.0.conv2.weight",
+              "encoder.down.3.block.0.norm1.bias",
+              "encoder.down.3.block.0.norm1.weight",
+              "encoder.down.3.block.0.norm2.bias",
+              "encoder.down.3.block.0.norm2.weight",
+              "encoder.down.3.block.1.conv1.bias",
+              "encoder.down.3.block.1.conv1.weight",
+              "encoder.down.3.block.1.conv2.bias",
+              "encoder.down.3.block.1.conv2.weight",
+              "encoder.down.3.block.1.norm1.bias",
+              "encoder.down.3.block.1.norm1.weight",
+              "encoder.down.3.block.1.norm2.bias",
+              "encoder.down.3.block.1.norm2.weight",
+              "encoder.mid.attn_1.k.bias",
+              "encoder.mid.attn_1.k.weight",
+              "encoder.mid.attn_1.norm.bias",
+              "encoder.mid.attn_1.norm.weight",
+              "encoder.mid.attn_1.proj_out.bias",
+              "encoder.mid.attn_1.proj_out.weight",
+              "encoder.mid.attn_1.q.bias",
+              "encoder.mid.attn_1.q.weight",
+              "encoder.mid.attn_1.v.bias",
+              "encoder.mid.attn_1.v.weight",
+              "encoder.mid.block_1.conv1.bias",
+              "encoder.mid.block_1.conv1.weight",
+              "encoder.mid.block_1.conv2.bias",
+              "encoder.mid.block_1.conv2.weight",
+              "encoder.mid.block_1.norm1.bias",
+              "encoder.mid.block_1.norm1.weight",
+              "encoder.mid.block_1.norm2.bias",
+              "encoder.mid.block_1.norm2.weight",
+              "encoder.mid.block_2.conv1.bias",
+              "encoder.mid.block_2.conv1.weight",
+              "encoder.mid.block_2.conv2.bias",
+              "encoder.mid.block_2.conv2.weight",
+              "encoder.mid.block_2.norm1.bias",
+              "encoder.mid.block_2.norm1.weight",
+              "encoder.mid.block_2.norm2.bias",
+              "encoder.mid.block_2.norm2.weight",
+              "encoder.norm_out.bias",
+              "encoder.norm_out.weight",
+              "post_quant_conv.bias",
+              "post_quant_conv.weight",
+              "quant_conv.bias",
+              "quant_conv.weight"
+            ],
+            "match": false
+          }
+        },
+        "b_state_match": false,
+        "a_input_dtype": "torch.float32",
+        "candidate_input_dtype": "torch.float32",
+        "a_decode_dtype": "torch.float32",
+        "candidate_decode_dtype": "torch.float32",
+        "candidate_post_reload_decode_dtype": "torch.float32",
+        "candidate_post_reload_input_dtype": "torch.float32",
+        "candidate_post_reload_first_param_dtype": "torch.float32",
+        "a_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "candidate_repeat_dtypes": [
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          },
+          {
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"
+          }
+        ],
+        "tiling": {
+          "a_decode_tiled_calls": 0,
+          "candidate_decode_tiled_calls": 0
+        },
+        "unload_reload": {
+          "unload_api": "comfy.model_management.unload_all_models",
+          "devices_before_unload": [
+            "cuda:0"
+          ],
+          "devices_after_unload": [
+            "cpu"
+          ],
+          "devices_after_reload_decode": [
+            "cuda:0"
+          ],
+          "patcher_id_before_unload": 137133541953680,
+          "patcher_id_after_reload": 137133541953680,
+          "same_patcher_object": true,
+          "loaded_before_unload": true,
+          "loaded_after_unload": false,
+          "loaded_after_reload_decode": true,
+          "loaded_size_before_unload": 336185492,
+          "loaded_size_after_unload": 0,
+          "loaded_size_after_reload_decode": 336185492
+        },
+        "variants": {
+          "a_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          },
+          "b_fp16_then_compute_fp32": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float16": 250,
+              "torch.int64": 1
+            }
+          },
+          "c_explicit_fp32_loader": {
+            "configured_vae_dtype": "torch.float32",
+            "patcher_class": "ModelPatcher",
+            "patcher_is_dynamic": false,
+            "state_dtype_histogram": {
+              "torch.float32": 250,
+              "torch.int64": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "comparison": {
+    "color_gradient": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.87022399902344,
+            "b_mean": 126.87022399902344
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 127.44483269585504,
+            "b_mean": 127.44483269585504
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 125.76927185058594,
+            "b_mean": 125.76927185058594
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "3b88909b6735a9bfff24665a357c867a1595768233aae26d61e334d735235964",
+        "b_sha256": "560db77957271f565e0d0b24217ffe6cbd7398f9465fa711b1cc6a7a8941b574",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.007020738389756944,
+        "rmse": 0.08378984657914672,
+        "max_abs": 1.0,
+        "psnr_db": 69.66697570428556,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.007408989800347222,
+            "max_abs": 1.0,
+            "a_mean": 126.87022399902344,
+            "b_mean": 126.86358133951823
+          },
+          {
+            "channel": 1,
+            "mae": 0.007861667209201388,
+            "max_abs": 1.0,
+            "a_mean": 127.44483269585504,
+            "b_mean": 127.43926662868924
+          },
+          {
+            "channel": 2,
+            "mae": 0.005791558159722222,
+            "max_abs": 1.0,
+            "a_mean": 125.76927185058594,
+            "b_mean": 125.76356167263455
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "3b88909b6735a9bfff24665a357c867a1595768233aae26d61e334d735235964",
+        "b_sha256": "9c09a62a7681b78cc1d61f55a32332eacc5c69e8cf73a012d48c39331ab913f9",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    },
+    "texture_checker": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 129.90162150065103,
+            "b_mean": 129.90162150065103
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 125.46274142795139,
+            "b_mean": 125.46274142795139
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.04599338107639,
+            "b_mean": 126.04599338107639
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "90d16e452cb0fca171bd9f6db5aa797eefc08bd1779c799d570dde35751e5ecf",
+        "b_sha256": "64e4873f9ce2082fd42ee429768a9dcacbaeb4a1394695045977fee5d99b28e4",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.009560479058159722,
+        "rmse": 0.0977777022544492,
+        "max_abs": 1.0,
+        "psnr_db": 68.3260070634258,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.007715861002604167,
+            "max_abs": 1.0,
+            "a_mean": 129.90162150065103,
+            "b_mean": 129.90187411838107
+          },
+          {
+            "channel": 1,
+            "mae": 0.0106048583984375,
+            "max_abs": 1.0,
+            "a_mean": 125.46274142795139,
+            "b_mean": 125.46582539876302
+          },
+          {
+            "channel": 2,
+            "mae": 0.0103607177734375,
+            "max_abs": 1.0,
+            "a_mean": 126.04599338107639,
+            "b_mean": 126.04693094889323
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "90d16e452cb0fca171bd9f6db5aa797eefc08bd1779c799d570dde35751e5ecf",
+        "b_sha256": "650d508b41669bab351c263975669d3c9b8be32a7775ed930095a07e5ffa0ad5",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    },
+    "stress_noise": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 124.88429090711806,
+            "b_mean": 124.88429090711806
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 131.27642822265625,
+            "b_mean": 131.27642822265625
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.62114969889323,
+            "b_mean": 126.62114969889323
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "d2306476b89bdd34bed9a8eb2afafd4a5b225d973c8b0677d3daea7c05bafd2c",
+        "b_sha256": "10e90b879fded01d04c3bf741168edffc81ef59f525ca1e298c198601db38563",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.03010333025896991,
+        "rmse": 0.17350311311031255,
+        "max_abs": 1.0,
+        "psnr_db": 63.34465817663106,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.029181586371527776,
+            "max_abs": 1.0,
+            "a_mean": 124.88429090711806,
+            "b_mean": 124.88104248046875
+          },
+          {
+            "channel": 1,
+            "mae": 0.028459337022569444,
+            "max_abs": 1.0,
+            "a_mean": 131.27642822265625,
+            "b_mean": 131.28020901150174
+          },
+          {
+            "channel": 2,
+            "mae": 0.0326690673828125,
+            "max_abs": 1.0,
+            "a_mean": 126.62114969889323,
+            "b_mean": 126.62799750434027
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "d2306476b89bdd34bed9a8eb2afafd4a5b225d973c8b0677d3daea7c05bafd2c",
+        "b_sha256": "9e9ec81a3d7aa3e54f440b7f32d1447f402d6e4262a0539af8a6050c5093f9df",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    }
+  },
+  "gate_c": {
+    "gate": "PASS",
+    "per_fixture": {
+      "color_gradient": {
+        "tolerance": {
+          "kind": "png",
+          "mae": 1.0,
+          "max_abs": 4.0,
+          "derived_from": "a_vs_a_repeatability",
+          "factor": 4.0,
+          "units": "float_clamped_scaled_255_not_png"
+        },
+        "aa_repeats": 3,
+        "ac_repeats": 3
+      },
+      "texture_checker": {
+        "tolerance": {
+          "kind": "png",
+          "mae": 1.0,
+          "max_abs": 4.0,
+          "derived_from": "a_vs_a_repeatability",
+          "factor": 4.0,
+          "units": "float_clamped_scaled_255_not_png"
+        },
+        "aa_repeats": 3,
+        "ac_repeats": 3
+      },
+      "stress_noise": {
+        "tolerance": {
+          "kind": "png",
+          "mae": 1.0,
+          "max_abs": 4.0,
+          "derived_from": "a_vs_a_repeatability",
+          "factor": 4.0,
+          "units": "float_clamped_scaled_255_not_png"
+        },
+        "aa_repeats": 3,
+        "ac_repeats": 3
+      }
+    },
+    "reasons": [
+      "all fixtures and repeats within tolerance, FP32 input/decode observed, all parameters/buffers match A at load, during decode and after a real unload->reload, isolated global FP32 vs FP16 processes"
+    ]
+  }
+}

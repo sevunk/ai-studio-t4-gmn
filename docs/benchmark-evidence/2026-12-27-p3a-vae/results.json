@@ -1,0 +1,1669 @@
+{
+  "lab": "p3a_vae_precision_parity",
+  "comfyui_rev_expected": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+  "vae_file": "flux2-vae.safetensors",
+  "vae_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+  "vae_header": {
+    "tensor_count": 251,
+    "dtype_histogram": {
+      "I64": 1,
+      "F32": 250
+    },
+    "metadata": {},
+    "normalization_buffers": {
+      "bn.num_batches_tracked": {
+        "dtype": "I64",
+        "shape": []
+      },
+      "bn.running_mean": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "bn.running_var": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.mid.attn_1.norm.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.attn_1.norm.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.mid.block_2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.norm_out.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.norm_out.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.0.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.0.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.0.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "decoder.up.1.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.1.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.1.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.1.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "decoder.up.2.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.2.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "decoder.up.3.block.2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.0.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.0.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          128
+        ]
+      },
+      "encoder.down.1.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.1.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          256
+        ]
+      },
+      "encoder.down.2.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.2.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.0.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.down.3.block.1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.attn_1.norm.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.attn_1.norm.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_1.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm1.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm1.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm2.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.mid.block_2.norm2.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.norm_out.bias": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      },
+      "encoder.norm_out.weight": {
+        "dtype": "F32",
+        "shape": [
+          512
+        ]
+      }
+    }
+  },
+  "sizes": [
+    768
+  ],
+  "variants": {
+    "a_fp32_vae": {
+      "daemon_flag": "--fp32-vae",
+      "compute_dtype_node": null
+    },
+    "b_fp16_vae_compute_fp32": {
+      "daemon_flag": "--fp16-vae",
+      "compute_dtype_node": "fp32"
+    }
+  },
+  "fixtures": {
+    "color_gradient": {
+      "image": "p3a_color_gradient_768.png",
+      "latent": "p3a_latent_color_gradient_768_00002_.latent",
+      "latent_sha256": "04bf1d4511bef23c314d635a66a3636845f5f3aaddde943b430c680b0ed1d002",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    },
+    "texture_checker": {
+      "image": "p3a_texture_checker_768.png",
+      "latent": "p3a_latent_texture_checker_768_00002_.latent",
+      "latent_sha256": "6b91ffc205be6e12086fb2a2ace887d43b9028d5033326cb6d01fd3e725513b7",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    },
+    "stress_noise": {
+      "image": "p3a_stress_noise_768.png",
+      "latent": "p3a_latent_stress_noise_768_00002_.latent",
+      "latent_sha256": "f2a2ae0d79822fd322889d5f9ae94cb3d2a3cdd6542a243cfa8f98ef8204b34d",
+      "expected_latent_shape": [
+        1,
+        128,
+        48,
+        48
+      ],
+      "kind": "synthetic_encode_once_variant_a"
+    }
+  },
+  "decodes": [
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": true,
+      "latency_s": 1.5105358769999953,
+      "png": "a_fp32_vae_color_gradient_p3a_a_fp32_vae_color_gradient_00001_.png",
+      "png_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.72,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.352,
+          "vram_used_gib": 2.485,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": false,
+      "latency_s": 0.5058674819999851,
+      "png": "a_fp32_vae_color_gradient_p3a_a_fp32_vae_color_gradient_00001_.png",
+      "png_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.708,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.348,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 72.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "color_gradient",
+      "cold": false,
+      "latency_s": 0.5071302999999716,
+      "png": "a_fp32_vae_color_gradient_p3a_a_fp32_vae_color_gradient_00001_.png",
+      "png_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.722,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.348,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": true,
+      "latency_s": 1.5089292399999863,
+      "png": "a_fp32_vae_texture_checker_p3a_a_fp32_vae_texture_checker_00001_.png",
+      "png_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.723,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.347,
+          "vram_used_gib": 2.485,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": false,
+      "latency_s": 0.5069379550000122,
+      "png": "a_fp32_vae_texture_checker_p3a_a_fp32_vae_texture_checker_00001_.png",
+      "png_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.73,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.347,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 12.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "texture_checker",
+      "cold": false,
+      "latency_s": 0.5082406949999836,
+      "png": "a_fp32_vae_texture_checker_p3a_a_fp32_vae_texture_checker_00001_.png",
+      "png_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.718,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": true,
+      "latency_s": 1.5110912029999781,
+      "png": "a_fp32_vae_stress_noise_p3a_a_fp32_vae_stress_noise_00001_.png",
+      "png_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.731,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 2.485,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": false,
+      "latency_s": 0.5056076069999449,
+      "png": "a_fp32_vae_stress_noise_p3a_a_fp32_vae_stress_noise_00001_.png",
+      "png_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.734,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "a_fp32_vae",
+      "fixture": "stress_noise",
+      "cold": false,
+      "latency_s": 0.5072757799999863,
+      "png": "a_fp32_vae_stress_noise_p3a_a_fp32_vae_stress_noise_00001_.png",
+      "png_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.737,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.517,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": true,
+      "latency_s": 2.2408140099999514,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_p3a_b_fp16_vae_compute_fp32_color_gradient_00001_.png",
+      "png_sha256": "f7163c391889eac9ca385895ec3245fbd59d698995ba4cadd68107929325b00c",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 5,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 5,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.57,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 2.298,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": false,
+      "latency_s": 0.5097301780000407,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_p3a_b_fp16_vae_compute_fp32_color_gradient_00001_.png",
+      "png_sha256": "f7163c391889eac9ca385895ec3245fbd59d698995ba4cadd68107929325b00c",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.562,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "color_gradient",
+      "cold": false,
+      "latency_s": 0.5068197589999954,
+      "png": "b_fp16_vae_compute_fp32_color_gradient_p3a_b_fp16_vae_compute_fp32_color_gradient_00001_.png",
+      "png_sha256": "f7163c391889eac9ca385895ec3245fbd59d698995ba4cadd68107929325b00c",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.56,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": true,
+      "latency_s": 1.5128950310000278,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_p3a_b_fp16_vae_compute_fp32_texture_checker_00001_.png",
+      "png_sha256": "b71bf8d5d18d4d8ab08f6e4ec8d09680832ed31312f02f9cb92946f1e7aa74d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.568,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 2.267,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": false,
+      "latency_s": 0.5076191339999809,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_p3a_b_fp16_vae_compute_fp32_texture_checker_00001_.png",
+      "png_sha256": "b71bf8d5d18d4d8ab08f6e4ec8d09680832ed31312f02f9cb92946f1e7aa74d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.569,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 4.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "texture_checker",
+      "cold": false,
+      "latency_s": 0.5080967370000167,
+      "png": "b_fp16_vae_compute_fp32_texture_checker_p3a_b_fp16_vae_compute_fp32_texture_checker_00001_.png",
+      "png_sha256": "b71bf8d5d18d4d8ab08f6e4ec8d09680832ed31312f02f9cb92946f1e7aa74d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.577,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": true,
+      "latency_s": 1.5119574839999927,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_p3a_b_fp16_vae_compute_fp32_stress_noise_00001_.png",
+      "png_sha256": "78965ce27709d9964a68b7219666c2e75dfb36a5edd42237802d8a0c288003d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 3,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 3,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.568,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 2.267,
+          "gpu_util_pct": 100.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": false,
+      "latency_s": 0.5056995609999717,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_p3a_b_fp16_vae_compute_fp32_stress_noise_00001_.png",
+      "png_sha256": "78965ce27709d9964a68b7219666c2e75dfb36a5edd42237802d8a0c288003d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.57,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 13.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    },
+    {
+      "variant": "b_fp16_vae_compute_fp32",
+      "fixture": "stress_noise",
+      "cold": false,
+      "latency_s": 0.5059780839999917,
+      "png": "b_fp16_vae_compute_fp32_stress_noise_p3a_b_fp16_vae_compute_fp32_stress_noise_00001_.png",
+      "png_sha256": "78965ce27709d9964a68b7219666c2e75dfb36a5edd42237802d8a0c288003d0",
+      "resources": {
+        "interval_sec": 0.5,
+        "samples": 1,
+        "coverage": {
+          "pids": [
+            1368
+          ],
+          "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+          "interval_sec": 0.5,
+          "samples": 1,
+          "blocking_on_caller": false
+        },
+        "observed_peak": {
+          "ram_used_gib": 2.569,
+          "rss_gib": 0.046,
+          "cgroup_gib": 1.345,
+          "vram_used_gib": 0.329,
+          "gpu_util_pct": 0.0
+        },
+        "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+      }
+    }
+  ],
+  "failures": [],
+  "gate": {
+    "gate": "FAIL",
+    "tolerance": {
+      "kind": "png",
+      "mae": 1.0,
+      "max_abs": 4.0,
+      "derived_from": "a_vs_a_repeatability",
+      "factor": 4.0
+    },
+    "reasons": [
+      "B effective weights differ from A (loader rounded before upcast)"
+    ]
+  },
+  "notes": [
+    "Synthetic decode parity only; real MOSS end-to-end visual quality requires separate P3B validation.",
+    "No daemon-transition speedup is claimed by P3A."
+  ],
+  "daemon_a_argv": [
+    "/content/ai-studio/ComfyUI/main.py",
+    "--port",
+    "37293",
+    "--reserve-vram",
+    "0.4",
+    "--fp32-vae",
+    "--use-pytorch-cross-attention",
+    "--preview-method",
+    "none",
+    "--disable-auto-launch"
+  ],
+  "daemon_b_argv": [
+    "/content/ai-studio/ComfyUI/main.py",
+    "--port",
+    "46233",
+    "--reserve-vram",
+    "0.4",
+    "--fp16-vae",
+    "--use-pytorch-cross-attention",
+    "--preview-method",
+    "none",
+    "--disable-auto-launch"
+  ],
+  "vae_compute_dtype_schema": {
+    "node_available": true,
+    "has_vae_input": true,
+    "dtype_options": [
+      "default",
+      "fp32",
+      "fp16",
+      "bf16"
+    ],
+    "supports_fp32": true
+  },
+  "probe": {
+    "available": true,
+    "variants": {
+      "a_fp32": {
+        "requested_dtype": "torch.float32",
+        "configured_vae_dtype": "torch.float32",
+        "patcher_class": "ModelPatcher",
+        "weight_storage_dtypes": {
+          "torch.float32": 248
+        },
+        "normalization_buffer_dtypes": {
+          "bn.running_mean": "torch.float32",
+          "bn.running_var": "torch.float32",
+          "bn.num_batches_tracked": "torch.int64"
+        },
+        "decode_output_dtype": "torch.float32"
+      },
+      "b_fp16_then_compute_fp32": {
+        "requested_dtype": "torch.float16",
+        "configured_vae_dtype": "torch.float32",
+        "patcher_class": "ModelPatcher",
+        "weight_storage_dtypes": {
+          "torch.float16": 248
+        },
+        "normalization_buffer_dtypes": {
+          "bn.running_mean": "torch.float16",
+          "bn.running_var": "torch.float16",
+          "bn.num_batches_tracked": "torch.int64"
+        },
+        "decode_output_dtype": "torch.float32"
+      }
+    },
+    "effective_weights_match_a": false,
+    "float_metrics": {
+      "shape": [
+        768,
+        768,
+        3
+      ],
+      "mae": 3.6472251293970556e-05,
+      "rmse": 4.514456973318641e-05,
+      "max_abs": 0.00016054511070251465,
+      "psnr_db": 86.90788963646432,
+      "channel_stats": [
+        {
+          "channel": 0,
+          "mae": 2.5570697491477607e-05,
+          "max_abs": 9.441375732421875e-05,
+          "a_mean": 0.499456392461626,
+          "b_mean": 0.4994689863997842
+        },
+        {
+          "channel": 1,
+          "mae": 2.782002704609315e-05,
+          "max_abs": 9.289383888244629e-05,
+          "a_mean": 0.5016976171375265,
+          "b_mean": 0.5016948421159921
+        },
+        {
+          "channel": 2,
+          "mae": 5.602602934434092e-05,
+          "max_abs": 0.00016054511070251465,
+          "a_mean": 0.4951721390952015,
+          "b_mean": 0.4951175239387137
+        }
+      ],
+      "nan_inf": {
+        "a_nan": 0,
+        "a_inf": 0,
+        "b_nan": 0,
+        "b_inf": 0
+      }
+    }
+  },
+  "comparison": {
+    "color_gradient": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.87022399902344,
+            "b_mean": 126.87022399902344
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 127.44483269585504,
+            "b_mean": 127.44483269585504
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 125.76927185058594,
+            "b_mean": 125.76927185058594
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+        "b_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.007020738389756944,
+        "rmse": 0.08378984657914672,
+        "max_abs": 1.0,
+        "psnr_db": 69.66697570428556,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.007408989800347222,
+            "max_abs": 1.0,
+            "a_mean": 126.87022399902344,
+            "b_mean": 126.86358133951823
+          },
+          {
+            "channel": 1,
+            "mae": 0.007861667209201388,
+            "max_abs": 1.0,
+            "a_mean": 127.44483269585504,
+            "b_mean": 127.43926662868924
+          },
+          {
+            "channel": 2,
+            "mae": 0.005791558159722222,
+            "max_abs": 1.0,
+            "a_mean": 125.76927185058594,
+            "b_mean": 125.76356167263455
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "ca4be9ac62c65110453d158fea4a3372db533f338223d9578e91361b715688f2",
+        "b_sha256": "f7163c391889eac9ca385895ec3245fbd59d698995ba4cadd68107929325b00c",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    },
+    "texture_checker": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 129.90162150065103,
+            "b_mean": 129.90162150065103
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 125.46274142795139,
+            "b_mean": 125.46274142795139
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.04599338107639,
+            "b_mean": 126.04599338107639
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+        "b_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.009560479058159722,
+        "rmse": 0.0977777022544492,
+        "max_abs": 1.0,
+        "psnr_db": 68.3260070634258,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.007715861002604167,
+            "max_abs": 1.0,
+            "a_mean": 129.90162150065103,
+            "b_mean": 129.90187411838107
+          },
+          {
+            "channel": 1,
+            "mae": 0.0106048583984375,
+            "max_abs": 1.0,
+            "a_mean": 125.46274142795139,
+            "b_mean": 125.46582539876302
+          },
+          {
+            "channel": 2,
+            "mae": 0.0103607177734375,
+            "max_abs": 1.0,
+            "a_mean": 126.04599338107639,
+            "b_mean": 126.04693094889323
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "c3c2286eea7de2f9792befe7c28d631b598f55ca82caff77dea96964119dee52",
+        "b_sha256": "b71bf8d5d18d4d8ab08f6e4ec8d09680832ed31312f02f9cb92946f1e7aa74d0",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    },
+    "stress_noise": {
+      "aa_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.0,
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "psnr_db": null,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 124.88429090711806,
+            "b_mean": 124.88429090711806
+          },
+          {
+            "channel": 1,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 131.27642822265625,
+            "b_mean": 131.27642822265625
+          },
+          {
+            "channel": 2,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "a_mean": 126.62114969889323,
+            "b_mean": 126.62114969889323
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+        "b_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+        "pixel_identical": true
+      },
+      "ab_png": {
+        "shape": [
+          768,
+          768,
+          3
+        ],
+        "mae": 0.03010333025896991,
+        "rmse": 0.17350311311031255,
+        "max_abs": 1.0,
+        "psnr_db": 63.34465817663106,
+        "channel_stats": [
+          {
+            "channel": 0,
+            "mae": 0.029181586371527776,
+            "max_abs": 1.0,
+            "a_mean": 124.88429090711806,
+            "b_mean": 124.88104248046875
+          },
+          {
+            "channel": 1,
+            "mae": 0.028459337022569444,
+            "max_abs": 1.0,
+            "a_mean": 131.27642822265625,
+            "b_mean": 131.28020901150174
+          },
+          {
+            "channel": 2,
+            "mae": 0.0326690673828125,
+            "max_abs": 1.0,
+            "a_mean": 126.62114969889323,
+            "b_mean": 126.62799750434027
+          }
+        ],
+        "nan_inf": {
+          "a_nan": 0,
+          "a_inf": 0,
+          "b_nan": 0,
+          "b_inf": 0
+        },
+        "dimensions": [
+          768,
+          768
+        ],
+        "a_sha256": "3194a109346cb20ac95ed770ed320e54fd53a3c296e502b951889f6f1c4afc76",
+        "b_sha256": "78965ce27709d9964a68b7219666c2e75dfb36a5edd42237802d8a0c288003d0",
+        "pixel_identical": false
+      },
+      "tolerance": {
+        "kind": "png",
+        "mae": 1.0,
+        "max_abs": 4.0,
+        "derived_from": "a_vs_a_repeatability",
+        "factor": 4.0
+      }
+    }
+  }
+}
