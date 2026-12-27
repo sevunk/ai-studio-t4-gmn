@@ -37,12 +37,21 @@ evidence (bound ``execution_cached`` not listing the decode node) and
 the lab daemon actually started with ``--cache-none``.
 
 A and C probes run in separate worker processes started with the real
-global flags (``--fp32-vae`` vs ``--fp16-vae`` in argv before ComfyUI
-imports parse them); they never share a process, so neither global
-setting can contaminate the other. Candidate C additionally performs a
-real unload -> reload cycle through ComfyUI model management (the
-patcher lifecycle actually used at runtime), not merely constructing a
-second object.
+global flags (``--fp32-vae`` vs ``--fp16-vae``). Putting the flag in
+argv is NOT enough at rev 3640a9fa: ``comfy/cli_args.py`` parses argv
+only when ``comfy.options.args_parsing`` is enabled (it defaults to
+False, otherwise ``parse_args([])`` silently yields defaults in BOTH
+workers). Each worker therefore enables args parsing via
+``comfy.options.enable_args_parsing(True)`` BEFORE importing any other
+ComfyUI module, then verifies the parsed ``fp32_vae``/``fp16_vae``
+values and ``model_management.vae_dtype()`` against its role; a
+mismatch aborts the worker. The self-reported flag string alone is
+never gate evidence. A and B are constructed with ``dtype=None`` so
+the global setting is load-bearing; only C passes an explicit dtype.
+Candidate C additionally performs a real unload -> reload cycle
+through ComfyUI model management, proven by the patcher leaving and
+re-entering ``loaded_models()`` (same patcher id), not by a hardcoded
+claim or by merely constructing a second object.
 
 Method: fixed latents, never re-sampled. Fixtures are deterministic
 synthetic images encoded ONCE (in variant A) to .latent files in
@@ -675,13 +684,45 @@ def evaluate_candidate_gate(evidence: dict) -> dict:
     dtype_ev = evidence.get("dtype_evidence") or {}
     for key in ("a_global_flag", "candidate_global_flag",
                 "a_process_isolated", "candidate_process_isolated",
-                "reload_factory_registered", "real_unload_reload"):
+                "reload_factory_registered", "real_unload_reload",
+                "a_args_parsing_enabled",
+                "candidate_args_parsing_enabled",
+                "a_parsed_fp32_vae", "a_parsed_fp16_vae",
+                "candidate_parsed_fp32_vae",
+                "candidate_parsed_fp16_vae",
+                "a_global_vae_dtype", "candidate_global_vae_dtype"):
         if dtype_ev.get(key) is None:
             reasons.append(f"{key} unobserved")
     if dtype_ev.get("a_global_flag") not in (None, "--fp32-vae"):
         fails.append("A worker did not run with global --fp32-vae")
     if dtype_ev.get("candidate_global_flag") not in (None, "--fp16-vae"):
         fails.append("C worker did not run with global --fp16-vae")
+    # The flag string is self-reported; only the parsed cli_args values
+    # plus the effective global vae_dtype prove the flag took effect.
+    # (At rev 3640a9fa argv is ignored unless args parsing is enabled,
+    # so both workers would silently run defaults without this.)
+    for key in ("a_args_parsing_enabled",
+                "candidate_args_parsing_enabled"):
+        if dtype_ev.get(key) is False:
+            fails.append(f"{key} is False: argv flag never parsed")
+    parsed_expect = {"a_parsed_fp32_vae": True,
+                     "a_parsed_fp16_vae": False,
+                     "candidate_parsed_fp32_vae": False,
+                     "candidate_parsed_fp16_vae": True}
+    for key, want in parsed_expect.items():
+        got = dtype_ev.get(key)
+        if got is not None and bool(got) is not want:
+            fails.append(f"{key}={got}, expected {want}: global flag "
+                         "did not take effect")
+    a_global_dtype = dtype_ev.get("a_global_vae_dtype")
+    if a_global_dtype is not None and not _is_fp32_dtype(a_global_dtype):
+        fails.append(f"A global vae_dtype is {a_global_dtype}, not fp32")
+    c_global_dtype = dtype_ev.get("candidate_global_vae_dtype")
+    if c_global_dtype is not None and \
+            not str(c_global_dtype).endswith("float16"):
+        fails.append(f"C global vae_dtype is {c_global_dtype}, not "
+                     "fp16: candidate was not tested under a global "
+                     "FP16 daemon setting")
     for key in ("a_process_isolated", "candidate_process_isolated",
                 "reload_factory_registered", "real_unload_reload"):
         if dtype_ev.get(key) is False:
@@ -740,14 +781,42 @@ def evaluate_candidate_gate(evidence: dict) -> dict:
                     f"pre-registered tolerance {tol}")
         for key in ("a_input_dtype", "candidate_input_dtype",
                     "a_decode_dtype", "candidate_decode_dtype",
-                    "candidate_post_reload_decode_dtype"):
+                    "candidate_post_reload_decode_dtype",
+                    "candidate_post_reload_input_dtype",
+                    "candidate_post_reload_first_param_dtype"):
             value = entry.get(key)
             if value is None:
                 reasons.append(f"fixture {name} {key} unobserved")
             elif not _is_fp32_dtype(value):
                 fails.append(f"fixture {name} {key} is {value}, not fp32")
+        # Every repeat, not just the first: input dtype actually seen
+        # by the first module, its first parameter dtype during decode,
+        # and decode output dtype, for both A and C.
+        for key in ("a_repeat_dtypes", "candidate_repeat_dtypes"):
+            rows = entry.get(key)
+            if not rows or (expected_repeats
+                            and len(rows) < expected_repeats):
+                reasons.append(
+                    f"fixture {name} {key} incomplete: "
+                    f"{len(rows or [])}<{expected_repeats}")
+                continue
+            for i, row in enumerate(rows):
+                for sub in ("input_latent_dtype",
+                            "first_module_input_dtype",
+                            "first_param_dtype_during_decode",
+                            "decode_output_dtype"):
+                    value = (row or {}).get(sub)
+                    if value is None:
+                        reasons.append(
+                            f"fixture {name} {key}[{i}].{sub} "
+                            "unobserved")
+                    elif not _is_fp32_dtype(value):
+                        fails.append(
+                            f"fixture {name} {key}[{i}].{sub} is "
+                            f"{value}, not fp32")
         state_checks = entry.get("state_checks") or {}
-        for phase in ("at_load", "during_decode", "after_reload"):
+        for phase in ("at_load", "during_decode",
+                      "during_post_reload_decode", "after_reload"):
             check = state_checks.get(phase)
             if check is None:
                 reasons.append(
@@ -1260,35 +1329,93 @@ def _param_devices(vae):
                    for p in vae.first_stage_model.parameters()})
 
 
+def prepare_comfy_argv(comfy_dir: Path, flag: str):
+    """Enable ComfyUI argv parsing BEFORE any other ComfyUI import.
+
+    At rev 3640a9fa ``comfy/cli_args.py`` runs ``parser.parse_args()``
+    only if ``comfy.options.args_parsing`` is True; it defaults to
+    False, in which case ``parse_args([])`` silently applies defaults
+    and a ``--fp16-vae``/``--fp32-vae`` placed in sys.argv has NO
+    effect. Importing ``comfy.options`` first (package init only) and
+    enabling parsing is therefore mandatory; returns the options
+    module so the caller can record that it was enabled.
+    """
+    comfy_dir = Path(comfy_dir)
+    sys.argv = [str(comfy_dir / "main.py"), flag]
+    if str(comfy_dir) not in sys.path:
+        sys.path.insert(0, str(comfy_dir))
+    import comfy.options as comfy_options
+    comfy_options.enable_args_parsing(True)
+    return comfy_options
+
+
+def _patcher_loaded(model_management, patcher) -> bool:
+    """True iff this exact patcher is in ComfyUI's loaded-models list."""
+    loaded = getattr(model_management, "loaded_models", None)
+    if not callable(loaded):
+        return False
+    return any(m is patcher for m in loaded())
+
+
+def _patcher_loaded_size(patcher):
+    size = getattr(patcher, "loaded_size", None)
+    if not callable(size):
+        return None
+    try:
+        return int(size())
+    except Exception:  # noqa: BLE001 - evidence only
+        return None
+
+
 def _probe_worker_main() -> int:
     """Isolated A/C probe worker; config arrives via environment.
 
-    sys.argv is replaced with the real global VAE flag BEFORE any
-    ComfyUI import parses it, so A truly runs global FP32 and C truly
-    runs global FP16 in separate processes.
+    Args parsing is enabled and sys.argv carries the real global VAE
+    flag BEFORE any other ComfyUI import, and the parsed values plus
+    effective global vae_dtype are verified against the role, so A
+    truly runs global FP32 and C truly runs global FP16 in separate
+    processes. (Argv alone is ignored at rev 3640a9fa unless
+    ``comfy.options.enable_args_parsing(True)`` runs first.)
     """
     config = json.loads(os.environ["P3A_PROBE_CONFIG"])
     role = config["role"]
     flag = "--fp32-vae" if role == "a" else "--fp16-vae"
     comfy_dir = Path(config["comfy_dir"])
-    sys.argv = [str(comfy_dir / "main.py"), flag]
-    sys.path.insert(0, str(comfy_dir))
     result = {"role": role, "global_flag": flag, "available": False,
               "fixtures": {}}
     arrays = {}
     try:
+        comfy_options = prepare_comfy_argv(comfy_dir, flag)
+        result["args_parsing_enabled"] = bool(
+            comfy_options.args_parsing)
         import numpy as np
         import torch
         from comfy import model_management, sd as comfy_sd
+        from comfy.cli_args import args as comfy_args
         from safetensors import safe_open
         from safetensors.torch import load_file
+        result["parsed_fp32_vae"] = bool(
+            getattr(comfy_args, "fp32_vae", False))
+        result["parsed_fp16_vae"] = bool(
+            getattr(comfy_args, "fp16_vae", False))
+        result["global_vae_dtype"] = str(
+            model_management.vae_dtype())
+        expected = (True, False, "torch.float32") if role == "a" \
+            else (False, True, "torch.float16")
+        actual = (result["parsed_fp32_vae"],
+                  result["parsed_fp16_vae"],
+                  result["global_vae_dtype"])
+        if actual != expected:
+            raise LabError(
+                f"global VAE flag {flag} did not take effect: "
+                f"parsed fp32_vae/fp16_vae/global_vae_dtype="
+                f"{actual}, expected {expected}")
         try:
             import nodes as nodes_module
         except Exception:  # noqa: BLE001
             nodes_module = None
         vae_path = Path(config["vae_path"])
         result["checkpoint_sha256"] = sha256_file(vae_path)
-        result["global_vae_dtype"] = str(model_management.vae_dtype())
         sd = load_file(str(vae_path))
         with safe_open(str(vae_path), framework="pt") as handle:
             metadata = handle.metadata()
@@ -1312,8 +1439,10 @@ def _probe_worker_main() -> int:
             }
             builders = {}
             if role == "a":
+                # dtype=None: the verified global --fp32-vae setting
+                # decides, exactly like VAELoader in the A daemon.
                 builders["a_fp32"] = lambda: comfy_sd.VAE(
-                    sd=dict(sd), metadata=metadata, dtype=torch.float32)
+                    sd=dict(sd), metadata=metadata)
             else:
                 builders["b_fp16_then_compute_fp32"] = lambda: _b_clone(
                     comfy_sd, torch, sd, metadata)
@@ -1349,12 +1478,25 @@ def _probe_worker_main() -> int:
                             raw.detach().cpu().float().numpy()
                 if label == "c_explicit_fp32_loader":
                     # Real unload -> reload through ComfyUI model
-                    # management: the same patcher is unloaded, then
-                    # the next decode reloads it via load_models_gpu
-                    # inside VAE.decode. Not a new object.
+                    # management, proven by observed transitions: the
+                    # exact patcher must be in loaded_models() before,
+                    # leave it on unload_all_models(), and re-enter on
+                    # the post-reload decode (load_models_gpu inside
+                    # VAE.decode). A no-op unload (e.g. patcher never
+                    # registered) yields loaded_after_unload=True and
+                    # the gate refuses to call it real.
+                    patcher = vae.patcher
+                    patcher_id_before = id(patcher)
                     devices_before = _param_devices(vae)
+                    loaded_before = _patcher_loaded(
+                        model_management, patcher)
+                    loaded_size_before = _patcher_loaded_size(patcher)
                     model_management.unload_all_models()
                     devices_after_unload = _param_devices(vae)
+                    loaded_after_unload = _patcher_loaded(
+                        model_management, patcher)
+                    loaded_size_after_unload = _patcher_loaded_size(
+                        patcher)
                     image, raw, observed = _decode_observed(
                         torch, vae, samples)
                     variant["unload_reload"] = {
@@ -1364,7 +1506,20 @@ def _probe_worker_main() -> int:
                         "devices_after_unload": devices_after_unload,
                         "devices_after_reload_decode":
                             _param_devices(vae),
-                        "same_patcher_object": True,
+                        "patcher_id_before_unload": patcher_id_before,
+                        "patcher_id_after_reload": id(vae.patcher),
+                        "same_patcher_object":
+                            id(vae.patcher) == patcher_id_before,
+                        "loaded_before_unload": loaded_before,
+                        "loaded_after_unload": loaded_after_unload,
+                        "loaded_after_reload_decode": _patcher_loaded(
+                            model_management, vae.patcher),
+                        "loaded_size_before_unload":
+                            loaded_size_before,
+                        "loaded_size_after_unload":
+                            loaded_size_after_unload,
+                        "loaded_size_after_reload_decode":
+                            _patcher_loaded_size(vae.patcher),
                         "post_reload_observed": observed,
                         "state_after_reload": _state_fingerprints(vae),
                     }
@@ -1392,8 +1547,10 @@ def _probe_worker_main() -> int:
 
 
 def _b_clone(comfy_sd, torch, sd, metadata):
-    vae = comfy_sd.VAE(sd=dict(sd), metadata=metadata,
-                       dtype=torch.float16).clone()
+    # dtype=None under the verified global --fp16-vae setting, like
+    # VAELoader in the B daemon; then compute-dtype upcast on a clone,
+    # mirroring VAEComputeDtype(fp32).
+    vae = comfy_sd.VAE(sd=dict(sd), metadata=metadata).clone()
     vae.vae_dtype = torch.float32
     vae.patcher.set_model_compute_dtype(torch.float32)
     return vae
@@ -1559,6 +1716,11 @@ def probe_isolated(vae_path: Path, latent_files: dict, out_dir: Path,
                 "during_decode": all(
                     state_match(r.get("state_during_decode")) is True
                     for r in c_repeats) if c_repeats else None,
+                # Fingerprints observed DURING the post-reload decode
+                # itself, not only after it finished.
+                "during_post_reload_decode": state_match(
+                    (unload.get("post_reload_observed") or {}).get(
+                        "state_during_decode")),
                 "after_reload": state_match(
                     unload.get("state_after_reload")),
             },
@@ -1582,6 +1744,22 @@ def probe_isolated(vae_path: Path, latent_files: dict, out_dir: Path,
             "candidate_post_reload_decode_dtype": (
                 (unload.get("post_reload_observed") or {}).get(
                     "decode_output_dtype")),
+            "candidate_post_reload_input_dtype": (
+                (unload.get("post_reload_observed") or {}).get(
+                    "first_module_input_dtype")),
+            "candidate_post_reload_first_param_dtype": (
+                (unload.get("post_reload_observed") or {}).get(
+                    "first_param_dtype_during_decode")),
+            "a_repeat_dtypes": [
+                {k: r.get(k) for k in (
+                    "input_latent_dtype", "first_module_input_dtype",
+                    "first_param_dtype_during_decode",
+                    "decode_output_dtype")} for r in a_repeats],
+            "candidate_repeat_dtypes": [
+                {k: r.get(k) for k in (
+                    "input_latent_dtype", "first_module_input_dtype",
+                    "first_param_dtype_during_decode",
+                    "decode_output_dtype")} for r in c_repeats],
             "tiling": {
                 "a_decode_tiled_calls": sum(
                     r.get("tiling_calls") or 0 for r in a_repeats)
@@ -1855,13 +2033,29 @@ def _candidate_gate_evidence(results):
                 (results.get("sizes") or [768])[0])
         ) if entry.get("latent_shape") else None
         fixtures[name] = entry
-    real_unload = None
-    if fixtures and all(
-            (f.get("unload_reload") or {}).get("same_patcher_object")
-            for f in fixtures.values() if f):
+    # Real unload->reload is derived ONLY from observed transitions
+    # per fixture: exact patcher loaded before, absent after unload,
+    # present again after the post-reload decode, same patcher id.
+    # Missing observations -> None (PENDING); an observed no-op unload
+    # -> False (FAIL). Hardcoded claims prove nothing.
+    unload_rows = [(f.get("unload_reload") or {})
+                   for f in fixtures.values() if f]
+    transition_keys = ("loaded_before_unload", "loaded_after_unload",
+                       "loaded_after_reload_decode",
+                       "patcher_id_before_unload",
+                       "patcher_id_after_reload")
+    if not unload_rows or any(
+            row.get(k) is None for row in unload_rows
+            for k in transition_keys):
+        real_unload = None
+    else:
         real_unload = all(
-            (f.get("unload_reload") or {}).get("unload_api")
-            for f in fixtures.values() if f) or None
+            row["loaded_before_unload"] is True
+            and row["loaded_after_unload"] is False
+            and row["loaded_after_reload_decode"] is True
+            and row["patcher_id_before_unload"]
+            == row["patcher_id_after_reload"]
+            for row in unload_rows)
     return {
         "checkpoint_match": bool(results.get("vae_sha256")),
         "latent_match": bool(results.get("fixtures"))
@@ -1870,6 +2064,19 @@ def _candidate_gate_evidence(results):
         "dtype_evidence": {
             "a_global_flag": a_worker.get("global_flag"),
             "candidate_global_flag": c_worker.get("global_flag"),
+            "a_args_parsing_enabled": a_worker.get(
+                "args_parsing_enabled"),
+            "candidate_args_parsing_enabled": c_worker.get(
+                "args_parsing_enabled"),
+            "a_parsed_fp32_vae": a_worker.get("parsed_fp32_vae"),
+            "a_parsed_fp16_vae": a_worker.get("parsed_fp16_vae"),
+            "candidate_parsed_fp32_vae": c_worker.get(
+                "parsed_fp32_vae"),
+            "candidate_parsed_fp16_vae": c_worker.get(
+                "parsed_fp16_vae"),
+            "a_global_vae_dtype": a_worker.get("global_vae_dtype"),
+            "candidate_global_vae_dtype": c_worker.get(
+                "global_vae_dtype"),
             "a_process_isolated": True if a_worker else None,
             "candidate_process_isolated": True if c_worker else None,
             "reload_factory_registered": c_worker.get(

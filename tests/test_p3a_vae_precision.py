@@ -260,12 +260,27 @@ def _candidate_evidence(**overrides):
         "ac_repeats": [_scaled() for _ in range(3)],
         "ac_post_reload": _scaled(),
         "state_checks": {"at_load": True, "during_decode": True,
+                         "during_post_reload_decode": True,
                          "after_reload": True},
         "a_input_dtype": "torch.float32",
         "candidate_input_dtype": "torch.float32",
         "a_decode_dtype": "torch.float32",
         "candidate_decode_dtype": "torch.float32",
         "candidate_post_reload_decode_dtype": "torch.float32",
+        "candidate_post_reload_input_dtype": "torch.float32",
+        "candidate_post_reload_first_param_dtype": "torch.float32",
+        "a_repeat_dtypes": [{
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"}
+            for _ in range(3)],
+        "candidate_repeat_dtypes": [{
+            "input_latent_dtype": "torch.float32",
+            "first_module_input_dtype": "torch.float32",
+            "first_param_dtype_during_decode": "torch.float32",
+            "decode_output_dtype": "torch.float32"}
+            for _ in range(3)],
         "latent_shape_match": True, "checkpoint_hash_match": True,
         "latent_hash_match": True,
         "tiling": {"a_decode_tiled_calls": 0,
@@ -277,6 +292,13 @@ def _candidate_evidence(**overrides):
         "dtype_evidence": {
             "a_global_flag": "--fp32-vae",
             "candidate_global_flag": "--fp16-vae",
+            "a_args_parsing_enabled": True,
+            "candidate_args_parsing_enabled": True,
+            "a_parsed_fp32_vae": True, "a_parsed_fp16_vae": False,
+            "candidate_parsed_fp32_vae": False,
+            "candidate_parsed_fp16_vae": True,
+            "a_global_vae_dtype": "torch.float32",
+            "candidate_global_vae_dtype": "torch.float16",
             "a_process_isolated": True,
             "candidate_process_isolated": True,
             "reload_factory_registered": True,
@@ -494,6 +516,127 @@ class P3A1Tests(unittest.TestCase):
     def test_reload_not_real_fails(self):
         ev = _candidate_evidence()
         ev["dtype_evidence"]["real_unload_reload"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_flag_string_without_parsed_evidence_pending(self):
+        # Regression: argv flag alone proved nothing at rev 3640a9fa
+        # (args_parsing defaults False -> parse_args([]) defaults).
+        ev = _candidate_evidence()
+        for key in ("a_args_parsing_enabled",
+                    "candidate_args_parsing_enabled",
+                    "a_parsed_fp32_vae", "a_parsed_fp16_vae",
+                    "candidate_parsed_fp32_vae",
+                    "candidate_parsed_fp16_vae",
+                    "a_global_vae_dtype",
+                    "candidate_global_vae_dtype"):
+            del ev["dtype_evidence"][key]
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_args_parsing_disabled_fails(self):
+        ev = _candidate_evidence()
+        ev["dtype_evidence"]["candidate_args_parsing_enabled"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_candidate_global_dtype_not_fp16_fails(self):
+        # Both workers silently defaulting to fp32 must FAIL, not pass
+        # as a global-FP16 candidate test.
+        ev = _candidate_evidence()
+        ev["dtype_evidence"]["candidate_global_vae_dtype"] = \
+            "torch.float32"
+        ev["dtype_evidence"]["candidate_parsed_fp16_vae"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_prepare_comfy_argv_enables_parsing_first(self):
+        # Fake ComfyUI package: cli_args records args_parsing at import
+        # time, mirroring rev 3640a9fa parse_args([]) fallback.
+        import importlib
+        import sys
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "comfy"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text("")
+            (pkg / "options.py").write_text(
+                "args_parsing = False\n"
+                "def enable_args_parsing(enable=True):\n"
+                "    global args_parsing\n"
+                "    args_parsing = enable\n")
+            (pkg / "cli_args.py").write_text(
+                "import comfy.options\n"
+                "import sys\n"
+                "parsed = list(sys.argv[1:]) "
+                "if comfy.options.args_parsing else []\n")
+            saved = {k: sys.modules.get(k) for k in
+                     ("comfy", "comfy.options", "comfy.cli_args")}
+            saved_argv = sys.argv
+            try:
+                for k in saved:
+                    sys.modules.pop(k, None)
+                options = lab.prepare_comfy_argv(Path(tmp),
+                                                 "--fp16-vae")
+                self.assertTrue(options.args_parsing)
+                cli_args = importlib.import_module("comfy.cli_args")
+                self.assertEqual(cli_args.parsed, ["--fp16-vae"])
+            finally:
+                sys.argv = saved_argv
+                for k, v in saved.items():
+                    if v is None:
+                        sys.modules.pop(k, None)
+                    else:
+                        sys.modules[k] = v
+                sys.path.remove(tmp) if tmp in sys.path else None
+
+    def _gate_evidence_with_unload(self, unload):
+        results = {
+            "vae_sha256": "abc", "fixtures": {
+                name: {"latent_sha256": "lat"}
+                for name in lab.EXPECTED_FIXTURES},
+            "repeats": 3, "failures": [], "sizes": [768],
+            "probe": {"workers": {"a": {}, "c": {}},
+                      "fixtures": {name: {"unload_reload": unload}
+                                   for name in
+                                   lab.EXPECTED_FIXTURES}}}
+        return lab._candidate_gate_evidence(results)
+
+    def test_noop_unload_is_not_real_reload(self):
+        # Patcher still loaded after unload_all_models(): vacuous.
+        ev = self._gate_evidence_with_unload({
+            "same_patcher_object": True,
+            "unload_api": "comfy.model_management.unload_all_models",
+            "loaded_before_unload": True,
+            "loaded_after_unload": True,
+            "loaded_after_reload_decode": True,
+            "patcher_id_before_unload": 7,
+            "patcher_id_after_reload": 7})
+        self.assertIs(
+            ev["dtype_evidence"]["real_unload_reload"], False)
+
+    def test_unload_transition_unobserved_pending(self):
+        ev = self._gate_evidence_with_unload({
+            "same_patcher_object": True,
+            "unload_api": "comfy.model_management.unload_all_models"})
+        self.assertIsNone(ev["dtype_evidence"]["real_unload_reload"])
+
+    def test_real_unload_transition_accepted(self):
+        ev = self._gate_evidence_with_unload({
+            "loaded_before_unload": True,
+            "loaded_after_unload": False,
+            "loaded_after_reload_decode": True,
+            "patcher_id_before_unload": 7,
+            "patcher_id_after_reload": 7})
+        self.assertIs(ev["dtype_evidence"]["real_unload_reload"], True)
+
+    def test_missing_during_post_reload_state_pending(self):
+        ev = _candidate_evidence()
+        del ev["fixtures"]["color_gradient"]["state_checks"][
+            "during_post_reload_decode"]
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_wrong_dtype_in_later_repeat_fails(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["texture_checker"]["candidate_repeat_dtypes"][
+            2]["first_param_dtype_during_decode"] = "torch.float16"
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
 
     def test_buffer_mismatch_during_decode_fails(self):

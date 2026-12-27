@@ -103,17 +103,31 @@ invented), per-node proof comes from WebSocket `executing` events
 bound to the lab client_id and prompt_id, plus terminal success,
 cache-negative evidence (bound `execution_cached` not listing
 VAEDecode) and the daemon actually running `--cache-none`. A and C
-probes run in separate worker processes with the real global flags
-(`--fp32-vae` vs `--fp16-vae` in argv before ComfyUI imports), the
-explicit loader is registered as a temporary lab node only inside the
-C worker, and C performs a real unload → reload through
-`comfy.model_management.unload_all_models()` and the patcher
-lifecycle (same patcher object), observing input dtype, effective
-weights (all-parameter/buffer fingerprints) during decode, pre-clamp
-raw output, post-clamp float output and tiling-fallback calls. The
-gate checks every fixture and every repeat plus post-reload; float
-metrics scaled by 255 are labelled
-`float_post_clamp_scaled_255_not_png`, never actual PNG.
+probes run in separate worker processes with the real global flags.
+Correction (review of `c396299`): argv alone does NOT set the global
+flag at rev `3640a9fa` — `comfy/cli_args.py` parses argv only when
+`comfy.options.args_parsing` is enabled (default False, otherwise
+`parse_args([])` silently applies defaults in both workers). Each
+worker now calls `comfy.options.enable_args_parsing(True)` before
+importing any other ComfyUI module and aborts unless the parsed
+`fp32_vae`/`fp16_vae` values and `model_management.vae_dtype()`
+match its role; the gate likewise requires that parsed evidence
+(flag string alone = PENDING, wrong parsed/global dtype = FAIL).
+A and B are built with `dtype=None` so the global setting is
+load-bearing; only C passes an explicit dtype. The explicit loader
+is registered as a temporary lab node only inside the C worker, and
+C performs a real unload → reload through
+`comfy.model_management.unload_all_models()`, proven by the exact
+patcher leaving and re-entering `loaded_models()` with the same
+patcher id (a no-op unload is FAIL, unobserved transition PENDING),
+observing input dtype, effective weights
+(all-parameter/buffer fingerprints) during decode — including
+during the post-reload decode — pre-clamp raw output, post-clamp
+float output and tiling-fallback calls. The gate checks every
+fixture and every repeat (per-repeat input/first-parameter/output
+dtypes, not first repeat only) plus post-reload; float metrics
+scaled by 255 are labelled `float_post_clamp_scaled_255_not_png`,
+never actual PNG.
 
 B failed on T4 as recorded above; that result stands. P3A.1 adds
 candidate **C**: global `--fp16-vae` with a lab-only explicit loader
