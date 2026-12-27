@@ -1206,9 +1206,12 @@ def explicit_fp32_vae_factory(comfy_sd, torch, sd, metadata=None):
 def _tensor_sha256(tensor) -> str:
     cpu = tensor.detach().cpu().contiguous()
     try:
-        raw = bytes(cpu.untyped_storage())
-    except Exception:  # noqa: BLE001 - fallback for exotic storages
+        # numpy tobytes first: bytes(untyped_storage()) iterates
+        # byte-by-byte in Python and hung the T4 probe worker for
+        # >25 minutes hashing the 336 MB VAE state repeatedly.
         raw = cpu.numpy().tobytes()
+    except Exception:  # noqa: BLE001 - fallback for exotic storages
+        raw = bytes(cpu.untyped_storage())
     return hashlib.sha256(raw).hexdigest()
 
 

@@ -94,7 +94,7 @@ Record compute-unit balance before/after, download the raw evidence
 (`results.json`, paired PNGs, daemon logs) before ending the session,
 stop the session and verify none remains.
 
-## P3A.1 — explicit-loader candidate C (CPU stage, gate PENDING)
+## P3A.1 — explicit-loader candidate C (T4 gate PASS, B FAIL stands)
 
 Follow-up review fixes (still CPU stage, B FAIL preserved): execution
 evidence now follows `execution.py` at rev `3640a9fa` exactly —
@@ -162,5 +162,13 @@ Benchmark-validity fixes, pre-registered before any C measurement:
   pre-registered tolerance (PNG floors MAE 1.0 / max 4.0) is FAIL.
 - Identical checkpoint and latent files (SHA-256) for A, B and C.
 
-CPU stage only: candidate C is **unproven** until a separately
-approved Colab T4 run. No P3B, no merge before Rao/Belki review.
+T4 validation (2026-12-27, separately approved, VAE-only 768, same
+three fixtures): candidate C **PASS** — A-vs-C exact (MAE 0.0/max 0.0
+all fixtures/repeats/post-reload, no NaN/Inf), all 251
+parameters/buffers identical to A at load/during decode/after a real
+unload→reload, global FP32 vs FP16 flags proven parsed in isolated
+workers. B FAIL reproduced. Evidence:
+`docs/benchmark-evidence/2026-12-27-p3a1-vae-c/`. The run also found
+and fixed a lab hang: `_tensor_sha256` bytewise storage iteration.
+Synthetic PASS only; production change and end-to-end visual
+validation remain P3B. No merge before Rao/Belki review.

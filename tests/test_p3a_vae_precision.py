@@ -839,5 +839,28 @@ class CpuApiSmokeTests(unittest.TestCase):
         lab.require_decode_executed(evidence)
 
 
+class TensorSha256Tests(unittest.TestCase):
+    def test_numpy_tobytes_path_not_bytewise_storage(self):
+        # Regression: bytes(untyped_storage()) iterates byte-by-byte
+        # and hung the T4 probe worker >25 min hashing VAE state.
+        class _Arr:
+            def tobytes(self):
+                return b"\x00\x01\x02\x03" * 1024
+        class _T:
+            def detach(self):
+                return self
+            def cpu(self):
+                return self
+            def contiguous(self):
+                return self
+            def numpy(self):
+                return _Arr()
+            def untyped_storage(self):
+                raise AssertionError("bytewise storage path used")
+        self.assertEqual(
+            lab._tensor_sha256(_T()),
+            hashlib.sha256(b"\x00\x01\x02\x03" * 1024).hexdigest())
+
+
 if __name__ == "__main__":
     unittest.main()
