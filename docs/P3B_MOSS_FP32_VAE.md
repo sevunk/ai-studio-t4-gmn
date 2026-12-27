@@ -69,3 +69,5 @@ end-to-end engine-switch latency (target ≥10% only if proven; warm
 render reported separately from switch latency), RAM/VRAM, fallback
 and OOM behaviour. Until then this is a surgical, rollback-able
 opt-in, not a proven optimisation.
+
+CI note: the workflow compileall list covers core/engines/tools/ui; the Studio node package is exercised by `tests/test_p3b_moss_vae.py` against fake ComfyUI modules.
