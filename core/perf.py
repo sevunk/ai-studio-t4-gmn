@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P0/P1 T4 performance lab: honest timings, telemetry, attention opt-in.
+"""P0/P1/P2 T4 performance lab: honest timings, telemetry, opt-in experiments.
 
 Rules enforced here:
 - Stage durations come only from observed monotonic marks. A stage that was
@@ -348,28 +348,130 @@ def requested_attention(engine_id: str, explicit: Optional[str] = None) -> str:
     return ATTENTION_PYTORCH
 
 
-def parse_attention_schema(object_info: Any) -> Dict[str, Any]:
-    """Extract ModelAttentionBackend capability from /object_info payload."""
+def parse_combo_options(spec: Any) -> List[str]:
+    """Combo options from either /object_info schema format.
+
+    Legacy: ``[[options...], {meta}]``. Current io.Combo (verified live on
+    ComfyUI 0.50.0): ``["COMBO", {options: [...], ...}]``. Parsing only
+    the legacy shape silently hides every current option.
+    """
+    if isinstance(spec, (list, tuple)) and spec:
+        if isinstance(spec[0], (list, tuple)):
+            return [str(o) for o in spec[0]]
+        if len(spec) > 1 and isinstance(spec[1], dict):
+            raw = spec[1].get("options")
+            if isinstance(raw, (list, tuple)):
+                return [str(o) for o in raw]
+    return []
+
+
+def _node_required_inputs(object_info: Any, node_name: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     node = {}
     if isinstance(object_info, dict):
-        node = object_info.get(ATTENTION_NODE) or {}
+        node = object_info.get(node_name) or {}
     required = ((node.get("input") or {}).get("required") or {}) if isinstance(node, dict) else {}
-    attention = required.get("attention")
-    options: List[str] = []
-    if isinstance(attention, (list, tuple)) and attention:
-        if isinstance(attention[0], (list, tuple)):
-            # Legacy combo format: [[options...], {meta}]
-            options = [str(o) for o in attention[0]]
-        elif len(attention) > 1 and isinstance(attention[1], dict):
-            # Current io.Combo format: ["COMBO", {options: [...], ...}]
-            raw = attention[1].get("options")
-            if isinstance(raw, (list, tuple)):
-                options = [str(o) for o in raw]
+    return (node if isinstance(node, dict) else {}), required
+
+
+def parse_attention_schema(object_info: Any) -> Dict[str, Any]:
+    """Extract ModelAttentionBackend capability from /object_info payload."""
+    node, required = _node_required_inputs(object_info, ATTENTION_NODE)
+    options = parse_combo_options(required.get("attention"))
     return {
         "node_available": bool(node),
         "options": options,
         "supports_comfy_kitchen": CK_OPTION in options,
         "has_model_input": "model" in required,
+    }
+
+
+# --------------------------------------------------------------------------
+# P2B: QwenImage21Cache experiment schema (isolated from P2A staging)
+# --------------------------------------------------------------------------
+
+QWEN_CACHE_NODE = "QwenImage21Cache"
+# A = current Qwen edit behavior; B = the T2I pair applied to edits too.
+QWEN_CACHE_EXPERIMENTS = {
+    "cpu_int8": ("cpu", "int8"),
+    "auto_default": ("auto", "default"),
+}
+
+
+def parse_qwen_cache_schema(object_info: Any) -> Dict[str, Any]:
+    """Extract QwenImage21Cache device/dtype capability, both combo formats."""
+    node, required = _node_required_inputs(object_info, QWEN_CACHE_NODE)
+    device_options = parse_combo_options(required.get("device"))
+    dtype_options = parse_combo_options(required.get("dtype"))
+    return {
+        "node_available": bool(node),
+        "has_model_input": "model" in required,
+        "device_options": device_options,
+        "dtype_options": dtype_options,
+        "supports": {
+            name: device in device_options and dtype in dtype_options
+            for name, (device, dtype) in QWEN_CACHE_EXPERIMENTS.items()
+        },
+    }
+
+
+# --------------------------------------------------------------------------
+# P2 execution-cache evidence
+# --------------------------------------------------------------------------
+
+def history_cached_nodes(status_messages: Any) -> Optional[List[str]]:
+    """Node IDs from the history ``execution_cached`` message, if present.
+
+    ComfyUI records ``("execution_cached", {"nodes": [...], ...})`` in
+    ``/history`` status messages and also broadcasts it on the websocket.
+    ``None`` means no such message was observed -- unknown, not "no cache".
+    """
+    if not isinstance(status_messages, (list, tuple)):
+        return None
+    for entry in status_messages:
+        if isinstance(entry, (list, tuple)) and len(entry) == 2 and entry[0] == "execution_cached":
+            data = entry[1] if isinstance(entry[1], dict) else {}
+            nodes = data.get("nodes")
+            if isinstance(nodes, (list, tuple)):
+                return [str(n) for n in nodes]
+    return None
+
+
+def execution_evidence(workflow: Dict[str, Any],
+                       cached_nodes: Optional[List[str]],
+                       executed_node_ids: Optional[List[str]]) -> Dict[str, Any]:
+    """Classify reference-encoding execution from runtime evidence only.
+
+    File/staging reuse is never treated as execution-cache proof: without
+    an observed ``execution_cached`` node list or ``executing`` events for
+    the encode node, the state stays ``"unknown"``.
+    """
+    def ids_of(class_type: str) -> List[str]:
+        return [str(nid) for nid, node in (workflow or {}).items()
+                if isinstance(node, dict) and node.get("class_type") == class_type]
+
+    encode_ids = ids_of("TextEncodeQwenImage21")
+    load_ids = ids_of("LoadImage")
+    cached = [str(n) for n in cached_nodes] if cached_nodes is not None else None
+    executed = [str(n) for n in executed_node_ids] if executed_node_ids is not None else None
+
+    def state(node_ids: List[str]) -> str:
+        if not node_ids:
+            return "not_applicable"
+        if cached is not None and all(n in cached for n in node_ids):
+            return "cached"
+        if executed is not None and any(n in executed for n in node_ids):
+            return "executed"
+        if cached is not None and executed is not None:
+            return "unknown"
+        return "unknown"
+
+    return {
+        "execution_cached_nodes": cached,
+        "executed_node_ids": executed,
+        "text_encode_node_ids": encode_ids,
+        "load_image_node_ids": load_ids,
+        "text_encode_state": state(encode_ids),
+        "load_image_state": state(load_ids),
     }
 
 
@@ -529,6 +631,125 @@ def benchmark_comparison(baseline_rows: List[Dict[str, Any]],
         "comparison_status": "valid" if valid else "pending",
         "invalid_reasons": reasons,
         "median_cli_wall_sec": {"baseline": base, "ck": ck},
+        "speedup_pct": speedup,
+        "target_10pct_met": (speedup >= 10) if speedup is not None else None,
+        "visual_quality_approved": None,
+        "visual_quality_note": "separate human approval from paired images; "
+                               "not inferred from latency or pixel flags",
+    }
+
+
+def benchmark_comparison_p2(baseline_rows: List[Dict[str, Any]],
+                            variant_rows: List[Dict[str, Any]],
+                            kind: str,
+                            case: str = "edit1_same_ref") -> Dict[str, Any]:
+    """Validity-gated P2 comparison; P2A and P2B are never combined.
+
+    ``kind="p2a_staging"``: baseline must stage legacy, variant stable,
+    both with the production Qwen cache config, and every measured variant
+    render must prove via runtime evidence that TextEncodeQwenImage21 was
+    served from ComfyUI's execution cache (staging file reuse alone never
+    proves that). Correctness cases (changed prompt/content) expect the
+    encode node to *execute*; they never claim a speedup.
+
+    ``kind="p2b_cache_config"``: baseline cpu+int8, variant auto+default,
+    identical staging mode in both variants, live schema validated.
+
+    Raw medians are always kept; speedup/target stay null unless valid.
+    """
+    reasons: List[str] = []
+    correctness_only = case in ("changed_prompt", "changed_content_same_path", "t2i_control")
+    if kind not in ("p2a_staging", "p2b_cache_config"):
+        reasons.append(f"unknown P2 comparison kind {kind!r}")
+    if not baseline_rows or not variant_rows:
+        reasons.append("missing renders for one or both variants")
+    for label, rows in (("baseline", baseline_rows), ("variant", variant_rows)):
+        seeds = [r.get("seed") for r in rows]
+        if len(set(seeds)) != len(seeds):
+            reasons.append(f"{label} seeds are not distinct; sampler cache could skip work")
+        for row in rows:
+            if row.get("error"):
+                reasons.append(f"{label} seed={row.get('seed')} failed: {row['error']}")
+            if row.get("t_stage2") is None:
+                reasons.append(
+                    f"{label} seed={row.get('seed')} sampler end unobserved "
+                    "(t_stage2 null); sampling not proven to have run")
+            if row.get("output_dimensions_ok") is False:
+                reasons.append(f"{label} seed={row.get('seed')} output dimensions mismatch")
+            if row.get("attention_effective") not in (ATTENTION_PYTORCH, None):
+                reasons.append(f"{label} seed={row.get('seed')} was not stock PyTorch attention")
+    if baseline_rows and variant_rows:
+        if [r.get("seed") for r in baseline_rows] != [r.get("seed") for r in variant_rows]:
+            reasons.append("seed lists are not paired between variants")
+    if kind == "p2a_staging":
+        for row in baseline_rows:
+            if (row.get("ref_staging") or {}).get("mode") != "legacy":
+                reasons.append(f"baseline seed={row.get('seed')} did not stage legacy")
+            if row.get("qwen_cache_experiment") is not None:
+                reasons.append("P2A baseline must keep the production Qwen cache config")
+        for row in variant_rows:
+            staging = row.get("ref_staging") or {}
+            if staging.get("mode") != "stable":
+                reasons.append(f"variant seed={row.get('seed')} did not stage stable")
+            if row.get("qwen_cache_experiment") is not None:
+                reasons.append("P2A variant must keep the production Qwen cache config "
+                               "(P2B is a separate experiment)")
+            if case not in ("t2i_control",):
+                if not staging.get("refs"):
+                    reasons.append(f"variant seed={row.get('seed')} has no staging record")
+                elif staging.get("reuse_count", 0) < len(staging["refs"]):
+                    reasons.append(
+                        f"variant seed={row.get('seed')} staging was not fully reused "
+                        "in a measured render (warm-up should have primed it)")
+            state = (row.get("execution_evidence") or {}).get("text_encode_state")
+            if correctness_only and case != "t2i_control":
+                if state != "executed":
+                    reasons.append(
+                        f"variant seed={row.get('seed')} TextEncode state={state}; "
+                        "changed prompt/content must re-execute, never serve stale "
+                        "conditioning")
+            elif case != "t2i_control" and state != "cached":
+                reasons.append(
+                    f"variant seed={row.get('seed')} TextEncode execution-cache hit "
+                    f"not proven (state={state}); staging reuse is not proof")
+    elif kind == "p2b_cache_config":
+        modes = {(r.get("ref_staging") or {}).get("mode")
+                 for r in baseline_rows + variant_rows}
+        if len(modes) > 1:
+            reasons.append(f"P2B staging mode differs between variants {sorted(m for m in modes if m)}; "
+                           "P2A must not be combined into a P2B variant")
+        for label, rows, experiment in (("baseline", baseline_rows, "cpu_int8"),
+                                        ("variant", variant_rows, "auto_default")):
+            for row in rows:
+                if row.get("qwen_cache_experiment") != experiment:
+                    reasons.append(
+                        f"{label} seed={row.get('seed')} qwen_cache_experiment="
+                        f"{row.get('qwen_cache_experiment')!r}, expected {experiment!r}")
+                config = row.get("qwen_cache_config") or {}
+                device, dtype = QWEN_CACHE_EXPERIMENTS[experiment]
+                if (config.get("device"), config.get("dtype")) != (device, dtype):
+                    reasons.append(
+                        f"{label} seed={row.get('seed')} submitted cache config "
+                        f"{config.get('device')}/{config.get('dtype')} != {device}/{dtype}")
+                if row.get("qwen_cache_schema_validated") is not True:
+                    reasons.append(
+                        f"{label} seed={row.get('seed')} QwenImage21Cache live schema "
+                        "was not validated before submit")
+    base = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in baseline_rows])
+    variant = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in variant_rows])
+    if correctness_only:
+        reasons.append(f"case {case} is a correctness/control case; no speedup claimed")
+    valid = not reasons and bool(base) and bool(variant)
+    if not valid and not reasons:
+        reasons.append("median CLI wall-clock unavailable for one or both variants")
+    speedup = round(100 * (base - variant) / base, 2) if valid else None
+    return {
+        "comparison_kind": kind,
+        "case": case,
+        "comparison_valid": valid,
+        "comparison_status": "valid" if valid else "pending",
+        "invalid_reasons": reasons,
+        "median_cli_wall_sec": {"baseline": base, "variant": variant},
         "speedup_pct": speedup,
         "target_10pct_met": (speedup >= 10) if speedup is not None else None,
         "visual_quality_approved": None,

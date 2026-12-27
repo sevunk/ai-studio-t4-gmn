@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Opt-in Colab T4 benchmark: baseline PyTorch vs Comfy Kitchen INT8 attention.
+"""Opt-in Colab T4 benchmark: P1 INT8 attention and P2 Qwen reference cache.
 
 Uses the real engine graph builders + HeadlessComfyManager backend. It never
 downloads checkpoints: if required model files are missing it lists them and
@@ -12,6 +12,21 @@ Examples:
     python tools/t4_benchmark.py --engine moss --sizes 768,1024
     python tools/t4_benchmark.py --engine qwen21 --mode edit --ref ref.png
     python tools/t4_benchmark.py --engine z_image --seeds 42,43,44,45
+    # P2A staging (legacy vs stable), 768 first; P2B cache config is a
+    # separate experiment and is never combined with P2A in one variant:
+    python tools/t4_benchmark.py --engine qwen21 --experiment p2a --mode edit --ref ref.png
+    python tools/t4_benchmark.py --engine qwen21 --experiment p2b --mode edit --ref ref.png
+
+P2 cases (--cases): t2i_control, edit1_same_ref, edit3_same_ref (needs
+3x --ref), changed_prompt, changed_content_same_path, batch4_same_ref.
+Same daemon and warm-up conditions per variant; warm-up discarded; >=3
+warm paired seeds; attention/model/LoRA/ref_resolution/lock_ref_size/CFG/
+steps/sampler/scheduler preserved and recorded per row. Rows carry staging
+time/bytes/reuse, execution_cached node IDs and TextEncodeQwenImage21
+execution evidence, t_stage1/2/3, CLI latency, observed RAM/VRAM peaks and
+output dimension/quality flags. Staging file reuse is never treated as
+execution-cache proof. 1024 runs only after 768 with observed VRAM peak
+leaving headroom; otherwise it is recorded as skipped, not attempted.
 
 Method: optional cold render (own-daemon restart inside the timer, reported
 separately), one warm-up render per variant (discarded, seed valid and
@@ -31,6 +46,7 @@ stops without auto-retry, and the partial report is preserved.
 """
 
 import argparse
+import copy
 import io
 import json
 import os
@@ -50,6 +66,24 @@ from engines import ENGINE_CLASSES  # noqa: E402
 
 PRIORITY = ("moss", "qwen21", "z_image")
 STUDIO_PORT = 8188
+
+# P2 experiments. P2A varies only reference staging; P2B varies only the
+# QwenImage21Cache device/dtype pair with staging pinned legacy in both
+# variants, so the two effects can never be combined in one variant.
+P2_VARIANTS = {
+    "p2a": {
+        "baseline": {"qwen_ref_staging": "legacy", "qwen_cache_experiment": None},
+        "variant": {"qwen_ref_staging": "stable", "qwen_cache_experiment": None},
+    },
+    "p2b": {
+        "baseline": {"qwen_ref_staging": "legacy", "qwen_cache_experiment": "cpu_int8"},
+        "variant": {"qwen_ref_staging": "legacy", "qwen_cache_experiment": "auto_default"},
+    },
+}
+P2_CASES = ("t2i_control", "edit1_same_ref", "edit3_same_ref",
+            "changed_prompt", "changed_content_same_path", "batch4_same_ref")
+# 1024 only when the observed 768 VRAM peak leaves real headroom on a T4.
+P2_1024_MAX_768_VRAM_GIB = 14.0
 
 
 class BenchmarkRenderError(RuntimeError):
@@ -103,7 +137,8 @@ def validate_refs(refs, mode: str):
     return refs
 
 
-def build_params(engine, size: int, seed: int, args) -> dict:
+def build_params(engine, size: int, seed: int, args, variant_config=None,
+                 case=None, prompt=None, refs=None) -> dict:
     dp = engine.default_params
     preset_name = args.preset or dp.get("default_preset")
     params = {k: v for k, v in dp.items()
@@ -115,14 +150,25 @@ def build_params(engine, size: int, seed: int, args) -> dict:
                   assume_turbo_lora=engine.engine_id == "moss",
                   has_lazycache=bool(params.get("use_lazycache")),
                   has_qwen_cache=engine.engine_id == "qwen21")
+    if prompt is not None:
+        params["prompt"] = prompt
     if engine.engine_id == "qwen21":
         # Controlled-resolution benchmark: lock_ref_size off for the
         # benchmark only (Studio default unchanged), output size verified.
         params["lock_ref_size"] = False
-        if args.mode == "edit":
-            refs = validate_refs(args.ref, args.mode)
-            for index, ref in enumerate(refs, start=1):
-                params[f"ref_img{index}"] = ref
+        effective_refs = refs
+        if effective_refs is None and args.mode == "edit":
+            effective_refs = validate_refs(args.ref, args.mode)
+        for index, ref in enumerate(effective_refs or [], start=1):
+            params[f"ref_img{index}"] = ref
+        if variant_config is not None:
+            params["qwen_ref_staging"] = variant_config["qwen_ref_staging"]
+            params["qwen_cache_experiment"] = variant_config["qwen_cache_experiment"]
+            # Isolated stable-staging scope per experiment/variant/case so
+            # priming one variant can never prime the other.
+            experiment = getattr(args, "experiment", "p2")
+            params["ref_staging_session"] = (f"bench-{experiment}-{case}-"
+                                             f"{variant_config.get('_label', 'variant')}")
     return params
 
 
@@ -219,37 +265,105 @@ def restart_benchmark_daemon(backend, engine_id: str) -> None:
     backend.start(engine_id=engine_id)
 
 
+def _params_snapshot(params: dict) -> dict:
+    keys = ("steps", "cfg", "shift", "sampler", "scheduler", "width", "height",
+            "ref_resolution", "lock_ref_size", "lora_slots", "preset_mode",
+            "unet_name", "clip_name", "vae_name", "qwen_ref_staging",
+            "qwen_cache_experiment")
+    return {k: copy.deepcopy(params.get(k)) for k in keys if k in params}
+
+
+def _render_once(backend, engine, size, seed, variant, args, out_dir,
+                 variant_config, case, refs, prompt, save_name):
+    """One build+execute; returns (row_fragment, output_bytes)."""
+    started = time.monotonic()  # CLI wall: build (incl. staging) -> saved
+    if variant_config is None:
+        params = build_params(engine, size, seed, args)
+        attention = (perf.ATTENTION_COMFY_KITCHEN if variant == "ck"
+                     else perf.ATTENTION_PYTORCH)
+    else:
+        params = build_params(engine, size, seed, args,
+                              variant_config=variant_config, case=case,
+                              prompt=prompt, refs=refs)
+        attention = perf.ATTENTION_PYTORCH  # P2 never varies attention
+    workflow = engine.build_workflow(params)
+    outputs, timings = backend.execute_workflow(
+        engine_id=engine.engine_id, workflow=workflow, attention=attention)
+    width, height = output_dimensions(outputs[0])
+    if save_name:
+        (out_dir / save_name).write_bytes(outputs[0])
+    evidence = timings.get("execution_evidence") or perf.execution_evidence(
+        workflow, timings.get("execution_cached_nodes"),
+        timings.get("executed_node_ids"))
+    fragment = {
+        "seed": seed,
+        "cli_wall_sec": round(time.monotonic() - started, 3),
+        "output_width": width, "output_height": height,
+        "output_dimensions_ok": (width, height) == (size, size),
+        "pixel_flags": pixel_flags(outputs[0]),
+        "params": _params_snapshot(params),
+        "ref_staging": copy.deepcopy(getattr(engine, "last_ref_staging", None)),
+        "qwen_cache_experiment": params.get("qwen_cache_experiment"),
+        "qwen_cache_config": copy.deepcopy(
+            getattr(engine, "last_qwen_cache_config", None)),
+        "execution_evidence": evidence,
+        **timings,
+    }
+    # timings may carry its own execution_evidence; keep the computed one.
+    fragment["execution_evidence"] = evidence
+    return fragment, outputs[0]
+
+
 def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
-                on_render=None):
-    attention = perf.ATTENTION_COMFY_KITCHEN if variant == "ck" else perf.ATTENTION_PYTORCH
+                on_render=None, variant_config=None, case="edit1_same_ref",
+                refs=None, prompt_for_seed=None, batch=1,
+                schema_validated=None, before_render=None):
     rows = []
     # Warm-up (discarded) then measured renders, distinct seed each.
     for index, seed in enumerate([warmup_seed(seeds)] + list(seeds)):
-        started = time.monotonic()  # CLI wall: build -> output saved
+        started = time.monotonic()
         try:
-            workflow = engine.build_workflow(build_params(engine, size, seed, args))
-            outputs, timings = backend.execute_workflow(
-                engine_id=engine.engine_id, workflow=workflow, attention=attention)
-            width, height = output_dimensions(outputs[0])
-            name = f"{engine.engine_id}_{size}_{variant}_seed{seed}.png"
-            if index > 0:
-                (out_dir / name).write_bytes(outputs[0])
+            fragments = []
+            for item in range(batch):
+                # Strided so batch items never reuse a sampler seed from
+                # another measured row (that could cache sampling itself).
+                item_seed = seed + item * 1000 if batch > 1 else seed
+                if before_render is not None:
+                    before_render(item_seed, index == 0)
+                prompt = prompt_for_seed(item_seed) if prompt_for_seed else None
+                name = None
+                if index > 0:
+                    suffix = f"_item{item}" if batch > 1 else ""
+                    label = variant if variant_config is None else f"{case}_{variant}"
+                    name = f"{engine.engine_id}_{size}_{label}_seed{seed}{suffix}.png"
+                fragment, _ = _render_once(
+                    backend, engine, size, item_seed, variant, args, out_dir,
+                    variant_config, case, refs, prompt, name)
+                fragments.append(fragment)
         except Exception as exc:  # noqa: BLE001 - record, persist, stop; no retry
             rows.append({
                 "seed": seed, "warmup": index == 0, "status": "failed",
+                "variant": variant, "case": case,
                 "cli_wall_sec": round(time.monotonic() - started, 3),
                 "error": f"{type(exc).__name__}: {exc}",
                 "t_stage2": None, "output_dimensions_ok": False,
-                "attention_requested": attention,
+                "attention_requested": (
+                    perf.ATTENTION_COMFY_KITCHEN if variant == "ck"
+                    else perf.ATTENTION_PYTORCH),
                 "attention_effective": "unverified",
                 "attention_state": "unverified",
                 "attention_fallback_reason": None,
+                "ref_staging": copy.deepcopy(
+                    getattr(engine, "last_ref_staging", None)),
+                "qwen_cache_experiment": (
+                    variant_config["qwen_cache_experiment"]
+                    if variant_config else None),
+                "qwen_cache_schema_validated": schema_validated,
             })
             if on_render is not None:
                 on_render(variant, rows)
             raise BenchmarkRenderError(
                 f"{variant} {size}px seed={seed} failed: {exc}") from exc
-        dimensions_ok = (width, height) == (size, size)
         if index == 0:
             wall = round(time.monotonic() - started, 3)
             print(f"[{variant} {size}px] warm-up seed={seed} {wall}s (discarded)")
@@ -257,23 +371,211 @@ def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
                 on_render(variant, rows)
             continue
         wall = round(time.monotonic() - started, 3)
-        row = {"seed": seed, "warmup": False, "status": "completed",
-               "image": name, "cli_wall_sec": wall,
-               "output_width": width, "output_height": height,
-               "output_dimensions_ok": dimensions_ok,
-               "pixel_flags": pixel_flags(outputs[0]), **timings}
+        if batch == 1:
+            row = {"warmup": False, "status": "completed",
+                   "variant": variant, "case": case,
+                   "image": f"{engine.engine_id}_{size}_"
+                            f"{variant if variant_config is None else case + '_' + variant}"
+                            f"_seed{seed}.png",
+                   **fragments[0]}
+            row["cli_wall_sec"] = wall
+        else:
+            # Batch row: totals across items, staging aggregated, evidence
+            # from the last item plus every item kept for audit. Sampler
+            # seeds differ per item so sampling itself is never cached away.
+            staging_refs = [r for f in fragments
+                            for r in ((f.get("ref_staging") or {}).get("refs") or [])]
+            row = {
+                "seed": seed, "seeds": [f["seed"] for f in fragments],
+                "warmup": False, "status": "completed",
+                "variant": variant, "case": case, "batch": batch,
+                "cli_wall_sec": wall,
+                "cli_wall_per_image_sec": round(wall / batch, 3),
+                "t_stage1": perf.sum_measured([f.get("t_stage1") for f in fragments]),
+                "t_stage2": perf.sum_measured([f.get("t_stage2") for f in fragments]),
+                "t_stage3": perf.sum_measured([f.get("t_stage3") for f in fragments]),
+                "total_elapsed_sec": perf.sum_measured(
+                    [f.get("total_elapsed_sec") for f in fragments]),
+                "output_width": fragments[-1]["output_width"],
+                "output_height": fragments[-1]["output_height"],
+                "output_dimensions_ok": all(f["output_dimensions_ok"] for f in fragments),
+                "pixel_flags": fragments[-1]["pixel_flags"],
+                "params": fragments[-1]["params"],
+                "ref_staging": {
+                    "mode": (fragments[-1].get("ref_staging") or {}).get("mode"),
+                    "refs": staging_refs,
+                    "reuse_count": sum(1 for r in staging_refs if r.get("reused")),
+                    "miss_count": sum(1 for r in staging_refs if not r.get("reused")),
+                    "bytes_copied": sum(int(r.get("bytes_copied") or 0)
+                                         for r in staging_refs),
+                    "staging_sec": round(sum(float(r.get("staging_sec") or 0)
+                                             for r in staging_refs), 6),
+                },
+                "qwen_cache_experiment": fragments[-1].get("qwen_cache_experiment"),
+                "qwen_cache_config": fragments[-1].get("qwen_cache_config"),
+                "execution_evidence": fragments[-1]["execution_evidence"],
+                "items": fragments,
+                "attention_effective": fragments[-1].get("attention_effective"),
+                "attention_state": fragments[-1].get("attention_state"),
+                "attention_fallback_reason": fragments[-1].get(
+                    "attention_fallback_reason"),
+                "resources": fragments[-1].get("resources"),
+            }
+        row["qwen_cache_schema_validated"] = schema_validated
         rows.append(row)
         if on_render is not None:
             on_render(variant, rows)
         print(f"[{variant} {size}px] seed={seed} cli_wall={wall}s "
-              f"sampling={timings.get('t_stage2')} "
-              f"state={timings.get('attention_state')} "
-              f"effective={timings.get('attention_effective')}")
+              f"sampling={row.get('t_stage2')} "
+              f"state={row.get('attention_state')} "
+              f"effective={row.get('attention_effective')} "
+              f"encode={(row.get('execution_evidence') or {}).get('text_encode_state')}")
     return rows
 
 def median(rows, key):
     values = [r[key] for r in rows if isinstance(r.get(key), (int, float))]
     return round(statistics.median(values), 3) if values else None
+
+
+
+def _case_setup(case, args, out_dir: Path):
+    """Return (refs, prompt_for_seed, batch, before_render) or skip reason."""
+    refs = validate_refs(args.ref, "edit") if args.ref else []
+    if case == "t2i_control":
+        return [], None, 1, None
+    if not refs:
+        return None, f"case {case} needs at least one --ref"
+    if case == "edit1_same_ref":
+        return refs[:1], None, 1, None
+    if case == "edit3_same_ref":
+        if len(refs) < 3:
+            return None, "edit3_same_ref needs 3x --ref"
+        return refs[:3], None, 1, None
+    if case == "changed_prompt":
+        return refs[:1], lambda seed: f"{args.prompt} (variant {seed})", 1, None
+    if case == "batch4_same_ref":
+        return refs[:1], None, 4, None
+    if case == "changed_content_same_path":
+        # Own work copy only; the user's reference file is never mutated.
+        # BMP keeps byte size identical while content changes; mtime is
+        # reset too, so only content hashing can tell the renders apart.
+        from PIL import Image
+
+        work = out_dir / "changed_content_ref.bmp"
+        with Image.open(refs[0]) as im:
+            base = im.convert("RGB")
+        fixed_mtime = 1700000000
+
+        def mutate(seed, warmup):
+            image = base.copy()
+            px = image.load()
+            value = (seed * 37) % 256
+            for x in range(min(16, image.width)):
+                for y in range(min(16, image.height)):
+                    px[x, y] = (value, (value * 3) % 256, (value * 7) % 256)
+            image.save(work, format="BMP")
+            os.utime(work, (fixed_mtime, fixed_mtime))
+
+        mutate(0, True)
+        return [str(work)], None, 1, mutate
+    return None, f"unknown case {case}"
+
+
+def _observed_vram_peak_gib(results: dict):
+    peak = None
+    for entry in results.get("sizes", {}).values():
+        for case_entry in (entry.get("cases") or {}).values():
+            for variant in ("baseline", "variant"):
+                for row in (case_entry.get(variant) or {}).get("renders", []):
+                    value = ((row.get("resources") or {}).get("observed_peak")
+                             or {}).get("vram_used_gib")
+                    if isinstance(value, (int, float)):
+                        peak = value if peak is None else max(peak, value)
+    return peak
+
+
+def run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results):
+    """P2A or P2B matrix; partial results persisted after every render."""
+    experiment = args.experiment
+    kind = "p2a_staging" if experiment == "p2a" else "p2b_cache_config"
+    cases = [c.strip() for c in (args.cases or ",".join(P2_CASES)).split(",") if c.strip()]
+    unknown = [c for c in cases if c not in P2_CASES]
+    if unknown:
+        raise SystemExit(f"Unknown --cases {unknown}; choose from {list(P2_CASES)}")
+    schema_validated = None
+    if experiment == "p2b":
+        # Validate the live QwenImage21Cache schema before any render;
+        # an unsupported pair must fail explicitly, never run mislabeled.
+        if hasattr(backend, "start"):
+            backend.start(engine_id=args.engine)
+        schema = backend.qwen_cache_schema() if hasattr(
+            backend, "qwen_cache_schema") else {}
+        results["qwen_cache_schema"] = schema
+        write_results_atomic(out_dir, results)
+        if not (schema.get("node_available") and schema.get("has_model_input")
+                and all((schema.get("supports") or {}).values())):
+            raise BenchmarkRenderError(
+                f"QwenImage21Cache live schema does not support both P2B "
+                f"configs: {schema}")
+        schema_validated = True
+    for size in sizes:
+        if size > 768:
+            peak = _observed_vram_peak_gib(results)
+            if peak is None or peak > P2_1024_MAX_768_VRAM_GIB:
+                results["sizes"][str(size)] = {
+                    "status": "skipped",
+                    "reason": (f"1024+ only after 768 with observed VRAM peak "
+                               f"<= {P2_1024_MAX_768_VRAM_GIB} GiB; observed={peak}"),
+                }
+                write_results_atomic(out_dir, results)
+                print(f"[{size}px] skipped: {results['sizes'][str(size)]['reason']}")
+                continue
+        entry = {"cases": {}}
+        results["sizes"][str(size)] = entry
+        write_results_atomic(out_dir, results)
+        for case in cases:
+            refs, prompt_for_seed, batch, before = _case_setup(case, args, out_dir)
+            if refs is None:
+                entry["cases"][case] = {"status": "skipped", "reason": prompt_for_seed}
+                write_results_atomic(out_dir, results)
+                print(f"[{size}px {case}] skipped: {prompt_for_seed}")
+                continue
+            case_entry = {v: {"renders": []} for v in ("baseline", "variant")}
+            case_entry.update(perf.benchmark_comparison_p2([], [], kind, case))
+            entry["cases"][case] = case_entry
+            write_results_atomic(out_dir, results)
+
+            def persist(variant, rows, _entry=case_entry, _case=case):
+                _entry[variant] = {
+                    "renders": list(rows),
+                    "median_cli_wall_sec": median(rows, "cli_wall_sec"),
+                    "median_sampling_sec": median(rows, "t_stage2"),
+                    "median_total_sec": median(rows, "total_elapsed_sec"),
+                    "median_staging_sec": median(
+                        [{"v": (r.get("ref_staging") or {}).get("staging_sec")}
+                         for r in rows], "v"),
+                }
+                _entry.update(perf.benchmark_comparison_p2(
+                    _entry["baseline"]["renders"],
+                    _entry["variant"]["renders"], kind, _case))
+                write_results_atomic(out_dir, results)
+
+            for variant in ("baseline", "variant"):
+                config = {**P2_VARIANTS[experiment][variant], "_label": variant}
+                run_variant(backend, engine, size, seeds, variant, args,
+                            out_dir, on_render=persist, variant_config=config,
+                            case=case, refs=refs,
+                            prompt_for_seed=prompt_for_seed, batch=batch,
+                            schema_validated=schema_validated,
+                            before_render=before)
+            print(f"[{size}px {case}] baseline median="
+                  f"{case_entry['median_cli_wall_sec']['baseline']}s variant median="
+                  f"{case_entry['median_cli_wall_sec']['variant']}s "
+                  f"valid={case_entry['comparison_valid']} "
+                  f"speedup={case_entry['speedup_pct']}")
+            if case_entry["invalid_reasons"]:
+                print(f"[{size}px {case}] comparison pending: "
+                      f"{'; '.join(case_entry['invalid_reasons'])}")
 
 
 def main() -> int:
@@ -283,7 +585,16 @@ def main() -> int:
                         help="qwen21 edit mode needs --ref")
     parser.add_argument("--ref", action="append", default=[],
                         help="reference image (repeat up to 3x for qwen21 edit)")
-    parser.add_argument("--sizes", default="768,1024")
+    parser.add_argument("--experiment", choices=("attention", "p2a", "p2b"),
+                        default="attention",
+                        help="p2a: Qwen staging legacy vs stable; p2b: "
+                             "QwenImage21Cache cpu+int8 vs auto+default "
+                             "(separate, never combined)")
+    parser.add_argument("--cases", default=None,
+                        help="P2 cases, comma-separated (default: all)")
+    parser.add_argument("--sizes", default=None,
+                        help="default 768,1024 for attention; 768 for P2 "
+                             "(1024 only after 768 memory check)")
     parser.add_argument("--seeds", default="42,43,44",
                         help=">=3 distinct seeds, same list for both variants")
     parser.add_argument("--preset", default=None)
@@ -298,6 +609,22 @@ def main() -> int:
         raise SystemExit("Need >=3 distinct non-negative seeds.")
     if args.mode == "edit" and args.engine != "qwen21":
         raise SystemExit("--mode edit is only supported for --engine qwen21.")
+    if args.experiment in ("p2a", "p2b"):
+        if args.engine != "qwen21":
+            raise SystemExit("--experiment p2a/p2b is Qwen 2.1 only.")
+        if args.cold:
+            raise SystemExit("--cold is not combined with P2 experiments; "
+                             "run the attention cold render separately.")
+        if not args.ref:
+            raise SystemExit("P2 experiments need --ref (edit cases); "
+                             "t2i_control alone does not justify a run.")
+        args.mode = "edit"
+    if args.sizes is None:
+        args.sizes = "768" if args.experiment in ("p2a", "p2b") else "768,1024"
+    sizes = [int(s) for s in args.sizes.split(",") if s.strip()]
+    if args.experiment in ("p2a", "p2b") and any(s > 768 for s in sizes) \
+            and (not sizes or sizes[0] != 768):
+        raise SystemExit("P2 sizes must start at 768 before any 1024+ size.")
     validate_refs(args.ref, args.mode)  # before any daemon/execute
     missing = missing_models(args.engine)
     if missing:
@@ -312,6 +639,7 @@ def main() -> int:
     engine = ENGINE_CLASSES[args.engine]()
     results = {
         "engine": args.engine, "mode": args.mode, "seeds": seeds,
+        "experiment": args.experiment,
         "warmup_seed": warmup_seed(seeds), "sizes": {},
         "status": "running", "partial": True,
         "timing_scope": "CLI wall-clock, workflow build -> output image saved; "
@@ -352,7 +680,12 @@ def main() -> int:
             write_results_atomic(out_dir, results)
             print(f"[cold] {results['cold_render']['cli_wall_sec']}s (restart included)")
 
-        for size in [int(s) for s in args.sizes.split(",") if s.strip()]:
+        if args.experiment in ("p2a", "p2b"):
+            run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results)
+            results["status"] = "completed"
+            results["partial"] = False
+            return return_code
+        for size in sizes:
             entry = {variant: {"renders": []} for variant in ("baseline", "ck")}
             entry.update(perf.benchmark_comparison([], []))
             results["sizes"][str(size)] = entry

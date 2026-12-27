@@ -68,6 +68,7 @@ class HeadlessComfyManager:
         self._node_cache: Dict[str, bool] = {}
         self._samplers_cache: Optional[Tuple[List[str], List[str]]] = None
         self._attention_schema_cache: Optional[Dict[str, Any]] = None
+        self._qwen_cache_schema_cache: Optional[Dict[str, Any]] = None
         self._environment_cache: Optional[Dict[str, Any]] = None
 
     def is_ready(self) -> bool:
@@ -85,6 +86,7 @@ class HeadlessComfyManager:
             self._node_cache.clear()
             self._samplers_cache = None
             self._attention_schema_cache = None
+            self._qwen_cache_schema_cache = None
             if self.process is not None and self.process.poll() is None:
                 try:
                     self.process.terminate()
@@ -124,6 +126,7 @@ class HeadlessComfyManager:
             self._node_cache.clear()
             self._samplers_cache = None
             self._attention_schema_cache = None
+            self._qwen_cache_schema_cache = None
             self.active_engine_id = self.memory_manager.active_engine_id = None
             if not (self.comfy_dir / "main.py").exists():
                 raise RuntimeError(
@@ -411,6 +414,24 @@ class HeadlessComfyManager:
                 pass
         return schema
 
+    def qwen_cache_schema(self) -> Dict[str, Any]:
+        """Live /object_info/QwenImage21Cache capability (cached per daemon)."""
+        if self._qwen_cache_schema_cache is not None:
+            return self._qwen_cache_schema_cache
+        schema = {"node_available": False, "has_model_input": False,
+                  "device_options": [], "dtype_options": [],
+                  "supports": {"cpu_int8": False, "auto_default": False}}
+        if self.is_ready():
+            try:
+                req = urllib.request.Request(
+                    f"{self.http_url}/object_info/{perf.QWEN_CACHE_NODE}", method="GET")
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    schema = perf.parse_qwen_cache_schema(json.loads(resp.read().decode("utf-8")))
+                self._qwen_cache_schema_cache = schema
+            except Exception:
+                pass
+        return schema
+
     def _system_stats(self) -> Dict[str, Any]:
         try:
             with urllib.request.urlopen(f"{self.http_url}/system_stats", timeout=2.0) as resp:
@@ -526,6 +547,8 @@ class HeadlessComfyManager:
         last_ws_msg_time = t_start
         last_ratio = 0.04
         active_node = ""
+        executed_node_ids: List[str] = []
+        execution_cached_nodes: Optional[List[str]] = None
         decoding = False
         is_sampling_phase = False
         stage_desc = f"[{engine_id.upper()}] Menyiapkan model & menyandikan prompt..."
@@ -636,11 +659,17 @@ class HeadlessComfyManager:
                     continue
                 last_ws_msg_time = time.monotonic()
 
-                if msg_type in ("executing", "progress"):
+                if msg_type == "execution_cached":
+                    nodes = data.get("nodes")
+                    if isinstance(nodes, (list, tuple)):
+                        execution_cached_nodes = [str(n) for n in nodes]
+                elif msg_type in ("executing", "progress"):
                     if msg_type == "executing":
                         if data.get("node") is None:
                             break
                         active_node = str(data["node"])
+                        if active_node not in executed_node_ids:
+                            executed_node_ids.append(active_node)
                     node_id = str(data["node"]) if data.get("node") is not None else active_node
                     node_cls = workflow.get(node_id, {}).get("class_type", "")
                     if msg_type == "executing" and data.get("node") is not None:
@@ -761,6 +790,21 @@ class HeadlessComfyManager:
             "attention_state": attention_state,
             "attention_evidence": attention_evidence,
             "attention_fallback_reason": attention_fallback,
+            # P2 evidence: runtime execution-cache facts only. Staging file
+            # reuse is recorded separately and never implies a cache hit.
+            "execution_cached_nodes": (
+                execution_cached_nodes
+                if execution_cached_nodes is not None
+                else perf.history_cached_nodes(status_info.get("messages"))
+            ),
+            "executed_node_ids": executed_node_ids,
+            "execution_evidence": perf.execution_evidence(
+                workflow,
+                execution_cached_nodes
+                if execution_cached_nodes is not None
+                else perf.history_cached_nodes(status_info.get("messages")),
+                executed_node_ids,
+            ),
             "resources": resources,
             "environment": self._environment_cache,
         }

@@ -133,3 +133,71 @@ measurements — is preserved.
 Real T4 inference and performance numbers are **PENDING** until the
 benchmark runs on Colab hardware. The development VM has no GPU, so
 kernel dispatch, speedup, and visual parity are unverified here.
+
+## P2 — Qwen 2.1 reference cache (experimental, opt-in)
+
+Root cause: legacy staging copies each reference to a fresh
+`<prefix>_<timestamp>_<uid>` name on every workflow build
+(`engines/base.py` `stage_input_image`), and the UI rebuilds the workflow
+per batch item. ComfyUI's output-cache signature
+(`comfy_execution/caching.py` `CacheKeySetInputSignature`, verified at
+ComfyUI `3640a9fa`) folds in class type, `IS_CHANGED` value, literal node
+inputs and recursive ancestor signatures, so a changed staged filename
+changes the `LoadImage` signature and everything downstream
+(`TextEncodeQwenImage21` in `comfy_extras/nodes_qwen.py`) and may
+re-execute reference encoding for identical bytes.
+
+### P2A — content-addressed staging (default still legacy)
+
+`AI_STUDIO_QWEN_REF_STAGING=stable` (or the `qwen_ref_staging` workflow
+param) stages Qwen references as
+`qwen21_refs/<session-scope>/qwen21_ref_<sha256>.<ext>` under
+`ComfyUI/input`: identical bytes in a session reuse one verified file
+(batch and cross-Generate within the session), changed content always
+gets a new name, original bytes are preserved (PIL keeps the legacy
+`convert("RGB")` PNG conversion), writes are atomic, symlinks are refused,
+and per-scope disk use is capped (`AI_STUDIO_QWEN_REF_CACHE_MAX_MB`,
+default 512) with eviction of own stale staging only. Missing/corrupt
+references are explicit errors, never silent T2I. No tensor/latent cache
+is added; only ComfyUI's native execution cache can hit. The default
+stays legacy until T4 evidence justifies changing it. Wan, the upscaler
+and other engines keep legacy staging.
+
+### P2B — QwenImage21Cache config (isolated experiment)
+
+Production default unchanged: `cpu`+`int8` with references,
+`auto`+`default` for T2I. `AI_STUDIO_QWEN_CACHE_EXPERIMENT=cpu_int8` or
+`auto_default` (or the `qwen_cache_experiment` param) pins one pair for
+benchmarking A (current edit behavior) against B. The live
+`/object_info/QwenImage21Cache` schema is validated (both legacy and
+current COMBO formats) before P2B renders.
+
+### P2 benchmark matrix
+
+```bash
+python tools/t4_benchmark.py --engine qwen21 --experiment p2a --ref ref.png
+python tools/t4_benchmark.py --engine qwen21 --experiment p2b --ref ref.png
+# optional: --ref a.png --ref b.png --ref c.png for edit3; --sizes 768,1024
+```
+
+Cases: `t2i_control`, `edit1_same_ref`, `edit3_same_ref`,
+`changed_prompt`, `changed_content_same_path` (own BMP work copy, same
+path/size/mtime, new bytes), `batch4_same_ref`. Same isolated daemon,
+discarded warm-up per variant, ≥3 warm paired seeds, distinct sampler
+seeds, attention/model/LoRA/`ref_resolution`/`lock_ref_size`/CFG/steps/
+sampler/scheduler preserved and recorded. P2A and P2B are separate runs;
+a P2B variant never changes staging and a P2A variant never changes the
+cache config. 768 runs first; 1024 only if the observed 768 VRAM peak
+leaves headroom, otherwise it is recorded as skipped.
+
+Rows record staging time/bytes copied/reuse, `execution_cached` node IDs,
+`TextEncodeQwenImage21` execution evidence, `t_stage1/2/3`, CLI latency,
+observed RAM/VRAM peaks and output dimension/quality flags. Staging file
+reuse is **not** execution-cache proof: a P2A speedup is claimed only
+when every measured variant render proves the encode node was served
+from ComfyUI's execution cache; correctness cases must prove it
+re-executed and never claim a speedup. Partial `results.json` is kept on
+error/OOM with no auto-retry, as above.
+
+GPU validation of P2 is **PENDING** (no Colab run yet): no speedup,
+cache-hit rate or quality claim is made from VM tests alone.
