@@ -1,0 +1,15 @@
+{
+  "approved_scope": [
+    ".gacp/",
+    "docs/GACP_LITE_RUNBOOK.md",
+    "tests/test_gacp_handoff.py"
+  ],
+  "approved_scope_note": "Default approved scope for GaCP work itself. A task handoff outside this scope needs a maintainer-supplied approved_scope in the trusted context; without one the validator reports unverified.",
+  "kill_switch_label": "state:paused",
+  "max_rework_cycles": 3,
+  "merge_authority": "human_maintainer only; no agent role may merge via this protocol",
+  "repo": "sevunk/ai-studio-t4-gmn",
+  "role_map": {},
+  "role_map_note": "Map verified GitHub logins to roles here. This checked-in map is the only role authority; a role map inside a handoff or context payload is ignored. Empty means every handoff is unverified and waits for the maintainer; agents currently share one GitHub identity.",
+  "version": "1.0.0"
+}
