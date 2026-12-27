@@ -1,0 +1,1378 @@
+{
+  "engine": "qwen21",
+  "mode": "edit",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "experiment": "p2a",
+  "warmup_seed": 45,
+  "sizes": {
+    "768": {
+      "cases": {
+        "edit1_same_ref": {
+          "baseline": {
+            "renders": [
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "baseline",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_baseline_seed42.png",
+                "seed": 42,
+                "cli_wall_sec": 31.626,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 134.84,
+                  "std": 64.14,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "legacy",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "legacy",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "legacy",
+                      "staged_name": "qwen21_ref1_1798346692_41e5df.png",
+                      "reused": false,
+                      "sha256": null,
+                      "bytes": 2664,
+                      "bytes_copied": 2664,
+                      "staging_sec": 0.000985
+                    }
+                  ],
+                  "reuse_count": 0,
+                  "miss_count": 1,
+                  "bytes_copied": 2664,
+                  "staging_sec": 0.000985,
+                  "eviction": null
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "31",
+                    "4",
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "executed",
+                  "load_image_state": "executed"
+                },
+                "daemon_start_sec": 0.005,
+                "prepare_sec": 0.004,
+                "queue_wait_sec": 0.01,
+                "t_stage1": 13.779,
+                "t_stage2": 16.237,
+                "t_stage3": 1.527,
+                "inference_sec": 31.542,
+                "output_transfer_sec": 0.022,
+                "total_elapsed_sec": 31.594,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "31",
+                  "4",
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 60,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 60,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 10.271,
+                    "rss_gib": 9.463,
+                    "cgroup_gib": 0.289,
+                    "vram_used_gib": 14.288,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              },
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "baseline",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_baseline_seed43.png",
+                "seed": 43,
+                "cli_wall_sec": 32.467,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 135.36,
+                  "std": 65.77,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "legacy",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "legacy",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "legacy",
+                      "staged_name": "qwen21_ref1_1798346724_1cceae.png",
+                      "reused": false,
+                      "sha256": null,
+                      "bytes": 2664,
+                      "bytes_copied": 2664,
+                      "staging_sec": 0.000291
+                    }
+                  ],
+                  "reuse_count": 0,
+                  "miss_count": 1,
+                  "bytes_copied": 2664,
+                  "staging_sec": 0.000291,
+                  "eviction": null
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "31",
+                    "4",
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "executed",
+                  "load_image_state": "executed"
+                },
+                "daemon_start_sec": 0.003,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.005,
+                "t_stage1": 14.056,
+                "t_stage2": 16.633,
+                "t_stage3": 1.232,
+                "inference_sec": 31.921,
+                "output_transfer_sec": 0.5,
+                "total_elapsed_sec": 32.437,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "31",
+                  "4",
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 60,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 60,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 9.363,
+                    "rss_gib": 8.615,
+                    "cgroup_gib": 0.288,
+                    "vram_used_gib": 14.538,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              },
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "baseline",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_baseline_seed44.png",
+                "seed": 44,
+                "cli_wall_sec": 32.481,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 144.91,
+                  "std": 60.61,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "legacy",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "legacy",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "legacy",
+                      "staged_name": "qwen21_ref1_1798346757_fa313f.png",
+                      "reused": false,
+                      "sha256": null,
+                      "bytes": 2664,
+                      "bytes_copied": 2664,
+                      "staging_sec": 0.000229
+                    }
+                  ],
+                  "reuse_count": 0,
+                  "miss_count": 1,
+                  "bytes_copied": 2664,
+                  "staging_sec": 0.000229,
+                  "eviction": null
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "31",
+                    "4",
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "executed",
+                  "load_image_state": "executed"
+                },
+                "daemon_start_sec": 0.003,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.003,
+                "t_stage1": 14.336,
+                "t_stage2": 16.529,
+                "t_stage3": 1.566,
+                "inference_sec": 32.431,
+                "output_transfer_sec": 0.005,
+                "total_elapsed_sec": 32.454,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "31",
+                  "4",
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 61,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 61,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 9.203,
+                    "rss_gib": 8.417,
+                    "cgroup_gib": 0.288,
+                    "vram_used_gib": 14.257,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              }
+            ],
+            "warmup_items": [
+              {
+                "seed": 45,
+                "cli_wall_sec": 111.168,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 130.31,
+                  "std": 54.57,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "legacy",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "legacy",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "legacy",
+                      "staged_name": "qwen21_ref1_1798346581_37fcdb.png",
+                      "reused": false,
+                      "sha256": null,
+                      "bytes": 2664,
+                      "bytes_copied": 2664,
+                      "staging_sec": 0.000326
+                    }
+                  ],
+                  "reuse_count": 0,
+                  "miss_count": 1,
+                  "bytes_copied": 2664,
+                  "staging_sec": 0.000326,
+                  "eviction": null
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [],
+                  "executed_node_ids": [
+                    "3",
+                    "6",
+                    "31",
+                    "2",
+                    "4",
+                    "1",
+                    "15",
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "executed",
+                  "load_image_state": "executed"
+                },
+                "daemon_start_sec": 24.024,
+                "prepare_sec": 0.005,
+                "queue_wait_sec": 0.007,
+                "t_stage1": 38.367,
+                "t_stage2": 44.783,
+                "t_stage3": 3.789,
+                "inference_sec": 86.939,
+                "output_transfer_sec": 0.008,
+                "total_elapsed_sec": 110.998,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [],
+                "executed_node_ids": [
+                  "3",
+                  "6",
+                  "31",
+                  "2",
+                  "4",
+                  "1",
+                  "15",
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 163,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 163,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 10.682,
+                    "rss_gib": 10.005,
+                    "cgroup_gib": 0.468,
+                    "vram_used_gib": 13.788,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                }
+              }
+            ],
+            "resources": {
+              "observed_peak": {
+                "ram_used_gib": 10.682,
+                "rss_gib": 10.005,
+                "cgroup_gib": 0.468,
+                "vram_used_gib": 14.538,
+                "gpu_util_pct": 100.0
+              },
+              "unobserved": {
+                "ram_used_gib": 0,
+                "rss_gib": 0,
+                "cgroup_gib": 0,
+                "vram_used_gib": 0,
+                "gpu_util_pct": 0
+              },
+              "samples": 344,
+              "entries": 4
+            },
+            "median_cli_wall_sec": 32.467,
+            "median_sampling_sec": 16.529,
+            "median_total_sec": 32.437,
+            "median_staging_sec": 0.0
+          },
+          "variant": {
+            "renders": [
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "variant",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_variant_seed42.png",
+                "seed": 42,
+                "cli_wall_sec": 18.319,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 134.84,
+                  "std": 64.14,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "stable",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "stable",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "stable",
+                      "scope": "50f844563652c753",
+                      "sha256": "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2",
+                      "bytes": 2664,
+                      "staged_name": "qwen21_refs/50f844563652c753/qwen21_ref_9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2.png",
+                      "reused": true,
+                      "bytes_copied": 0,
+                      "staging_sec": 0.000572
+                    }
+                  ],
+                  "reuse_count": 1,
+                  "miss_count": 0,
+                  "bytes_copied": 0,
+                  "staging_sec": 0.000572,
+                  "eviction": {
+                    "evicted_files": 0,
+                    "evicted_bytes": 0,
+                    "scope_bytes": 2664,
+                    "preserved_active_files": 0,
+                    "preserved_unknown_files": 0
+                  }
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "31",
+                    "4",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "cached",
+                  "load_image_state": "cached"
+                },
+                "daemon_start_sec": 0.003,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.005,
+                "t_stage1": 0.0,
+                "t_stage2": 16.723,
+                "t_stage3": 1.542,
+                "inference_sec": 18.265,
+                "output_transfer_sec": 0.004,
+                "total_elapsed_sec": 18.287,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "31",
+                  "4",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 35,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 35,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 8.815,
+                    "rss_gib": 7.999,
+                    "cgroup_gib": 0.288,
+                    "vram_used_gib": 14.257,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              },
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "variant",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_variant_seed43.png",
+                "seed": 43,
+                "cli_wall_sec": 18.454,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 135.36,
+                  "std": 65.77,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "stable",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "stable",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "stable",
+                      "scope": "50f844563652c753",
+                      "sha256": "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2",
+                      "bytes": 2664,
+                      "staged_name": "qwen21_refs/50f844563652c753/qwen21_ref_9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2.png",
+                      "reused": true,
+                      "bytes_copied": 0,
+                      "staging_sec": 0.000452
+                    }
+                  ],
+                  "reuse_count": 1,
+                  "miss_count": 0,
+                  "bytes_copied": 0,
+                  "staging_sec": 0.000452,
+                  "eviction": {
+                    "evicted_files": 0,
+                    "evicted_bytes": 0,
+                    "scope_bytes": 2664,
+                    "preserved_active_files": 0,
+                    "preserved_unknown_files": 0
+                  }
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "31",
+                    "4",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "cached",
+                  "load_image_state": "cached"
+                },
+                "daemon_start_sec": 0.003,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.007,
+                "t_stage1": 0.0,
+                "t_stage2": 16.805,
+                "t_stage3": 1.596,
+                "inference_sec": 18.401,
+                "output_transfer_sec": 0.004,
+                "total_elapsed_sec": 18.423,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "31",
+                  "4",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 35,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 35,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 8.771,
+                    "rss_gib": 7.969,
+                    "cgroup_gib": 0.288,
+                    "vram_used_gib": 13.476,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              },
+              {
+                "warmup": false,
+                "status": "completed",
+                "variant": "variant",
+                "case": "edit1_same_ref",
+                "image": "qwen21_768_edit1_same_ref_variant_seed44.png",
+                "seed": 44,
+                "cli_wall_sec": 18.458,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 144.91,
+                  "std": 60.61,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "stable",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "stable",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "stable",
+                      "scope": "50f844563652c753",
+                      "sha256": "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2",
+                      "bytes": 2664,
+                      "staged_name": "qwen21_refs/50f844563652c753/qwen21_ref_9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2.png",
+                      "reused": true,
+                      "bytes_copied": 0,
+                      "staging_sec": 0.000561
+                    }
+                  ],
+                  "reuse_count": 1,
+                  "miss_count": 0,
+                  "bytes_copied": 0,
+                  "staging_sec": 0.000561,
+                  "eviction": {
+                    "evicted_files": 0,
+                    "evicted_bytes": 0,
+                    "scope_bytes": 2664,
+                    "preserved_active_files": 0,
+                    "preserved_unknown_files": 0
+                  }
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "31",
+                    "4",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "cached",
+                  "load_image_state": "cached"
+                },
+                "daemon_start_sec": 0.003,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.003,
+                "t_stage1": 0.0,
+                "t_stage2": 16.839,
+                "t_stage3": 1.573,
+                "inference_sec": 18.412,
+                "output_transfer_sec": 0.004,
+                "total_elapsed_sec": 18.433,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "31",
+                  "4",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 35,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 35,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 8.813,
+                    "rss_gib": 7.999,
+                    "cgroup_gib": 0.302,
+                    "vram_used_gib": 13.476,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                },
+                "qwen_cache_schema_validated": null
+              }
+            ],
+            "warmup_items": [
+              {
+                "seed": 45,
+                "cli_wall_sec": 33.008,
+                "output_width": 768,
+                "output_height": 768,
+                "output_dimensions_ok": true,
+                "pixel_flags": {
+                  "mean": 130.31,
+                  "std": 54.57,
+                  "blank_suspect": false,
+                  "washed_suspect": false
+                },
+                "params": {
+                  "steps": 8,
+                  "cfg": 1.0,
+                  "shift": 1.0,
+                  "sampler": "euler",
+                  "scheduler": "simple",
+                  "width": 768,
+                  "height": 768,
+                  "ref_resolution": 992,
+                  "lock_ref_size": false,
+                  "lora_slots": [],
+                  "preset_mode": "\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)",
+                  "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+                  "clip_name": "qwen3vl_8b_w4a8.safetensors",
+                  "vae_name": "qwen_image_2.1_vae_bf16.safetensors",
+                  "qwen_ref_staging": "stable",
+                  "qwen_cache_experiment": null
+                },
+                "prompt": "a red cat sitting by a window, studio light",
+                "ref_content_sha256": [
+                  "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2"
+                ],
+                "ref_staging": {
+                  "mode": "stable",
+                  "refs": [
+                    {
+                      "slot": 1,
+                      "mode": "stable",
+                      "scope": "50f844563652c753",
+                      "sha256": "9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2",
+                      "bytes": 2664,
+                      "staged_name": "qwen21_refs/50f844563652c753/qwen21_ref_9195c6e11c4ed08eb6d7b0d581541fa60687532891441c0cc9771d13af435ea2.png",
+                      "reused": false,
+                      "bytes_copied": 2664,
+                      "staging_sec": 0.00453
+                    }
+                  ],
+                  "reuse_count": 0,
+                  "miss_count": 1,
+                  "bytes_copied": 2664,
+                  "staging_sec": 0.00453,
+                  "eviction": {
+                    "evicted_files": 0,
+                    "evicted_bytes": 0,
+                    "scope_bytes": 2664,
+                    "preserved_active_files": 0,
+                    "preserved_unknown_files": 0
+                  }
+                },
+                "qwen_cache_experiment": null,
+                "qwen_cache_config": {
+                  "experiment": null,
+                  "device": "cpu",
+                  "dtype": "int8",
+                  "node_present": true
+                },
+                "execution_evidence": {
+                  "execution_cached_nodes": [
+                    "1",
+                    "2",
+                    "3",
+                    "6",
+                    "15"
+                  ],
+                  "executed_node_ids": [
+                    "31",
+                    "4",
+                    "9",
+                    "10",
+                    "11"
+                  ],
+                  "text_encode_node_ids": [
+                    "4"
+                  ],
+                  "load_image_node_ids": [
+                    "31"
+                  ],
+                  "text_encode_state": "executed",
+                  "load_image_state": "executed"
+                },
+                "daemon_start_sec": 0.004,
+                "prepare_sec": 0.003,
+                "queue_wait_sec": 0.006,
+                "t_stage1": 14.611,
+                "t_stage2": 16.805,
+                "t_stage3": 1.16,
+                "inference_sec": 32.576,
+                "output_transfer_sec": 0.406,
+                "total_elapsed_sec": 33.002,
+                "sampler_observed": true,
+                "decode_observed": true,
+                "attention_requested": "pytorch",
+                "attention_configured": "pytorch",
+                "attention_effective": "pytorch",
+                "attention_state": "effective",
+                "attention_evidence": null,
+                "attention_fallback_reason": null,
+                "execution_cached_nodes": [
+                  "1",
+                  "2",
+                  "3",
+                  "6",
+                  "15"
+                ],
+                "executed_node_ids": [
+                  "31",
+                  "4",
+                  "9",
+                  "10",
+                  "11"
+                ],
+                "resources": {
+                  "interval_sec": 0.5,
+                  "samples": 61,
+                  "coverage": {
+                    "pids": [
+                      2283,
+                      2291
+                    ],
+                    "scope": "listed PIDs RSS + host/cgroup RAM + nvidia-smi GPU/VRAM",
+                    "interval_sec": 0.5,
+                    "samples": 61,
+                    "blocking_on_caller": false
+                  },
+                  "observed_peak": {
+                    "ram_used_gib": 8.75,
+                    "rss_gib": 7.939,
+                    "cgroup_gib": 0.288,
+                    "vram_used_gib": 14.226,
+                    "gpu_util_pct": 100.0
+                  },
+                  "note": "observed peaks at sampling interval, not exact CUDA allocator peaks"
+                },
+                "environment": {
+                  "python": "3.13.18",
+                  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+                  "torch": "2.14.1+cu130",
+                  "torch_cuda": "2.14.1+cu130",
+                  "comfyui_commit": "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed",
+                  "comfyui_version": "0.50.0",
+                  "comfy_kitchen": "0.2.45",
+                  "gpu_name": "Tesla T4",
+                  "driver_version": "580.82.07",
+                  "compute_capability": "7.5",
+                  "version_mismatches": []
+                }
+              }
+            ],
+            "resources": {
+              "observed_peak": {
+                "ram_used_gib": 8.815,
+                "rss_gib": 7.999,
+                "cgroup_gib": 0.302,
+                "vram_used_gib": 14.257,
+                "gpu_util_pct": 100.0
+              },
+              "unobserved": {
+                "ram_used_gib": 0,
+                "rss_gib": 0,
+                "cgroup_gib": 0,
+                "vram_used_gib": 0,
+                "gpu_util_pct": 0
+              },
+              "samples": 166,
+              "entries": 4
+            },
+            "median_cli_wall_sec": 18.454,
+            "median_sampling_sec": 16.805,
+            "median_total_sec": 18.423,
+            "median_staging_sec": 0.001
+          },
+          "comparison_kind": "p2a_staging",
+          "case": "edit1_same_ref",
+          "comparison_valid": true,
+          "comparison_status": "valid",
+          "speedup_status": "valid",
+          "correctness_status": "not_applicable",
+          "correctness_reasons": [],
+          "invalid_reasons": [],
+          "median_cli_wall_sec": {
+            "baseline": 32.467,
+            "variant": 18.454
+          },
+          "speedup_pct": 43.16,
+          "target_10pct_met": true,
+          "visual_quality_approved": null,
+          "visual_quality_note": "separate human approval from paired images; not inferred from latency or pixel flags"
+        }
+      }
+    }
+  },
+  "status": "completed",
+  "partial": false,
+  "timing_scope": "CLI wall-clock, workflow build -> output image saved; not UI click-to-result time",
+  "daemon": {
+    "isolated": true,
+    "port": 49795,
+    "log": "/content/evidence/benchmark_comfyui.log",
+    "pid_file": "/content/evidence/benchmark_comfyui.pid"
+  }
+}

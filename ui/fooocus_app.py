@@ -1209,6 +1209,9 @@ def build_fooocus_studio_app(
                         "ref_img1": qwen_img1,
                         "ref_img2": qwen_img2,
                         "ref_img3": qwen_img3,
+                        # P2A stable staging scope (opt-in via env); the
+                        # session hash is hashed again before any path use.
+                        "ref_staging_session": session,
                         "lock_ref_size": qwen_lock_ratio,
                         "ref_resolution": qwen_ref_res,
                         "auto_upscale": auto_upscale,
@@ -1247,6 +1250,11 @@ def build_fooocus_studio_app(
                             desc=f"[Batch {b_idx+1}/{count}] {english(d)}",
                         ),
                     )
+                    # Job finished: Qwen stable refs are known-inactive
+                    # for eviction. Cancel/failure never reaches here, so
+                    # those refs stay protected as unknown-status.
+                    if eng_id == "qwen21":
+                        eng.release_ref_staging()
                     for _key in stage_totals:
                         stage_totals[_key].append(timings.get(_key))
                     timings.update({
@@ -1286,6 +1294,9 @@ def build_fooocus_studio_app(
                                 "loras": active_loras,
                                 "upscale_info": upscale_note,
                                 **(eng.workflow_metadata(workflow) if eng_id == "moss" else {}),
+                                **({"ref_staging": getattr(eng, "last_ref_staging", {}),
+                                    "qwen_cache_config": getattr(eng, "last_qwen_cache_config", {})}
+                                   if eng_id == "qwen21" else {}),
                                 **timings,
                             },
                         )
