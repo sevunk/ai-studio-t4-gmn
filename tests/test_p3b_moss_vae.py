@@ -310,6 +310,9 @@ class TransitionTests(unittest.TestCase):
         self.backend.stop.assert_not_called()
 
     def test_cancel_before_restart(self):
+        # Active anima makes the transition itself call free_memory,
+        # independent of host RAM headroom (CI runners are not low-RAM).
+        self.backend.active_engine_id = self.mm.active_engine_id = "anima"
         token = threading.Event()
         self.backend.free_memory.side_effect = lambda **kw: token.set()
         with self.assertRaises(InterruptedError):
