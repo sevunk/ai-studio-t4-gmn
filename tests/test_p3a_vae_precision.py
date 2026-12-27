@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """P3A VAE precision lab: CPU/mock tests, no GPU, no checkpoints."""
+import base64
+import hashlib
 import io
 import json
+import socket
+import threading
 import struct
 import tempfile
 import unittest
@@ -226,10 +230,11 @@ class DaemonTests(unittest.TestCase):
         self.assertEqual(daemon.run_graph.call_count, 1)
 
     def test_probe_unavailable_without_comfy(self):
-        result = lab.probe_inprocess(
-            Path("/nonexistent/flux2-vae.safetensors"),
-            Path("/nonexistent/x.latent"),
-            comfy_dir=Path("/nonexistent"))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = lab.probe_isolated(
+                Path("/nonexistent/flux2-vae.safetensors"),
+                {"color_gradient": Path("/nonexistent/x.latent")},
+                Path(tmp), comfy_dir=Path("/nonexistent"))
         self.assertFalse(result["available"])
 
 
@@ -243,21 +248,39 @@ class _FakeTensor:
         return self.values == other.values
 
 
+def _scaled(mae=0.5, max_abs=2.0):
+    return {"units": "float_post_clamp_scaled_255_not_png",
+            "mae": mae, "max_abs": max_abs, "shape_match": True,
+            "nan_inf": {"a_nan": 0, "b_nan": 0}}
+
+
 def _candidate_evidence(**overrides):
     fixtures = {name: {
-        "aa_png": {"mae": 0.0, "max_abs": 0.0, "nan_inf": {}},
-        "ac_png": {"mae": 0.5, "max_abs": 2.0,
-                   "nan_inf": {"a_nan": 0, "b_nan": 0}}}
+        "aa_repeats": [_scaled(0.0, 0.0) for _ in range(3)],
+        "ac_repeats": [_scaled() for _ in range(3)],
+        "ac_post_reload": _scaled(),
+        "state_checks": {"at_load": True, "during_decode": True,
+                         "after_reload": True},
+        "a_input_dtype": "torch.float32",
+        "candidate_input_dtype": "torch.float32",
+        "a_decode_dtype": "torch.float32",
+        "candidate_decode_dtype": "torch.float32",
+        "candidate_post_reload_decode_dtype": "torch.float32",
+        "latent_shape_match": True, "checkpoint_hash_match": True,
+        "latent_hash_match": True,
+        "tiling": {"a_decode_tiled_calls": 0,
+                   "candidate_decode_tiled_calls": 0}}
         for name in lab.EXPECTED_FIXTURES}
     ev = {
         "checkpoint_match": True, "latent_match": True,
+        "expected_repeats": 3,
         "dtype_evidence": {
-            "a_decode_dtype": "torch.float32",
-            "candidate_decode_dtype": "torch.float32",
-            "candidate_state_match": True,
-            "candidate_state_match_during_decode": True,
-            "candidate_state_match_after_reload": True,
-            "reload_factory_preserves_dtype": True},
+            "a_global_flag": "--fp32-vae",
+            "candidate_global_flag": "--fp16-vae",
+            "a_process_isolated": True,
+            "candidate_process_isolated": True,
+            "reload_factory_registered": True,
+            "real_unload_reload": True},
         "fixtures": fixtures, "failures": [],
     }
     ev.update(overrides)
@@ -287,11 +310,37 @@ class P3A1Tests(unittest.TestCase):
         self.assertEqual(calls["metadata"], {"format": "pt"})
         self.assertEqual(calls["sd"], {"w": 1})
 
-    def test_false_cache_hit_rejected(self):
-        entry = {"status": {"messages": [
-            ["execution_cached", {"nodes": ["1", "2", "4"]}]]},
+    def _real_entry(self, cached=("1", "2"), prompt_id="p-1"):
+        # Real rev-3640a9fa history shapes: execution_success carries
+        # ONLY prompt_id, never a node list.
+        return {"status": {"status_str": "success", "messages": [
+            ["execution_start", {"prompt_id": prompt_id}],
+            ["execution_cached",
+             {"nodes": list(cached), "prompt_id": prompt_id}],
+            ["execution_success", {"prompt_id": prompt_id}]]},
             "outputs": {"5": {"images": []}}}
-        evidence = lab.execution_evidence(entry)
+
+    def _real_ws(self, prompt_id="p-1", nodes=("1", "2", "4", "5")):
+        events = [{"type": "executing",
+                   "data": {"node": n, "display_node": n,
+                            "prompt_id": prompt_id}} for n in nodes]
+        events.append({"type": "executed",
+                       "data": {"node": "5", "display_node": "5",
+                                "output": {}, "prompt_id": prompt_id}})
+        events.append({"type": "execution_success",
+                       "data": {"prompt_id": prompt_id}})
+        return events
+
+    def _evidence(self, entry=None, ws=None, **kw):
+        return lab.execution_evidence(
+            entry if entry is not None else self._real_entry(),
+            ws_events=self._real_ws() if ws is None else ws,
+            prompt_id="p-1", client_id="client-1",
+            cache_disabled=True, **kw)
+
+    def test_false_cache_hit_rejected(self):
+        evidence = self._evidence(
+            entry=self._real_entry(cached=("1", "2", "4")))
         self.assertTrue(evidence["decode_cached"])
         with self.assertRaisesRegex(lab.LabError, "false cache hit"):
             lab.require_decode_executed(evidence)
@@ -303,12 +352,64 @@ class P3A1Tests(unittest.TestCase):
         with self.assertRaisesRegex(lab.LabError, "unproven"):
             lab.require_decode_executed(evidence)
 
-    def test_executed_decode_accepted(self):
+    def test_real_payload_executing_accepted(self):
+        evidence = self._evidence()
+        self.assertTrue(evidence["decode_executed"])
+        self.assertTrue(evidence["cache_negative"])
+        self.assertTrue(evidence["terminal_success"])
+        lab.require_decode_executed(evidence)
+
+    def test_execution_success_nodes_never_invented(self):
+        # Old invented shape must NOT prove execution anymore.
         entry = {"status": {"messages": [
-            ["execution_cached", {"nodes": ["1"]}],
-            ["execution_success", {"nodes": ["2", "4", "5"]}]]},
+            ["execution_cached", {"nodes": ["1"], "prompt_id": "p-1"}],
+            ["execution_success",
+             {"nodes": ["2", "4", "5"], "prompt_id": "p-1"}]]},
             "outputs": {"5": {}}}
-        lab.require_decode_executed(lab.execution_evidence(entry))
+        evidence = self._evidence(entry=entry, ws=[])
+        self.assertFalse(evidence["decode_executed"])
+        self.assertEqual(evidence["executing_nodes"], [])
+        with self.assertRaisesRegex(lab.LabError, "unproven"):
+            lab.require_decode_executed(evidence)
+
+    def test_ws_events_other_prompt_ignored(self):
+        evidence = self._evidence(ws=self._real_ws(prompt_id="other"))
+        self.assertFalse(evidence["decode_executed"])
+        with self.assertRaisesRegex(lab.LabError, "executing"):
+            lab.require_decode_executed(evidence)
+
+    def test_cache_none_required(self):
+        evidence = lab.execution_evidence(
+            self._real_entry(), ws_events=self._real_ws(),
+            prompt_id="p-1", client_id="client-1",
+            cache_disabled=False)
+        self.assertFalse(evidence["decode_executed"])
+        with self.assertRaisesRegex(lab.LabError, "cache-none"):
+            lab.require_decode_executed(evidence)
+
+    def test_missing_cache_negative_rejected(self):
+        entry = {"status": {"messages": [
+            ["execution_start", {"prompt_id": "p-1"}],
+            ["execution_success", {"prompt_id": "p-1"}]]},
+            "outputs": {"5": {}}}
+        evidence = self._evidence(entry=entry)
+        self.assertFalse(evidence["cache_negative"])
+        with self.assertRaisesRegex(lab.LabError, "cache-negative"):
+            lab.require_decode_executed(evidence)
+
+    def test_ws_frame_codec_roundtrip(self):
+        payload = json.dumps({"type": "executing",
+                              "data": {"node": "4"}}).encode()
+        frames, rest = lab.ws_decode_frames(
+            lab.ws_encode_frame(payload))
+        self.assertEqual(rest, b"")
+        self.assertEqual(frames[0][2], payload)
+        # Server-style unmasked frame, split across chunks.
+        raw = bytes([0x81, len(payload)]) + payload
+        frames, rest = lab.ws_decode_frames(raw[:5])
+        self.assertEqual(frames, [])
+        frames, rest = lab.ws_decode_frames(rest + raw[5:])
+        self.assertEqual(frames[0][2], payload)
 
     def test_unique_output_names_per_repeat(self):
         names = {lab.unique_save_prefix("a_fp32_vae", "f", r)
@@ -361,44 +462,238 @@ class P3A1Tests(unittest.TestCase):
 
     def test_incomplete_metrics_pending(self):
         ev = _candidate_evidence()
-        ev["fixtures"]["color_gradient"]["ac_png"] = None
+        ev["fixtures"]["color_gradient"]["ac_repeats"][1] = None
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_first_probe_alone_never_passes(self):
+        ev = _candidate_evidence()
+        for entry in ev["fixtures"].values():
+            entry["ac_repeats"] = entry["ac_repeats"][:1]
+            entry["aa_repeats"] = entry["aa_repeats"][:1]
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
+                         "PENDING")
+
+    def test_missing_post_reload_pending(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["stress_noise"]["ac_post_reload"] = None
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
                          "PENDING")
 
     def test_missing_dtype_evidence_pending(self):
         ev = _candidate_evidence()
-        ev["dtype_evidence"]["candidate_state_match_after_reload"] = None
+        ev["fixtures"]["color_gradient"]["candidate_input_dtype"] = None
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"],
                          "PENDING")
 
-    def test_reload_dtype_loss_fails(self):
+    def test_wrong_global_flag_fails(self):
         ev = _candidate_evidence()
-        ev["dtype_evidence"]["reload_factory_preserves_dtype"] = False
+        ev["dtype_evidence"]["candidate_global_flag"] = "--fp32-vae"
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_reload_not_real_fails(self):
+        ev = _candidate_evidence()
+        ev["dtype_evidence"]["real_unload_reload"] = False
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
 
     def test_buffer_mismatch_during_decode_fails(self):
         ev = _candidate_evidence()
-        ev["dtype_evidence"][
-            "candidate_state_match_during_decode"] = False
+        ev["fixtures"]["texture_checker"]["state_checks"][
+            "during_decode"] = False
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
 
-    def test_max_error_one_fixture_fails_even_if_mae_ok(self):
+    def test_state_mismatch_after_reload_fails(self):
         ev = _candidate_evidence()
-        ev["fixtures"]["texture_checker"]["ac_png"] = {
-            "mae": 0.1, "max_abs": 99.0, "nan_inf": {}}
+        ev["fixtures"]["color_gradient"]["state_checks"][
+            "after_reload"] = False
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_max_error_one_repeat_fails_even_if_mae_ok(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["texture_checker"]["ac_repeats"][2] = _scaled(
+            mae=0.1, max_abs=99.0)
         result = lab.evaluate_candidate_gate(ev)
         self.assertEqual(result["gate"], "FAIL")
         self.assertTrue(any("texture_checker" in r
                             for r in result["reasons"]))
 
-    def test_nan_inf_one_fixture_fails(self):
+    def test_nan_inf_post_reload_fails(self):
         ev = _candidate_evidence()
-        ev["fixtures"]["stress_noise"]["ac_png"]["nan_inf"] = {"b_inf": 1}
+        ev["fixtures"]["stress_noise"]["ac_post_reload"]["nan_inf"] = {
+            "b_inf": 1}
         self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_tiling_fallback_difference_fails(self):
+        ev = _candidate_evidence()
+        ev["fixtures"]["color_gradient"]["tiling"][
+            "candidate_decode_tiled_calls"] = 1
+        self.assertEqual(lab.evaluate_candidate_gate(ev)["gate"], "FAIL")
+
+    def test_hash_or_shape_mismatch_fails(self):
+        for key in ("checkpoint_hash_match", "latent_hash_match",
+                    "latent_shape_match"):
+            ev = _candidate_evidence()
+            ev["fixtures"]["stress_noise"][key] = False
+            self.assertEqual(
+                lab.evaluate_candidate_gate(ev)["gate"], "FAIL", key)
+
+    def test_scaled_metrics_labelled_not_png(self):
+        metrics = lab._scaled_metrics([[[0.0, 0.5, 1.0]]],
+                                      [[[0.0, 0.5, 1.0]]])
+        self.assertIn("not_png", metrics["units"])
+        self.assertEqual(metrics["mae"], 0.0)
+
+    def test_state_fingerprint_compare(self):
+        a = {"w": {"dtype": "torch.float32", "shape": [2],
+                   "sha256": "aa"},
+             "bn.running_mean": {"dtype": "torch.float32",
+                                 "shape": [2], "sha256": "bb"}}
+        b = {"w": {"dtype": "torch.float32", "shape": [2],
+                   "sha256": "aa"},
+             "bn.running_mean": {"dtype": "torch.float16",
+                                 "shape": [2], "sha256": "cc"}}
+        result = lab.compare_state_fingerprints(a, b)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["dtype_mismatched"], ["bn.running_mean"])
+        self.assertTrue(lab.compare_state_fingerprints(a, a)["match"])
+
+    def test_lab_loader_node_registration(self):
+        calls = {}
+
+        class FakeVAE:
+            def __init__(self, sd=None, metadata=None, dtype=None):
+                calls.update(sd=sd, metadata=metadata, dtype=dtype)
+
+        nodes_module = mock.Mock(
+            NODE_CLASS_MAPPINGS={})
+        cls, registered = lab.register_lab_loader_node(
+            mock.Mock(VAE=FakeVAE), mock.Mock(float32="torch.float32"),
+            nodes_module)
+        self.assertTrue(registered)
+        self.assertIs(
+            nodes_module.NODE_CLASS_MAPPINGS[
+                "P3AExplicitFP32VAELoader"], cls)
+        (vae,) = cls().load(sd={"w": 1}, metadata={"format": "pt"})
+        self.assertEqual(calls["dtype"], "torch.float32")
 
     def test_tolerance_unchanged_floors(self):
         tol = lab.derive_tolerance({"mae": 0.0, "max_abs": 0.0}, "png")
         self.assertEqual((tol["mae"], tol["max_abs"]), (1.0, 4.0))
+
+
+class CpuApiSmokeTests(unittest.TestCase):
+    """Fake ComfyUI HTTP+WS server: real payloads through run_graph."""
+
+    def test_run_graph_ws_bound_execution_evidence(self):
+        prompt_id = "smoke-prompt-1"
+        seen = {}
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(5)
+        port = server.getsockname()[1]
+
+        def send_ws_events(conn):
+            events = [
+                {"type": "execution_start",
+                 "data": {"prompt_id": prompt_id}},
+                {"type": "executing",
+                 "data": {"node": "4", "display_node": "4",
+                          "prompt_id": prompt_id}},
+                {"type": "executed",
+                 "data": {"node": "5", "display_node": "5",
+                          "output": {}, "prompt_id": prompt_id}},
+                {"type": "execution_success",
+                 "data": {"prompt_id": prompt_id}},
+            ]
+            for event in events:
+                payload = json.dumps(event).encode()
+                header = bytes([0x81, len(payload)]) if len(payload) < 126 \
+                    else bytes([0x81, 126]) + len(payload).to_bytes(2, "big")
+                conn.sendall(header + payload)
+
+        def handle(conn):
+            data = b""
+            while b"\r\n\r\n" not in data:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    return
+                data += chunk
+            head, body = data.split(b"\r\n\r\n", 1)
+            request_line = head.split(b"\r\n")[0].decode()
+            if "/ws?" in request_line:
+                key = [line.split(": ", 1)[1] for line in
+                       head.decode().split("\r\n")
+                       if line.lower().startswith("sec-websocket-key")][0]
+                accept = base64.b64encode(hashlib.sha1(
+                    (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+                    .encode()).digest()).decode()
+                conn.sendall((
+                    "HTTP/1.1 101 Switching Protocols\r\n"
+                    "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                    f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
+                seen["ws_conn"] = conn
+                seen["ws_path"] = request_line
+                return  # keep open; events sent after POST /prompt
+            length = int([line.split(": ", 1)[1] for line in
+                          head.decode().split("\r\n")
+                          if line.lower().startswith("content-length")]
+                         [0]) if b"content-length" in head.lower() else 0
+            while len(body) < length:
+                body += conn.recv(4096)
+            if request_line.startswith("POST /prompt"):
+                seen["prompt_body"] = json.loads(body)
+                payload = json.dumps(
+                    {"prompt_id": prompt_id}).encode()
+                send_ws_events(seen["ws_conn"])
+            else:  # GET /history/<id>
+                payload = json.dumps({prompt_id: {
+                    "status": {"status_str": "success", "messages": [
+                        ["execution_start", {"prompt_id": prompt_id}],
+                        ["execution_cached",
+                         {"nodes": ["1", "2"], "prompt_id": prompt_id}],
+                        ["execution_success",
+                         {"prompt_id": prompt_id}]]},
+                    "outputs": {"5": {"images": []}}}}).encode()
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: "
+                         b"application/json\r\nContent-Length: "
+                         + str(len(payload)).encode()
+                         + b"\r\n\r\n" + payload)
+            conn.close()
+
+        def serve():
+            server.settimeout(15)
+            try:
+                while True:
+                    conn, _ = server.accept()
+                    threading.Thread(target=handle, args=(conn,),
+                                     daemon=True).start()
+            except (socket.timeout, OSError):
+                pass
+
+        threading.Thread(target=serve, daemon=True).start()
+        daemon = lab.IsolatedDaemon("a_fp32_vae", Path("/tmp"))
+        daemon.port = port
+        daemon.cache_disabled = True
+        try:
+            entry = daemon.run_graph(
+                lab.build_decode_graph("x.latent", "a_fp32_vae"),
+                timeout=15)
+        finally:
+            server.close()
+            ws_conn = seen.get("ws_conn")
+            if ws_conn is not None:
+                ws_conn.close()
+        # client_id bound in both WS path and POST body.
+        self.assertIn("clientId=" + entry["_p3a_client_id"],
+                      seen["ws_path"])
+        self.assertEqual(seen["prompt_body"]["client_id"],
+                         entry["_p3a_client_id"])
+        evidence = lab.execution_evidence(
+            entry, ws_events=entry["_p3a_ws_events"],
+            prompt_id=entry["_p3a_prompt_id"],
+            client_id=entry["_p3a_client_id"], cache_disabled=True)
+        self.assertTrue(evidence["decode_executed"], evidence)
+        lab.require_decode_executed(evidence)
 
 
 if __name__ == "__main__":

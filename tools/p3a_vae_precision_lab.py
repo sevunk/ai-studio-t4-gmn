@@ -19,9 +19,30 @@ Variants (identical settings except the flag and the node):
     B: daemon --fp16-vae, VAELoader -> VAEComputeDtype(fp32) -> VAEDecode
     C: global --fp16-vae, lab-only explicit loader
        ``comfy.sd.VAE(sd=sd, metadata=metadata, dtype=torch.float32)``
-       (P3A.1; in-process probe only, no permanent node, no monkey-patch
-       of the global flag). B already FAILED on T4 (weights rounded at
-       load); C is unproven until a separately approved T4 run.
+       (P3A.1; temporary lab node registered only inside an isolated
+       probe worker process, no permanent node, no monkey-patch of the
+       global flag). B already FAILED on T4 (weights rounded at load);
+       C is unproven until a separately approved T4 run.
+
+Execution evidence follows ComfyUI ``execution.py`` at rev 3640a9fa:
+the history status messages are ``execution_start``/``execution_cached``
+(``{"nodes": [...], "prompt_id": ...}``)/``execution_success``
+(``{"prompt_id": ...}`` only -- it carries NO node list and none is
+invented). Per-node execution is observed over the WebSocket bound to
+our client_id: ``executing``/``executed`` events carry
+``{"node", "display_node", "prompt_id"}``. A repeat counts as a real
+re-decode only with the decode node in the bound ``executing`` events,
+terminal ``execution_success`` for the same prompt_id, cache-negative
+evidence (bound ``execution_cached`` not listing the decode node) and
+the lab daemon actually started with ``--cache-none``.
+
+A and C probes run in separate worker processes started with the real
+global flags (``--fp32-vae`` vs ``--fp16-vae`` in argv before ComfyUI
+imports parse them); they never share a process, so neither global
+setting can contaminate the other. Candidate C additionally performs a
+real unload -> reload cycle through ComfyUI model management (the
+patcher lifecycle actually used at runtime), not merely constructing a
+second object.
 
 Method: fixed latents, never re-sampled. Fixtures are deterministic
 synthetic images encoded ONCE (in variant A) to .latent files in
@@ -52,6 +73,7 @@ No daemon-transition speedup is claimed by P3A.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -62,7 +84,9 @@ import statistics
 import struct
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -419,36 +443,94 @@ def evaluate_gate(evidence: dict) -> dict:
                         "within A-vs-A-derived tolerance"]}
 
 
-def execution_evidence(history_entry: dict,
-                       decode_node: str = DECODE_NODE_ID) -> dict:
-    """Executed vs cached node IDs from a ComfyUI history entry.
+def _bound_messages(history_entry, prompt_id):
+    """History status messages bound to prompt_id (real rev-3640a9fa shapes).
 
-    A repeat that ComfyUI serves from its execution cache is not a
-    re-decode: A-vs-A repeatability and warm latency would be fiction.
+    execution_start/execution_success carry only {"prompt_id": ...};
+    execution_cached carries {"nodes": [...], "prompt_id": ...}.
+    Messages for another prompt, or malformed shapes, are ignored --
+    never reinterpreted as node evidence.
     """
     status = (history_entry or {}).get("status") or {}
-    cached, executed = [], []
+    bound = []
     for message in status.get("messages") or []:
         if not (isinstance(message, (list, tuple)) and len(message) == 2
+                and isinstance(message[0], str)
                 and isinstance(message[1], dict)):
             continue
         kind, payload = message
-        nodes = [str(n) for n in payload.get("nodes") or []]
+        if prompt_id is not None and payload.get("prompt_id") != prompt_id:
+            continue
+        bound.append((kind, payload))
+    return bound
+
+
+def execution_evidence(history_entry: dict, ws_events=None,
+                       prompt_id=None, client_id=None,
+                       cache_disabled: bool = False,
+                       decode_node: str = DECODE_NODE_ID) -> dict:
+    """Real re-decode evidence: WS executing + terminal + cache-negative.
+
+    History alone can never prove a node executed: at rev 3640a9fa
+    ``execution_success`` has no node list. The WebSocket ``executing``
+    event (bound to our client_id at connect time and to prompt_id in
+    its payload) is the per-node execution record; ``executed`` is only
+    emitted for UI-output nodes, so it is recorded but not required for
+    VAEDecode. Cache-negative evidence is the bound
+    ``execution_cached`` message NOT listing the decode node, plus the
+    daemon actually running with ``--cache-none``.
+    """
+    decode_node = str(decode_node)
+    cached_nodes, cached_message_seen = [], False
+    terminal_success = False
+    terminal_error = False
+    for kind, payload in _bound_messages(history_entry, prompt_id):
         if kind == "execution_cached":
-            cached.extend(nodes)
-        elif kind in ("execution_success", "executed"):
-            executed.extend(nodes)
-    outputs = (history_entry or {}).get("outputs") or {}
+            cached_message_seen = True
+            cached_nodes.extend(str(n) for n in payload.get("nodes") or [])
+        elif kind == "execution_success":
+            terminal_success = True
+        elif kind in ("execution_error", "execution_interrupted"):
+            terminal_error = True
+    executing_nodes, executed_nodes = [], []
+    ws_bound = bool(ws_events) and prompt_id is not None \
+        and client_id is not None
+    for event in ws_events or []:
+        if not isinstance(event, dict):
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict) or data.get("prompt_id") != prompt_id:
+            continue
+        if event.get("type") == "executing" and data.get("node") is not None:
+            executing_nodes.append(str(data["node"]))
+        elif event.get("type") == "executed" and data.get("node") is not None:
+            executed_nodes.append(str(data["node"]))
+        elif event.get("type") == "execution_success":
+            terminal_success = True
+        elif event.get("type") in ("execution_error",
+                                   "execution_interrupted"):
+            terminal_error = True
+    decode_cached = decode_node in cached_nodes
     return {
-        "cached_nodes": sorted(set(cached)),
-        "executed_nodes": sorted(set(executed)),
-        "decode_node": str(decode_node),
-        "decode_cached": str(decode_node) in cached,
-        # Output presence alone never proves execution; only an explicit
-        # executed record does. Absence of a cached record is recorded
-        # separately so old ComfyUI builds stay PENDING, not PASS.
-        "decode_executed": str(decode_node) in executed,
-        "has_outputs": bool(outputs),
+        "prompt_id": prompt_id,
+        "client_id": client_id,
+        "ws_bound_to_client": ws_bound,
+        "executing_nodes": sorted(set(executing_nodes)),
+        "executed_nodes": sorted(set(executed_nodes)),
+        "cached_nodes": sorted(set(cached_nodes)),
+        "cached_message_seen": cached_message_seen,
+        "cache_negative": bool(cached_message_seen and not decode_cached),
+        "cache_disabled": bool(cache_disabled),
+        "terminal_success": bool(terminal_success and not terminal_error),
+        "terminal_error": terminal_error,
+        "decode_node": decode_node,
+        "decode_cached": decode_cached,
+        "decode_executed": bool(
+            ws_bound and decode_node in executing_nodes
+            and terminal_success and not terminal_error
+            and cached_message_seen and not decode_cached
+            and cache_disabled),
+        "has_outputs": bool((history_entry or {}).get("outputs")),
     }
 
 
@@ -456,12 +538,29 @@ def require_decode_executed(evidence: dict) -> None:
     if evidence.get("decode_cached"):
         raise LabError(
             "false cache hit: VAEDecode node "
-            f"{evidence.get('decode_node')} served from execution cache; "
-            "repeat is not a re-decode")
-    if not evidence.get("decode_executed"):
+            f"{evidence.get('decode_node')} listed in bound "
+            "execution_cached; repeat is not a re-decode")
+    if not evidence.get("cache_disabled"):
         raise LabError(
-            "decode execution unproven: no executed record for VAEDecode "
-            f"node {evidence.get('decode_node')} in history status")
+            "decode execution unproven: lab daemon was not started "
+            "with --cache-none")
+    if not evidence.get("ws_bound_to_client"):
+        raise LabError(
+            "decode execution unproven: no WebSocket events bound to "
+            "prompt/client ID")
+    if evidence.get("decode_node") not in (
+            evidence.get("executing_nodes") or []):
+        raise LabError(
+            "decode execution unproven: no bound WebSocket executing "
+            f"event for VAEDecode node {evidence.get('decode_node')}")
+    if not evidence.get("terminal_success"):
+        raise LabError(
+            "decode execution unproven: no terminal execution_success "
+            "for this prompt_id")
+    if not evidence.get("cache_negative"):
+        raise LabError(
+            "decode execution unproven: no cache-negative evidence "
+            "(bound execution_cached message missing)")
 
 
 def cache_disable_supported(comfy_dir: Path) -> bool:
@@ -513,45 +612,80 @@ def compare_state_dicts(a_state: dict, b_state: dict) -> dict:
     }
 
 
-def evaluate_candidate_gate(evidence: dict) -> dict:
-    """Per-fixture gate for candidate C (and re-checks of B).
+def compare_state_fingerprints(a_fp: dict, b_fp: dict) -> dict:
+    """Compare per-tensor fingerprints {name: {dtype, shape, sha256}}.
 
-    Every expected fixture is compared, not just the worst MAE.
-    Missing fixture, incomplete metrics or missing dtype evidence is
-    PENDING; NaN/Inf, max-error or MAE outside the unchanged
-    pre-registered tolerance, non-FP32 decode dtype, or any
-    parameter/buffer mismatch (at load, during decode, or after
-    reload) is FAIL.
+    Workers in separate processes cannot share tensors; the SHA-256 of
+    each tensor's exact bytes (plus dtype and shape) is the equality
+    proof for every parameter AND buffer.
+    """
+    a_fp, b_fp = a_fp or {}, b_fp or {}
+    a_keys, b_keys = set(a_fp), set(b_fp)
+    dtype_mismatched, value_mismatched, shape_mismatched = [], [], []
+    for name in sorted(a_keys & b_keys):
+        a_t, b_t = a_fp[name] or {}, b_fp[name] or {}
+        if a_t.get("dtype") != b_t.get("dtype"):
+            dtype_mismatched.append(name)
+        if list(a_t.get("shape") or []) != list(b_t.get("shape") or []):
+            shape_mismatched.append(name)
+        if not a_t.get("sha256") or a_t.get("sha256") != b_t.get("sha256"):
+            value_mismatched.append(name)
+    return {
+        "a_count": len(a_keys), "b_count": len(b_keys),
+        "missing_in_b": sorted(a_keys - b_keys),
+        "extra_in_b": sorted(b_keys - a_keys),
+        "dtype_mismatched": dtype_mismatched,
+        "shape_mismatched": shape_mismatched,
+        "value_mismatched": value_mismatched,
+        "match": bool(a_keys) and a_keys == b_keys
+        and not dtype_mismatched and not shape_mismatched
+        and not value_mismatched,
+    }
+
+
+def _is_fp32_dtype(value) -> bool:
+    text = str(value or "")
+    return text.endswith("float32") or text == "fp32"
+
+
+def evaluate_candidate_gate(evidence: dict) -> dict:
+    """Gate for candidate C over ALL fixtures and ALL repeats.
+
+    Evidence per fixture: ``aa_repeats`` and ``ac_repeats`` metric
+    lists (float output clamped then scaled by 255 -- labelled as
+    such, never called actual PNG), ``ac_post_reload`` metrics,
+    ``state_checks`` (load/during-decode/after-reload fingerprint
+    comparisons vs A), input/decode dtypes, tiling counts, latent and
+    output shapes. The first probe alone can never pass: missing
+    fixture/repeat/evidence is PENDING; mismatch, nonfinite values or
+    wrong dtype anywhere is FAIL. Tolerance is the unchanged
+    pre-registered rule derived from every A-vs-A repeat pair.
     """
     if evidence.get("failures"):
         return {"gate": "PENDING",
                 "reasons": [f"recorded failure: {f}"
                             for f in evidence["failures"]]}
-    reasons = []
+    reasons, fails = [], []
     for key in ("checkpoint_match", "latent_match"):
         if evidence.get(key) is not True:
             reasons.append(f"{key} not proven")
+    expected_repeats = evidence.get("expected_repeats") or 0
+    if not expected_repeats:
+        reasons.append("expected repeat count unproven")
     dtype_ev = evidence.get("dtype_evidence") or {}
-    for key in ("a_decode_dtype", "candidate_decode_dtype",
-                "candidate_state_match", "candidate_state_match_during_decode",
-                "candidate_state_match_after_reload",
-                "reload_factory_preserves_dtype"):
+    for key in ("a_global_flag", "candidate_global_flag",
+                "a_process_isolated", "candidate_process_isolated",
+                "reload_factory_registered", "real_unload_reload"):
         if dtype_ev.get(key) is None:
             reasons.append(f"{key} unobserved")
-    cand_dtype = str(dtype_ev.get("candidate_decode_dtype") or "")
-    if cand_dtype and not (cand_dtype.endswith("float32")
-                           or cand_dtype == "fp32"):
-        return {"gate": "FAIL",
-                "reasons": [f"candidate decode dtype is {cand_dtype}, "
-                            "not fp32"]}
-    for key in ("candidate_state_match",
-                "candidate_state_match_during_decode",
-                "candidate_state_match_after_reload",
-                "reload_factory_preserves_dtype"):
+    if dtype_ev.get("a_global_flag") not in (None, "--fp32-vae"):
+        fails.append("A worker did not run with global --fp32-vae")
+    if dtype_ev.get("candidate_global_flag") not in (None, "--fp16-vae"):
+        fails.append("C worker did not run with global --fp16-vae")
+    for key in ("a_process_isolated", "candidate_process_isolated",
+                "reload_factory_registered", "real_unload_reload"):
         if dtype_ev.get(key) is False:
-            return {"gate": "FAIL",
-                    "reasons": [f"{key} is False (parameter/buffer or "
-                                "reload dtype mismatch vs A)"]}
+            fails.append(f"{key} is False")
     fixtures = evidence.get("fixtures") or {}
     per_fixture = {}
     for name in EXPECTED_FIXTURES:
@@ -559,29 +693,278 @@ def evaluate_candidate_gate(evidence: dict) -> dict:
         if not entry:
             reasons.append(f"fixture {name} missing")
             continue
-        aa, ac = entry.get("aa_png"), entry.get("ac_png")
-        if not aa or not ac or "mae" not in aa or "max_abs" not in aa \
-                or "mae" not in ac or "max_abs" not in ac:
-            reasons.append(f"fixture {name} metrics incomplete")
-            continue
-        tol = derive_tolerance(aa, "png")
-        per_fixture[name] = {"tolerance": tol, "ac_png": ac}
-        nan_inf = ac.get("nan_inf") or {}
-        if any(nan_inf.values()):
-            return {"gate": "FAIL", "per_fixture": per_fixture,
-                    "reasons": [f"fixture {name} NaN/Inf: {nan_inf}"]}
-        if ac["mae"] > tol["mae"] or ac["max_abs"] > tol["max_abs"]:
-            return {"gate": "FAIL", "per_fixture": per_fixture,
-                    "reasons": [f"fixture {name} mae={ac['mae']} "
-                                f"max={ac['max_abs']} outside unchanged "
-                                f"pre-registered tolerance {tol}"]}
+        aa = entry.get("aa_repeats") or []
+        ac = entry.get("ac_repeats") or []
+        post = entry.get("ac_post_reload")
+        if expected_repeats and len(aa) < expected_repeats:
+            reasons.append(
+                f"fixture {name} A-vs-A repeats {len(aa)}"
+                f"<{expected_repeats}")
+        if expected_repeats and len(ac) < expected_repeats:
+            reasons.append(
+                f"fixture {name} A-vs-C repeats {len(ac)}"
+                f"<{expected_repeats}")
+        if not post:
+            reasons.append(f"fixture {name} post-reload metrics missing")
+        # Tolerance from every A-vs-A repeat (worst repeatability),
+        # same pre-registered factor/floors, scaled-float units.
+        tol = None
+        if aa and all("mae" in m and "max_abs" in m for m in aa):
+            worst_aa = {"mae": max(m["mae"] for m in aa),
+                        "max_abs": max(m["max_abs"] for m in aa)}
+            tol = derive_tolerance(worst_aa, "png")
+            tol["units"] = "float_clamped_scaled_255_not_png"
+        elif aa:
+            reasons.append(f"fixture {name} A-vs-A metrics incomplete")
+        per_fixture[name] = {"tolerance": tol,
+                             "aa_repeats": len(aa), "ac_repeats": len(ac)}
+        for label, metrics in ([(f"repeat {i}", m)
+                                for i, m in enumerate(ac)]
+                               + ([("post-reload", post)] if post else [])):
+            if not metrics or "mae" not in metrics \
+                    or "max_abs" not in metrics:
+                reasons.append(
+                    f"fixture {name} {label} metrics incomplete")
+                continue
+            nan_inf = metrics.get("nan_inf") or {}
+            if any(nan_inf.values()):
+                fails.append(f"fixture {name} {label} NaN/Inf: {nan_inf}")
+            if metrics.get("shape_match") is False:
+                fails.append(f"fixture {name} {label} output shape "
+                             "mismatch vs A")
+            if tol and (metrics["mae"] > tol["mae"]
+                        or metrics["max_abs"] > tol["max_abs"]):
+                fails.append(
+                    f"fixture {name} {label} mae={metrics['mae']} "
+                    f"max={metrics['max_abs']} outside unchanged "
+                    f"pre-registered tolerance {tol}")
+        for key in ("a_input_dtype", "candidate_input_dtype",
+                    "a_decode_dtype", "candidate_decode_dtype",
+                    "candidate_post_reload_decode_dtype"):
+            value = entry.get(key)
+            if value is None:
+                reasons.append(f"fixture {name} {key} unobserved")
+            elif not _is_fp32_dtype(value):
+                fails.append(f"fixture {name} {key} is {value}, not fp32")
+        state_checks = entry.get("state_checks") or {}
+        for phase in ("at_load", "during_decode", "after_reload"):
+            check = state_checks.get(phase)
+            if check is None:
+                reasons.append(
+                    f"fixture {name} state check {phase} missing")
+            elif check is not True:
+                fails.append(
+                    f"fixture {name} parameter/buffer mismatch vs A "
+                    f"{phase}")
+        for key in ("latent_shape_match", "checkpoint_hash_match",
+                    "latent_hash_match"):
+            if entry.get(key) is None:
+                reasons.append(f"fixture {name} {key} unobserved")
+            elif entry.get(key) is not True:
+                fails.append(f"fixture {name} {key} is False")
+        tiling = entry.get("tiling") or {}
+        if tiling.get("a_decode_tiled_calls") is None or \
+                tiling.get("candidate_decode_tiled_calls") is None:
+            reasons.append(f"fixture {name} tiling fallback unobserved")
+        elif tiling["a_decode_tiled_calls"] != \
+                tiling["candidate_decode_tiled_calls"]:
+            fails.append(
+                f"fixture {name} tiling fallback differs: A="
+                f"{tiling['a_decode_tiled_calls']} C="
+                f"{tiling['candidate_decode_tiled_calls']}")
+    if fails:
+        return {"gate": "FAIL", "per_fixture": per_fixture,
+                "reasons": fails}
     if reasons:
         return {"gate": "PENDING", "per_fixture": per_fixture,
                 "reasons": reasons}
     return {"gate": "PASS", "per_fixture": per_fixture,
-            "reasons": ["all fixtures within tolerance, FP32 decode "
-                        "observed, all parameters/buffers match A at "
-                        "load, during decode and after reload"]}
+            "reasons": ["all fixtures and repeats within tolerance, "
+                        "FP32 input/decode observed, all parameters/"
+                        "buffers match A at load, during decode and "
+                        "after a real unload->reload, isolated global "
+                        "FP32 vs FP16 processes"]}
+
+
+# --------------------------------------------------------------------------
+# Minimal stdlib WebSocket client (execution events; no new dependency)
+# --------------------------------------------------------------------------
+
+def ws_encode_frame(payload: bytes, opcode: int = 0x1,
+                    mask_key: bytes = b"\x01\x02\x03\x04") -> bytes:
+    """Client->server frame (masked, as RFC 6455 requires of clients)."""
+    header = bytearray([0x80 | opcode])
+    length = len(payload)
+    if length < 126:
+        header.append(0x80 | length)
+    elif length < 65536:
+        header.append(0x80 | 126)
+        header += struct.pack(">H", length)
+    else:
+        header.append(0x80 | 127)
+        header += struct.pack(">Q", length)
+    masked = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+    return bytes(header) + mask_key + masked
+
+
+def ws_decode_frames(buffer: bytes):
+    """Decode complete server frames; returns (frames, remaining).
+
+    frames are (opcode, payload_bytes). Fragmented messages are
+    reassembled by the caller. Malformed/incomplete input stays in
+    ``remaining`` or raises LabError on impossible lengths.
+    """
+    frames = []
+    while True:
+        if len(buffer) < 2:
+            break
+        b0, b1 = buffer[0], buffer[1]
+        opcode = b0 & 0x0F
+        masked = bool(b1 & 0x80)
+        length = b1 & 0x7F
+        offset = 2
+        if length == 126:
+            if len(buffer) < offset + 2:
+                break
+            (length,) = struct.unpack(">H", buffer[offset:offset + 2])
+            offset += 2
+        elif length == 127:
+            if len(buffer) < offset + 8:
+                break
+            (length,) = struct.unpack(">Q", buffer[offset:offset + 8])
+            offset += 8
+        if length > 64 * 1024 * 1024:
+            raise LabError(f"websocket frame too large: {length}")
+        mask_key = b""
+        if masked:
+            if len(buffer) < offset + 4:
+                break
+            mask_key = buffer[offset:offset + 4]
+            offset += 4
+        if len(buffer) < offset + length:
+            break
+        payload = buffer[offset:offset + length]
+        if masked:
+            payload = bytes(b ^ mask_key[i % 4]
+                            for i, b in enumerate(payload))
+        frames.append((bool(b0 & 0x80), opcode, payload))
+        buffer = buffer[offset + length:]
+    return frames, buffer
+
+
+class WsEventCollector:
+    """Collect ComfyUI /ws events for one client_id in a thread.
+
+    Connects BEFORE the prompt is posted so no executing event can be
+    missed. Binary preview frames are ignored; only JSON text events
+    are kept. The connection is lab-local (127.0.0.1 daemon).
+    """
+
+    def __init__(self, port: int, client_id: str):
+        self.port = port
+        self.client_id = client_id
+        self.events = []
+        self.error = None
+        self._sock = None
+        self._thread = None
+        self._stop = threading.Event()
+        self.connected = threading.Event()
+
+    def start(self, timeout: float = 10.0):
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        if not self.connected.wait(timeout):
+            raise LabError(
+                f"websocket connect failed: {self.error or 'timeout'}")
+        if self.error:
+            raise LabError(f"websocket connect failed: {self.error}")
+        return self
+
+    def _run(self):
+        try:
+            sock = socket.create_connection(("127.0.0.1", self.port),
+                                            timeout=10.0)
+            self._sock = sock
+            key = base64.b64encode(os.urandom(16)).decode()
+            path = "/ws?clientId=" + urllib.parse.quote(self.client_id)
+            sock.sendall((
+                f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+            buffer = b""
+            while b"\r\n\r\n" not in buffer:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise LabError("websocket handshake closed early")
+                buffer += chunk
+            head, buffer = buffer.split(b"\r\n\r\n", 1)
+            if b" 101" not in head.split(b"\r\n", 1)[0]:
+                raise LabError(
+                    f"websocket upgrade refused: {head[:200]!r}")
+            self.connected.set()
+            sock.settimeout(1.0)
+            fragments = b""
+            while not self._stop.is_set():
+                try:
+                    chunk = sock.recv(65536)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                buffer += chunk
+                frames, buffer = ws_decode_frames(buffer)
+                for fin, opcode, payload in frames:
+                    if opcode == 0x9:  # ping -> pong
+                        sock.sendall(ws_encode_frame(payload, opcode=0xA))
+                    elif opcode == 0x8:
+                        return
+                    elif opcode in (0x1, 0x0):
+                        fragments += payload
+                        if fin:
+                            self._record(fragments)
+                            fragments = b""
+                    # binary preview frames (0x2) are not evidence
+        except Exception as exc:  # noqa: BLE001 - recorded, gate fails closed
+            self.error = f"{type(exc).__name__}: {exc}"
+            self.connected.set()
+
+    def _record(self, payload: bytes):
+        try:
+            event = json.loads(payload.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return
+        if isinstance(event, dict) and isinstance(event.get("type"), str):
+            self.events.append(event)
+
+    def wait_terminal(self, prompt_id: str, timeout: float):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for event in list(self.events):
+                data = event.get("data") or {}
+                if data.get("prompt_id") == prompt_id and event.get(
+                        "type") in ("execution_success", "execution_error",
+                                    "execution_interrupted"):
+                    return event
+            if self.error:
+                return None
+            time.sleep(0.05)
+        return None
+
+    def stop(self):
+        self._stop.set()
+        sock, self._sock = self._sock, None
+        if sock is not None:
+            try:
+                sock.sendall(ws_encode_frame(b"", opcode=0x8))
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if self._thread is not None:
+            self._thread.join(timeout=3.0)
 
 
 # --------------------------------------------------------------------------
@@ -612,6 +995,7 @@ class IsolatedDaemon:
         self._popen = popen
         self.process = None
         self.port = None
+        self.cache_disabled = False
 
     def start(self, timeout: float = 300.0):
         if studio_daemon_active():
@@ -669,30 +1053,60 @@ class IsolatedDaemon:
         return (stats.get("system") or {}).get("argv") or []
 
     def run_graph(self, graph: dict, timeout: float = 600.0) -> dict:
-        body = json.dumps({"prompt": graph}).encode("utf-8")
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}/prompt", data=body,
-            headers={"Content-Type": "application/json"})
+        """Post a prompt with a bound client_id; collect WS evidence.
+
+        The WebSocket connects before POST /prompt (body carries
+        client_id, as ComfyUI expects) so executing events for this
+        prompt cannot be missed. The returned history entry is
+        augmented with _p3a_prompt_id/_p3a_client_id/_p3a_ws_events.
+        """
+        client_id = uuid.uuid4().hex
+        collector = WsEventCollector(self.port, client_id).start()
         try:
-            with urllib.request.urlopen(req, timeout=30.0) as resp:
-                prompt_id = json.loads(resp.read().decode())["prompt_id"]
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:2000]
-            raise LabError(
-                f"prompt rejected HTTP {exc.code}: {body}") from exc
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            history = self._get(f"/history/{prompt_id}")
-            entry = history.get(prompt_id)
-            if entry:
-                status = entry.get("status") or {}
-                if status.get("status_str") == "error":
-                    raise LabError(
-                        f"graph execution error: {status.get('messages')}")
-                if entry.get("outputs"):
-                    return entry
-            time.sleep(0.5)
-        raise LabError(f"graph {prompt_id} timed out after {timeout}s")
+            body = json.dumps(
+                {"prompt": graph, "client_id": client_id}).encode("utf-8")
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/prompt", data=body,
+                headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=30.0) as resp:
+                    prompt_id = json.loads(
+                        resp.read().decode())["prompt_id"]
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:2000]
+                raise LabError(
+                    f"prompt rejected HTTP {exc.code}: {detail}") from exc
+            deadline = time.monotonic() + timeout
+            entry = None
+            while time.monotonic() < deadline:
+                history = self._get(f"/history/{prompt_id}")
+                candidate = history.get(prompt_id)
+                if candidate:
+                    status = candidate.get("status") or {}
+                    if status.get("status_str") == "error":
+                        raise LabError(
+                            "graph execution error: "
+                            f"{status.get('messages')}")
+                    if candidate.get("outputs"):
+                        entry = candidate
+                        break
+                time.sleep(0.5)
+            if entry is None:
+                raise LabError(
+                    f"graph {prompt_id} timed out after {timeout}s")
+            # Terminal WS event may trail history by a moment; wait for
+            # it (bounded) so evidence is complete, never assumed.
+            collector.wait_terminal(
+                prompt_id,
+                timeout=max(0.0, min(10.0, deadline - time.monotonic())))
+            entry = dict(entry)
+            entry["_p3a_prompt_id"] = prompt_id
+            entry["_p3a_client_id"] = client_id
+            entry["_p3a_ws_events"] = list(collector.events)
+            entry["_p3a_ws_error"] = collector.error
+            return entry
+        finally:
+            collector.stop()
 
 
 def output_files(history_entry: dict, key: str):
@@ -720,163 +1134,261 @@ def explicit_fp32_vae_factory(comfy_sd, torch, sd, metadata=None):
                         dtype=torch.float32)
 
 
-def _state_snapshot(vae):
-    return {n: t.detach().cpu().clone()
-            for n, t in vae.first_stage_model.state_dict().items()}
+def _tensor_sha256(tensor) -> str:
+    cpu = tensor.detach().cpu().contiguous()
+    try:
+        raw = bytes(cpu.untyped_storage())
+    except Exception:  # noqa: BLE001 - fallback for exotic storages
+        raw = cpu.numpy().tobytes()
+    return hashlib.sha256(raw).hexdigest()
 
 
-def _dtype_hist(state):
+def _state_fingerprints(vae) -> dict:
+    """Every parameter AND buffer: dtype, shape, exact-bytes SHA-256."""
+    return {name: {"dtype": str(t.dtype), "shape": list(t.shape),
+                   "sha256": _tensor_sha256(t)}
+            for name, t in vae.first_stage_model.state_dict().items()}
+
+
+def _dtype_hist_fingerprints(fingerprints) -> dict:
     hist = {}
-    for tensor in state.values():
-        hist[str(tensor.dtype)] = hist.get(str(tensor.dtype), 0) + 1
+    for spec in (fingerprints or {}).values():
+        hist[spec["dtype"]] = hist.get(spec["dtype"], 0) + 1
     return hist
 
 
-def _decode_observed(torch, vae, samples):
-    """Decode while observing parameter dtype inside the forward pass."""
-    observed = {}
+def register_lab_loader_node(comfy_sd, torch, nodes_module=None):
+    """Register the temporary explicit-loader node (worker process only).
 
-    def hook(module, _inputs, _output):
+    Registration lives and dies inside the isolated C worker; nothing
+    is installed into ComfyUI custom_nodes and production graphs never
+    see it. The node's load() is the explicit FP32 factory.
+    """
+    class P3AExplicitFP32VAELoader:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"vae_name": ("STRING",)}}
+
+        RETURN_TYPES = ("VAE",)
+        FUNCTION = "load"
+        CATEGORY = "p3a/lab"
+
+        def load(self, vae_name=None, sd=None, metadata=None):
+            return (explicit_fp32_vae_factory(
+                comfy_sd, torch, sd, metadata),)
+
+    registered = False
+    if nodes_module is not None:
+        mappings = getattr(nodes_module, "NODE_CLASS_MAPPINGS", None)
+        if isinstance(mappings, dict):
+            mappings["P3AExplicitFP32VAELoader"] = \
+                P3AExplicitFP32VAELoader
+            registered = mappings.get(
+                "P3AExplicitFP32VAELoader") is P3AExplicitFP32VAELoader
+    return P3AExplicitFP32VAELoader, registered
+
+
+def _decode_observed(torch, vae, samples):
+    """Decode observing input/weight dtype, state and tiling fallback.
+
+    Returns (post_clamp_image, pre_clamp_raw, observed). Pre-clamp raw
+    is captured by temporarily replacing process_output with identity
+    in this lab worker only, then restoring it before the normal
+    post-clamp decode. Tiling fallback is counted by wrapping the
+    instance's tiled-decode entry points when they exist.
+    """
+    observed = {"tiling_calls": 0, "tiling_entry_points": []}
+    tiling_originals = {}
+    for attr in ("decode_tiled_", "decode_tiled"):
+        original = getattr(vae, attr, None)
+        if callable(original):
+            observed["tiling_entry_points"].append(attr)
+            tiling_originals[attr] = original
+
+            def _counting(*args, _orig=original, **kwargs):
+                observed["tiling_calls"] += 1
+                return _orig(*args, **kwargs)
+
+            setattr(vae, attr, _counting)
+    state_during = {}
+
+    def hook(module, inputs, _output):
+        if state_during:
+            return
+        for item in inputs or ():
+            if hasattr(item, "dtype"):
+                observed["first_module_input_dtype"] = str(item.dtype)
+                break
         for name, param in module.named_parameters(recurse=False):
-            observed.setdefault("first_param", name)
+            observed["first_param"] = name
             observed["first_param_dtype_during_decode"] = str(param.dtype)
             break
+        state_during.update(_state_fingerprints(vae))
 
     handles = [m.register_forward_hook(hook)
                for m in vae.first_stage_model.modules()
                if any(True for _ in m.parameters(recurse=False))]
+    original_process_output = getattr(vae, "process_output", None)
     try:
         with torch.no_grad():
+            if callable(original_process_output):
+                vae.process_output = lambda image: image
+                try:
+                    raw = vae.decode(samples.clone())
+                finally:
+                    vae.process_output = original_process_output
+            else:
+                raw = None
             image = vae.decode(samples.clone())
     finally:
         for handle in handles:
             handle.remove()
-    observed["hook_fired"] = bool(observed)
-    return image, observed
+        for attr, original in tiling_originals.items():
+            setattr(vae, attr, original)
+    observed["hook_fired"] = bool(state_during)
+    observed["state_during_decode"] = state_during
+    observed["input_latent_dtype"] = str(samples.dtype)
+    observed["decode_output_dtype"] = str(image.dtype)
+    observed["pre_clamp_output_dtype"] = \
+        str(raw.dtype) if raw is not None else None
+    observed["output_shape"] = list(image.shape)
+    return image, raw, observed
 
 
-def probe_inprocess(vae_path: Path, latent_path: Path,
-                    comfy_dir: Path = COMFY_DIR) -> dict:
-    """Decode one fixed latent A/B/C inside this process.
+def _param_devices(vae):
+    return sorted({str(p.device)
+                   for p in vae.first_stage_model.parameters()})
 
-    A: explicit FP32 (global FP32 equivalent). B: FP16 load then
-    compute-FP32 clone (known FAIL). C: explicit FP32 loader under a
-    global FP16 setting, plus a reload through the same factory.
-    Records all-parameter+buffer state equality vs A at load, during
-    decode (forward hook) and after reload. Actual dtype evidence
-    only; log lines and output dtype alone prove nothing.
+
+def _probe_worker_main() -> int:
+    """Isolated A/C probe worker; config arrives via environment.
+
+    sys.argv is replaced with the real global VAE flag BEFORE any
+    ComfyUI import parses it, so A truly runs global FP32 and C truly
+    runs global FP16 in separate processes.
     """
+    config = json.loads(os.environ["P3A_PROBE_CONFIG"])
+    role = config["role"]
+    flag = "--fp32-vae" if role == "a" else "--fp16-vae"
+    comfy_dir = Path(config["comfy_dir"])
+    sys.argv = [str(comfy_dir / "main.py"), flag]
+    sys.path.insert(0, str(comfy_dir))
+    result = {"role": role, "global_flag": flag, "available": False,
+              "fixtures": {}}
+    arrays = {}
     try:
-        sys.path.insert(0, str(comfy_dir))
+        import numpy as np
         import torch
-        from comfy import sd as comfy_sd
+        from comfy import model_management, sd as comfy_sd
         from safetensors import safe_open
         from safetensors.torch import load_file
-    except Exception as exc:  # noqa: BLE001 - evidence, not a crash
-        return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
-    try:
+        try:
+            import nodes as nodes_module
+        except Exception:  # noqa: BLE001
+            nodes_module = None
+        vae_path = Path(config["vae_path"])
+        result["checkpoint_sha256"] = sha256_file(vae_path)
+        result["global_vae_dtype"] = str(model_management.vae_dtype())
         sd = load_file(str(vae_path))
         with safe_open(str(vae_path), framework="pt") as handle:
             metadata = handle.metadata()
-        latent = load_file(str(latent_path))
-        samples = latent.get("latent_tensor", latent.get("samples"))
-        if samples is None:
-            return {"available": False,
-                    "error": f"no latent tensor in {latent_path.name}: "
-                             f"{sorted(latent)}"}
-        builders = {
-            "a_fp32": lambda: comfy_sd.VAE(
-                sd=dict(sd), metadata=metadata, dtype=torch.float32),
-            "b_fp16_then_compute_fp32": lambda: _b_clone(
-                comfy_sd, torch, sd, metadata),
-            "c_explicit_fp32_loader": lambda: explicit_fp32_vae_factory(
-                comfy_sd, torch, sd, metadata),
-        }
-        results, states = {}, {}
-        for label, build in builders.items():
-            vae = build()
-            state_at_load = _state_snapshot(vae)
-            image, observed = _decode_observed(torch, vae, samples)
-            state_during = _state_snapshot(vae)
+        loader_cls, registered = (None, False)
+        if role == "c":
+            loader_cls, registered = register_lab_loader_node(
+                comfy_sd, torch, nodes_module)
+        result["reload_factory_registered"] = registered
+        repeats = int(config.get("repeats") or 3)
+        for fixture, latent_path in config["latent_paths"].items():
+            latent_path = Path(latent_path)
+            latent = load_file(str(latent_path))
+            samples = latent.get("latent_tensor", latent.get("samples"))
+            if samples is None:
+                raise LabError(f"no latent tensor in {latent_path.name}")
             entry = {
-                "configured_vae_dtype": str(getattr(vae, "vae_dtype", None)),
-                "patcher_class": type(getattr(vae, "patcher", None)).__name__,
-                "state_dtype_histogram": _dtype_hist(state_at_load),
-                "normalization_buffer_dtypes": {
-                    n: str(t.dtype) for n, t in state_at_load.items()
-                    if any(tok in n.lower()
-                           for tok in ("norm", "bn", "running"))},
-                "observed_during_decode": observed,
-                "decode_output_dtype": str(image.dtype),
-                "float": image.detach().cpu().float().numpy(),
+                "latent_sha256": sha256_file(latent_path),
+                "latent_shape": list(samples.shape),
+                "latent_dtype": str(samples.dtype),
+                "variants": {},
             }
-            if label.startswith("c_"):
-                # Reload/offload cycle: drop the instance, reconstruct
-                # only through the explicit factory, decode again.
-                del vae
-                reloaded = explicit_fp32_vae_factory(
+            builders = {}
+            if role == "a":
+                builders["a_fp32"] = lambda: comfy_sd.VAE(
+                    sd=dict(sd), metadata=metadata, dtype=torch.float32)
+            else:
+                builders["b_fp16_then_compute_fp32"] = lambda: _b_clone(
                     comfy_sd, torch, sd, metadata)
-                state_reload = _state_snapshot(reloaded)
-                image2, observed2 = _decode_observed(
-                    torch, reloaded, samples)
-                entry["reload"] = {
-                    "factory": "explicit_fp32_vae_factory",
+                builders["c_explicit_fp32_loader"] = lambda: \
+                    loader_cls().load(sd=dict(sd), metadata=metadata)[0]
+            for label, build in builders.items():
+                vae = build()
+                variant = {
                     "configured_vae_dtype": str(
-                        getattr(reloaded, "vae_dtype", None)),
-                    "state_dtype_histogram": _dtype_hist(state_reload),
-                    "observed_during_decode": observed2,
-                    "decode_output_dtype": str(image2.dtype),
-                    "float": image2.detach().cpu().float().numpy(),
+                        getattr(vae, "vae_dtype", None)),
+                    "patcher_class": type(
+                        getattr(vae, "patcher", None)).__name__,
+                    "patcher_is_dynamic": bool(
+                        vae.patcher.is_dynamic())
+                    if getattr(vae, "patcher", None) is not None
+                    and hasattr(vae.patcher, "is_dynamic") else None,
+                    "state_at_load": _state_fingerprints(vae),
+                    "repeats": [],
                 }
-                states[label + "_after_reload"] = state_reload
-            results[label] = entry
-            states[label] = state_at_load
-            states[label + "_during_decode"] = state_during
-        a_state = states["a_fp32"]
-        comparisons = {}
-        for label in ("b_fp16_then_compute_fp32", "c_explicit_fp32_loader"):
-            comparisons[label] = {
-                "state_vs_a": compare_state_dicts(a_state, states[label]),
-                "state_during_decode_vs_a": compare_state_dicts(
-                    a_state, states[label + "_during_decode"]),
-                "float_metrics_vs_a": compare_arrays(
-                    results["a_fp32"]["float"][0],
-                    results[label]["float"][0]),
-            }
-        comparisons["c_explicit_fp32_loader"]["state_after_reload_vs_a"] = \
-            compare_state_dicts(
-                a_state, states["c_explicit_fp32_loader_after_reload"])
-        comparisons["c_explicit_fp32_loader"]["float_metrics_reload_vs_a"] = \
-            compare_arrays(results["a_fp32"]["float"][0],
-                           results["c_explicit_fp32_loader"]
-                           ["reload"]["float"][0])
-        reload_hist = results["c_explicit_fp32_loader"]["reload"][
-            "state_dtype_histogram"]
-        preserves = bool(reload_hist) and set(reload_hist) <= {
-            "torch.float32", "torch.int64"}
-        for entry in results.values():
-            entry.pop("float", None)
-            if "reload" in entry:
-                entry["reload"].pop("float", None)
-        return {
-            "available": True, "variants": results,
-            "comparisons": comparisons,
-            "effective_weights_match_a": comparisons[
-                "b_fp16_then_compute_fp32"]["state_vs_a"]["match"],
-            "c_state_match_a": comparisons[
-                "c_explicit_fp32_loader"]["state_vs_a"]["match"],
-            "c_state_match_during_decode": comparisons[
-                "c_explicit_fp32_loader"]
-                ["state_during_decode_vs_a"]["match"],
-            "c_state_match_after_reload": comparisons[
-                "c_explicit_fp32_loader"]
-                ["state_after_reload_vs_a"]["match"],
-            "reload_factory_preserves_dtype": preserves,
-            "float_metrics": comparisons[
-                "b_fp16_then_compute_fp32"]["float_metrics_vs_a"],
-        }
-    except Exception as exc:  # noqa: BLE001
-        return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
+                variant["state_dtype_histogram"] = \
+                    _dtype_hist_fingerprints(variant["state_at_load"])
+                n_repeats = repeats if label != \
+                    "b_fp16_then_compute_fp32" else 1
+                for rep in range(n_repeats):
+                    image, raw, observed = _decode_observed(
+                        torch, vae, samples)
+                    variant["repeats"].append(observed)
+                    prefix = f"{label}_{fixture}_r{rep}"
+                    arrays[prefix + "_post_clamp"] = \
+                        image.detach().cpu().float().numpy()
+                    if raw is not None:
+                        arrays[prefix + "_pre_clamp_raw"] = \
+                            raw.detach().cpu().float().numpy()
+                if label == "c_explicit_fp32_loader":
+                    # Real unload -> reload through ComfyUI model
+                    # management: the same patcher is unloaded, then
+                    # the next decode reloads it via load_models_gpu
+                    # inside VAE.decode. Not a new object.
+                    devices_before = _param_devices(vae)
+                    model_management.unload_all_models()
+                    devices_after_unload = _param_devices(vae)
+                    image, raw, observed = _decode_observed(
+                        torch, vae, samples)
+                    variant["unload_reload"] = {
+                        "unload_api": "comfy.model_management."
+                                      "unload_all_models",
+                        "devices_before_unload": devices_before,
+                        "devices_after_unload": devices_after_unload,
+                        "devices_after_reload_decode":
+                            _param_devices(vae),
+                        "same_patcher_object": True,
+                        "post_reload_observed": observed,
+                        "state_after_reload": _state_fingerprints(vae),
+                    }
+                    prefix = f"{label}_{fixture}_post_reload"
+                    arrays[prefix + "_post_clamp"] = \
+                        image.detach().cpu().float().numpy()
+                    if raw is not None:
+                        arrays[prefix + "_pre_clamp_raw"] = \
+                            raw.detach().cpu().float().numpy()
+                entry["variants"][label] = variant
+            result["fixtures"][fixture] = entry
+        result["available"] = True
+    except Exception as exc:  # noqa: BLE001 - evidence, not a crash
+        import traceback
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        result["traceback_tail"] = traceback.format_exc()[-3000:]
+    out_json = Path(config["out_json"])
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    if arrays:
+        import numpy as np
+        np.savez_compressed(config["out_npz"], **arrays)
+        result["arrays_file"] = Path(config["out_npz"]).name
+    out_json.write_text(json.dumps(result), encoding="utf-8")
+    return 0 if result["available"] else 3
 
 
 def _b_clone(comfy_sd, torch, sd, metadata):
@@ -885,6 +1397,211 @@ def _b_clone(comfy_sd, torch, sd, metadata):
     vae.vae_dtype = torch.float32
     vae.patcher.set_model_compute_dtype(torch.float32)
     return vae
+
+
+def _scaled_metrics(a_array, b_array):
+    """Float post-clamp metrics scaled by 255. NOT actual PNG metrics."""
+    metrics = compare_arrays(a_array, b_array)
+    return {
+        "units": "float_post_clamp_scaled_255_not_png",
+        "mae": metrics["mae"] * 255.0,
+        "max_abs": metrics["max_abs"] * 255.0,
+        "rmse": metrics["rmse"] * 255.0,
+        "psnr_db": metrics["psnr_db"],
+        "shape": metrics["shape"],
+        "shape_match": True,
+        "nan_inf": metrics["nan_inf"],
+        "channel_stats": metrics["channel_stats"],
+    }
+
+
+def probe_isolated(vae_path: Path, latent_files: dict, out_dir: Path,
+                   comfy_dir: Path = COMFY_DIR, repeats: int = 3,
+                   popen=subprocess.Popen) -> dict:
+    """Spawn isolated A (global FP32) and C (global FP16) workers.
+
+    ``latent_files`` maps fixture name -> latent Path (identical files
+    for both workers; hashes verified parent-side and worker-side).
+    Returns combined per-fixture evidence; unavailable ComfyUI yields
+    {"available": False, ...} and the gate stays PENDING.
+    """
+    comfy_dir = Path(comfy_dir)
+    if not (comfy_dir / "main.py").is_file():
+        return {"available": False,
+                "error": f"ComfyUI main.py not found under {comfy_dir}"}
+    probe_dir = Path(out_dir) / "probe-workers"
+    probe_dir.mkdir(parents=True, exist_ok=True)
+    workers = {}
+    for role in ("a", "c"):
+        config = {
+            "role": role, "comfy_dir": str(comfy_dir),
+            "vae_path": str(vae_path),
+            "latent_paths": {name: str(path)
+                             for name, path in latent_files.items()},
+            "repeats": repeats,
+            "out_json": str(probe_dir / f"worker_{role}.json"),
+            "out_npz": str(probe_dir / f"worker_{role}.npz"),
+        }
+        env = dict(os.environ)
+        env["P3A_PROBE_CONFIG"] = json.dumps(config)
+        env["P3A_PROBE_WORKER"] = "1"
+        proc = popen([sys.executable, str(Path(__file__).resolve())],
+                     env=env, stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, text=True)
+        try:
+            stdout, _ = proc.communicate(timeout=1800)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            stdout, _ = proc.communicate()
+            workers[role] = {"available": False,
+                             "error": "probe worker timed out",
+                             "stdout_tail": (stdout or "")[-2000:]}
+            continue
+        out_json = Path(config["out_json"])
+        if out_json.is_file():
+            workers[role] = json.loads(
+                out_json.read_text(encoding="utf-8"))
+        else:
+            workers[role] = {"available": False,
+                             "error": f"worker rc={proc.returncode}, "
+                                      "no result json"}
+        workers[role]["stdout_tail"] = (stdout or "")[-2000:]
+        workers[role]["returncode"] = proc.returncode
+    if not all(w.get("available") for w in workers.values()):
+        return {"available": False, "workers": workers,
+                "error": "; ".join(
+                    f"{role}: {w.get('error')}"
+                    for role, w in workers.items()
+                    if not w.get("available"))}
+    import numpy as np
+    arrays = {}
+    for role in ("a", "c"):
+        npz = probe_dir / f"worker_{role}.npz"
+        if npz.is_file():
+            with np.load(npz) as data:
+                arrays.update({k: data[k] for k in data.files})
+    combined = {
+        "available": True,
+        "workers": {role: {k: v for k, v in w.items()
+                           if k != "fixtures"}
+                    for role, w in workers.items()},
+        "fixtures": {},
+    }
+    a_worker, c_worker = workers["a"], workers["c"]
+    for fixture in latent_files:
+        a_entry = (a_worker.get("fixtures") or {}).get(fixture) or {}
+        c_entry = (c_worker.get("fixtures") or {}).get(fixture) or {}
+        a_var = (a_entry.get("variants") or {}).get("a_fp32") or {}
+        b_var = (c_entry.get("variants") or {}).get(
+            "b_fp16_then_compute_fp32") or {}
+        c_var = (c_entry.get("variants") or {}).get(
+            "c_explicit_fp32_loader") or {}
+        a_state = a_var.get("state_at_load") or {}
+
+        def state_match(other):
+            if not a_state or not other:
+                return None
+            return compare_state_fingerprints(a_state, other)["match"]
+
+        def repeat_metrics(label, count):
+            rows = []
+            base = arrays.get(f"a_fp32_{fixture}_r0_post_clamp")
+            for rep in range(count):
+                arr = arrays.get(f"{label}_{fixture}_r{rep}_post_clamp")
+                raw = arrays.get(f"{label}_{fixture}_r{rep}_pre_clamp_raw")
+                a_raw = arrays.get(f"a_fp32_{fixture}_r0_pre_clamp_raw")
+                if base is None or arr is None:
+                    rows.append(None)
+                    continue
+                if list(base.shape) != list(arr.shape):
+                    rows.append({"mae": float("inf"),
+                                 "max_abs": float("inf"),
+                                 "shape_match": False,
+                                 "nan_inf": {}})
+                    continue
+                row = _scaled_metrics(base[0], arr[0])
+                if raw is not None and a_raw is not None and \
+                        list(raw.shape) == list(a_raw.shape):
+                    row["pre_clamp_raw"] = compare_arrays(
+                        a_raw[0], raw[0])
+                rows.append(row)
+            return rows
+
+        aa_rows = []
+        base = arrays.get(f"a_fp32_{fixture}_r0_post_clamp")
+        for rep in range(repeats):
+            arr = arrays.get(f"a_fp32_{fixture}_r{rep}_post_clamp")
+            aa_rows.append(
+                _scaled_metrics(base[0], arr[0])
+                if base is not None and arr is not None
+                and list(base.shape) == list(arr.shape) else None)
+        post_arr = arrays.get(
+            f"c_explicit_fp32_loader_{fixture}_post_reload_post_clamp")
+        post_metrics = _scaled_metrics(base[0], post_arr[0]) \
+            if base is not None and post_arr is not None \
+            and list(base.shape) == list(post_arr.shape) else None
+        unload = c_var.get("unload_reload") or {}
+        c_repeats = c_var.get("repeats") or []
+        a_repeats = a_var.get("repeats") or []
+        combined["fixtures"][fixture] = {
+            "latent_sha256_a_worker": a_entry.get("latent_sha256"),
+            "latent_sha256_c_worker": c_entry.get("latent_sha256"),
+            "latent_shape": a_entry.get("latent_shape"),
+            "latent_shape_c_worker": c_entry.get("latent_shape"),
+            "aa_repeats": aa_rows,
+            "ac_repeats": repeat_metrics(
+                "c_explicit_fp32_loader", repeats),
+            "ac_post_reload": post_metrics,
+            "b_metrics": repeat_metrics(
+                "b_fp16_then_compute_fp32", 1),
+            "state_checks": {
+                "at_load": state_match(c_var.get("state_at_load")),
+                "during_decode": all(
+                    state_match(r.get("state_during_decode")) is True
+                    for r in c_repeats) if c_repeats else None,
+                "after_reload": state_match(
+                    unload.get("state_after_reload")),
+            },
+            "state_comparisons": {
+                "c_at_load": compare_state_fingerprints(
+                    a_state, c_var.get("state_at_load") or {}),
+                "b_at_load": compare_state_fingerprints(
+                    a_state, b_var.get("state_at_load") or {}),
+            },
+            "b_state_match": state_match(b_var.get("state_at_load")),
+            "a_input_dtype": (a_repeats[0].get("input_latent_dtype")
+                              if a_repeats else None),
+            "candidate_input_dtype": (
+                c_repeats[0].get("input_latent_dtype")
+                if c_repeats else None),
+            "a_decode_dtype": (a_repeats[0].get("decode_output_dtype")
+                               if a_repeats else None),
+            "candidate_decode_dtype": (
+                c_repeats[0].get("decode_output_dtype")
+                if c_repeats else None),
+            "candidate_post_reload_decode_dtype": (
+                (unload.get("post_reload_observed") or {}).get(
+                    "decode_output_dtype")),
+            "tiling": {
+                "a_decode_tiled_calls": sum(
+                    r.get("tiling_calls") or 0 for r in a_repeats)
+                if a_repeats else None,
+                "candidate_decode_tiled_calls": sum(
+                    r.get("tiling_calls") or 0 for r in c_repeats)
+                if c_repeats else None,
+            },
+            "unload_reload": {k: v for k, v in unload.items()
+                              if k not in ("state_after_reload",
+                                           "post_reload_observed")},
+            "variants": {
+                label: {k: v for k, v in var.items()
+                        if k not in ("state_at_load", "repeats",
+                                     "unload_reload")}
+                for label, var in (("a_fp32", a_var),
+                                   ("b_fp16_then_compute_fp32", b_var),
+                                   ("c_explicit_fp32_loader", c_var))},
+        }
+    return combined
 
 
 # --------------------------------------------------------------------------
@@ -902,6 +1619,7 @@ def run_lab(args) -> dict:
         "vae_sha256": sha256_file(vae_path),
         "vae_header": safetensors_header(vae_path),
         "sizes": args.sizes,
+        "repeats": args.repeats,
         "variants": VARIANTS,
         "fixtures": {},
         "decodes": [],
@@ -983,15 +1701,17 @@ def run_lab(args) -> dict:
         finally:
             daemon.stop()
         if args.probe_inprocess:
-            # Every fixture, identical latent files; C lives here.
-            results["probes"] = {}
+            # Isolated A (global FP32) and C (global FP16) worker
+            # processes over every fixture and repeat; identical
+            # latent files, hashes re-verified before spawning.
             for name, (_, latent_path) in latent_files.items():
                 if sha256_file(latent_path) != \
                         results["fixtures"][name]["latent_sha256"]:
                     raise LabError(f"latent {name} changed before probe")
-                results["probes"][name] = probe_inprocess(
-                    vae_path, latent_path, comfy_dir)
-            results["probe"] = next(iter(results["probes"].values()), {})
+            results["probe"] = probe_isolated(
+                vae_path,
+                {name: path for name, (_, path) in latent_files.items()},
+                out_dir, comfy_dir, repeats=args.repeats)
         results["comparison"] = _compare_decodes(results, out_dir)
         results["gate"] = evaluate_gate(_gate_evidence(results))
         results["gate_c"] = evaluate_candidate_gate(
@@ -1017,7 +1737,13 @@ def _decode_once(daemon, variant, fixture, latent_name, output_dir,
     finally:
         resources = sampler.stop()
     elapsed = time.monotonic() - started
-    evidence = execution_evidence(entry)
+    evidence = execution_evidence(
+        entry, ws_events=entry.get("_p3a_ws_events"),
+        prompt_id=entry.get("_p3a_prompt_id"),
+        client_id=entry.get("_p3a_client_id"),
+        cache_disabled=bool(getattr(daemon, "cache_disabled", False)))
+    if entry.get("_p3a_ws_error"):
+        evidence["ws_error"] = entry["_p3a_ws_error"]
     # Every repeat, including A-vs-A, must be a real re-decode.
     require_decode_executed(evidence)
     images = output_files(entry, "images")
@@ -1060,18 +1786,13 @@ def _compare_decodes(results, out_dir):
 
 
 def _gate_evidence(results):
+    """B gate evidence aggregated over ALL fixtures (never first-only)."""
     probe = results.get("probe") or {}
-    variants = probe.get("variants") or {}
-    dtype_evidence = {
-        "a_decode_dtype": (variants.get("a_fp32") or {}).get(
-            "decode_output_dtype"),
-        "b_decode_dtype": (variants.get(
-            "b_fp16_then_compute_fp32") or {}).get("decode_output_dtype"),
-        "b_weight_storage_dtype": (variants.get(
-            "b_fp16_then_compute_fp32") or {}).get("weight_storage_dtypes"),
-        "b_effective_weights_match_a": probe.get(
-            "effective_weights_match_a"),
-    }
+    fixtures = probe.get("fixtures") or {}
+    b_matches = [f.get("b_state_match") for f in fixtures.values()]
+    b_decode_dtypes = [
+        ((f.get("variants") or {}).get("b_fp16_then_compute_fp32") or {})
+        .get("configured_vae_dtype") for f in fixtures.values()]
     comparisons = [c for c in (results.get("comparison") or {}).values()
                    if "ab_png" in c]
     worst_ab = max((c["ab_png"] for c in comparisons),
@@ -1084,54 +1805,76 @@ def _gate_evidence(results):
         not results.get("failures"),
         "schema_supported": (results.get(
             "vae_compute_dtype_schema") or {}).get("supports_fp32"),
-        "dtype_evidence": dtype_evidence,
+        "dtype_evidence": {
+            "a_decode_dtype": next(
+                (f.get("a_decode_dtype") for f in fixtures.values()
+                 if f.get("a_decode_dtype")), None),
+            "b_decode_dtype": next(
+                (d for d in b_decode_dtypes if d), None),
+            "b_weight_storage_dtype": None,
+            # Any fixture mismatch is a mismatch; all must match.
+            "b_effective_weights_match_a": (
+                all(m is True for m in b_matches)
+                if b_matches and all(m is not None for m in b_matches)
+                else None),
+        },
         "aa_png": worst_aa, "ab_png": worst_ab,
         "failures": results.get("failures") or [],
     }
 
 
 def _candidate_gate_evidence(results):
-    """Gate-C evidence: per-fixture PNG parity + probe dtype/state proof.
+    """Gate-C evidence: every fixture, every repeat, post-reload.
 
-    PNG parity for C comes from float probe metrics converted to PNG
-    units only when the probe ran; otherwise fixtures stay incomplete
-    and the gate is PENDING. Float MAE/max are scaled by 255, the same
-    units as the pre-registered PNG floors; tolerance unchanged.
+    Metrics are float post-clamp scaled by 255 (labelled in the
+    metrics themselves), never actual PNG. Checkpoint/latent hashes
+    and shapes are cross-checked parent vs both workers.
     """
-    probes = results.get("probes") or {}
-    comparison = results.get("comparison") or {}
+    probe = results.get("probe") or {}
+    workers = probe.get("workers") or {}
+    a_worker, c_worker = workers.get("a") or {}, workers.get("c") or {}
     fixtures = {}
     for name in EXPECTED_FIXTURES:
-        aa = (comparison.get(name) or {}).get("aa_png")
-        probe = probes.get(name) or {}
-        metrics = ((probe.get("comparisons") or {})
-                   .get("c_explicit_fp32_loader") or {}).get(
-                       "float_metrics_vs_a")
-        ac = None
-        if metrics:
-            ac = {"mae": metrics["mae"] * 255.0,
-                  "max_abs": metrics["max_abs"] * 255.0,
-                  "nan_inf": metrics.get("nan_inf") or {}}
-        fixtures[name] = {"aa_png": aa, "ac_png": ac}
-    first = next((p for p in probes.values() if p.get("available")), {})
-    variants = first.get("variants") or {}
+        entry = dict((probe.get("fixtures") or {}).get(name) or {})
+        parent_latent_sha = (results.get("fixtures") or {}).get(
+            name, {}).get("latent_sha256")
+        entry["latent_hash_match"] = (
+            entry.get("latent_sha256_a_worker") == parent_latent_sha
+            and entry.get("latent_sha256_c_worker") == parent_latent_sha
+        ) if parent_latent_sha and entry.get(
+            "latent_sha256_a_worker") else None
+        entry["checkpoint_hash_match"] = (
+            a_worker.get("checkpoint_sha256") == results.get("vae_sha256")
+            and c_worker.get("checkpoint_sha256")
+            == results.get("vae_sha256")
+        ) if results.get("vae_sha256") and a_worker.get(
+            "checkpoint_sha256") else None
+        entry["latent_shape_match"] = (
+            entry.get("latent_shape") == entry.get("latent_shape_c_worker")
+            and entry.get("latent_shape") == latent_shape(
+                (results.get("sizes") or [768])[0])
+        ) if entry.get("latent_shape") else None
+        fixtures[name] = entry
+    real_unload = None
+    if fixtures and all(
+            (f.get("unload_reload") or {}).get("same_patcher_object")
+            for f in fixtures.values() if f):
+        real_unload = all(
+            (f.get("unload_reload") or {}).get("unload_api")
+            for f in fixtures.values() if f) or None
     return {
         "checkpoint_match": bool(results.get("vae_sha256")),
         "latent_match": bool(results.get("fixtures"))
         and not results.get("failures"),
+        "expected_repeats": results.get("repeats"),
         "dtype_evidence": {
-            "a_decode_dtype": (variants.get("a_fp32") or {}).get(
-                "decode_output_dtype"),
-            "candidate_decode_dtype": (
-                variants.get("c_explicit_fp32_loader") or {}).get(
-                    "decode_output_dtype"),
-            "candidate_state_match": first.get("c_state_match_a"),
-            "candidate_state_match_during_decode": first.get(
-                "c_state_match_during_decode"),
-            "candidate_state_match_after_reload": first.get(
-                "c_state_match_after_reload"),
-            "reload_factory_preserves_dtype": first.get(
-                "reload_factory_preserves_dtype"),
+            "a_global_flag": a_worker.get("global_flag"),
+            "candidate_global_flag": c_worker.get("global_flag"),
+            "a_process_isolated": True if a_worker else None,
+            "candidate_process_isolated": True if c_worker else None,
+            "reload_factory_registered": c_worker.get(
+                "reload_factory_registered"),
+            "real_unload_reload": real_unload,
         },
         "fixtures": fixtures,
         "failures": results.get("failures") or [],
@@ -1140,6 +1883,8 @@ def _candidate_gate_evidence(results):
 
 
 def main(argv=None) -> int:
+    if os.environ.get("P3A_PROBE_WORKER") == "1":
+        return _probe_worker_main()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--comfy-dir", default=str(COMFY_DIR))

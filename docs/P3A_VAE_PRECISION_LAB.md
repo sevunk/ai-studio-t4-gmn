@@ -96,25 +96,47 @@ stop the session and verify none remains.
 
 ## P3A.1 — explicit-loader candidate C (CPU stage, gate PENDING)
 
+Follow-up review fixes (still CPU stage, B FAIL preserved): execution
+evidence now follows `execution.py` at rev `3640a9fa` exactly —
+history `execution_success` carries only `prompt_id` (no node list is
+invented), per-node proof comes from WebSocket `executing` events
+bound to the lab client_id and prompt_id, plus terminal success,
+cache-negative evidence (bound `execution_cached` not listing
+VAEDecode) and the daemon actually running `--cache-none`. A and C
+probes run in separate worker processes with the real global flags
+(`--fp32-vae` vs `--fp16-vae` in argv before ComfyUI imports), the
+explicit loader is registered as a temporary lab node only inside the
+C worker, and C performs a real unload → reload through
+`comfy.model_management.unload_all_models()` and the patcher
+lifecycle (same patcher object), observing input dtype, effective
+weights (all-parameter/buffer fingerprints) during decode, pre-clamp
+raw output, post-clamp float output and tiling-fallback calls. The
+gate checks every fixture and every repeat plus post-reload; float
+metrics scaled by 255 are labelled
+`float_post_clamp_scaled_255_not_png`, never actual PNG.
+
 B failed on T4 as recorded above; that result stands. P3A.1 adds
 candidate **C**: global `--fp16-vae` with a lab-only explicit loader
 `comfy.sd.VAE(sd=sd, metadata=metadata, dtype=torch.float32)`
 (`VAE.__init__` accepts `dtype` at ComfyUI rev `3640a9fa`,
-`comfy/sd.py` L752). C runs only in the in-process probe — no
-permanent custom node, no monkey-patching the global flag, production
-MOSS stays FP32 with the current restart behavior. The reload factory
-is the same explicit callable; a reload/offload cycle must reconstruct
-through it, never through a bare `VAE(sd=sd)` that would fall back to
-the global FP16 setting.
+`comfy/sd.py` L752). C runs only in an isolated probe worker process under the real
+global `--fp16-vae` flag (A in its own `--fp32-vae` process) — no
+permanent custom node (the lab loader node is registered only inside
+the C worker), no monkey-patching the global flag, production MOSS
+stays FP32 with the current restart behavior. Reload is a real
+unload → reload of the same patcher through ComfyUI model
+management, never a bare `VAE(sd=sd)` reconstruction that would fall
+back to the global FP16 setting.
 
 Benchmark-validity fixes, pre-registered before any C measurement:
 
-- Lab daemon gets `--cache-none` when the ComfyUI build advertises it;
-  regardless, every repeat must carry an explicit executed record for
-  the VAEDecode node in history status. A cached decode (false cache
-  hit) or unproven execution aborts the comparison — A-vs-A must truly
-  re-decode. Unique output prefix per repeat; cold (first) separated
-  from warm repeats; C reload decode recorded separately.
+- Lab daemon must run `--cache-none`; every repeat must carry bound
+  WebSocket `executing` evidence for VAEDecode, terminal
+  `execution_success` for the same prompt_id, and cache-negative
+  evidence. A cached decode (false cache hit) or unproven execution
+  aborts the comparison — A-vs-A must truly re-decode. Unique output
+  prefix per repeat; cold (first) separated from warm repeats; C
+  post-reload decode recorded separately.
 - All parameters **and buffers** are compared against A (names,
   shapes, dtypes, exact values) at load, during decode (forward-hook
   observation) and after reload. A buffer-only mismatch such as
