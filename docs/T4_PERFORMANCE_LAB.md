@@ -157,7 +157,10 @@ param) stages Qwen references as
 gets a new name, original bytes are preserved (PIL keeps the legacy
 `convert("RGB")` PNG conversion), writes are atomic, symlinks are refused,
 and per-scope disk use is capped (`AI_STUDIO_QWEN_REF_CACHE_MAX_MB`,
-default 512) with eviction of own stale staging only. Missing/corrupt
+default 512) with eviction only of own staging files that are known
+inactive (released after their job finished), stale and over cap --
+active or unknown-status references are never deleted for age alone,
+so the cap is soft while jobs are queued/unknown. Missing/corrupt
 references are explicit errors, never silent T2I. No tensor/latent cache
 is added; only ComfyUI's native execution cache can hit. The default
 stays legacy until T4 evidence justifies changing it. Wan, the upscaler
@@ -190,14 +193,24 @@ a P2B variant never changes staging and a P2A variant never changes the
 cache config. 768 runs first; 1024 only if the observed 768 VRAM peak
 leaves headroom, otherwise it is recorded as skipped.
 
-Rows record staging time/bytes copied/reuse, `execution_cached` node IDs,
+Rows record measured staging time/bytes copied/reuse (legacy copies
+included, never defaulted to 0), `execution_cached` node IDs,
 `TextEncodeQwenImage21` execution evidence, `t_stage1/2/3`, CLI latency,
-observed RAM/VRAM peaks and output dimension/quality flags. Staging file
+observed RAM/VRAM peaks and output dimension/quality flags. Every batch
+item is validated (sampling, cache evidence, dimensions, configuration
+including the actual submitted `QwenImage21Cache` node); any failed or
+unknown item keeps the speedup null, stage totals are null when any item
+was unobserved (no partial sums), and peaks aggregate the max across all
+items including warm-up for the 1024 gate. P2A locks the production KV
+policy explicitly, so `AI_STUDIO_QWEN_CACHE_EXPERIMENT` in the
+environment cannot leak into it; P2B keeps legacy staging. Staging file
 reuse is **not** execution-cache proof: a P2A speedup is claimed only
-when every measured variant render proves the encode node was served
-from ComfyUI's execution cache; correctness cases must prove it
-re-executed and never claim a speedup. Partial `results.json` is kept on
-error/OOM with no auto-retry, as above.
+when every measured variant item proves the encode node was served from
+ComfyUI's execution cache while baseline items re-executed.
+Changed-prompt/content cases claim no speedup and report a separate
+correctness pass/fail/unverified (new hash + staging miss + re-execute
+for changed content; staging reuse + re-execute for changed prompt).
+Partial `results.json` is kept on error/OOM with no auto-retry, as above.
 
 GPU validation of P2 is **PENDING** (no Colab run yet): no speedup,
 cache-hit rate or quality claim is made from VM tests alone.

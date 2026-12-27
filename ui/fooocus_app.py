@@ -1256,6 +1256,11 @@ def build_fooocus_studio_app(
                             desc=f"[Batch {b_idx+1}/{count}] {english(d)}",
                         ),
                     )
+                    # Job finished: Qwen stable refs are known-inactive
+                    # for eviction. Cancel/failure never reaches here, so
+                    # those refs stay protected as unknown-status.
+                    if eng_id == "qwen21":
+                        eng.release_ref_staging()
                     for _key in stage_totals:
                         stage_totals[_key].append(timings.get(_key))
                     timings.update({

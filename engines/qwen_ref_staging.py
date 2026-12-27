@@ -37,12 +37,16 @@ Properties:
   the hashed session scope and an allow-listed extension derived from the
   decoded image format, so no caller-controlled path component reaches the
   filesystem.
-- Disk use is bounded per scope directory: after staging, stale files
-  (own pattern only, not symlinks, older than the stale threshold, never
-  the files staged by the current call) are evicted oldest-first until the
-  scope is under the cap. Originals, the gallery, other scopes/jobs and
-  active or unknown files are never touched. The cap is soft for the
-  active set itself: a single reference larger than the cap still stages.
+- Disk use is bounded per scope directory, but age alone never evicts:
+  a file is removed only when it is *known inactive* -- staged by this
+  process and explicitly released after its job finished -- plus stale
+  and over the cap. Files still active (staged, not yet released; a job
+  may sit in ComfyUI's queue far longer than the stale threshold) and
+  unknown-status files (another process, a restart, never registered
+  here) are preserved however old they are. Originals, the gallery and
+  other scopes are never touched. The cap is therefore soft while jobs
+  are active or unknown: a single reference larger than the cap, or a
+  scope full of unknown files, still stages and simply stays over cap.
 - Missing or corrupt references raise explicit errors; edit mode never
   silently degrades to text-to-image.
 
@@ -88,6 +92,44 @@ _CHUNK = 1024 * 1024
 # comes from atomic replace of identical bytes (see module docstring).
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
+
+# Job-status registry for eviction safety, keyed by (scope dir, file name).
+# stage() marks a file active (refcounted: the same content may serve
+# several queued jobs); release_staged() marks one use known-inactive
+# after its job finished. Anything absent from this registry has unknown
+# status and must never be evicted on age alone.
+_JOB_STATUS: Dict[Tuple[str, str], int] = {}
+_JOB_STATUS_GUARD = threading.Lock()
+
+
+def _register_active(scope_dir: Path, name: str) -> None:
+    key = (str(Path(scope_dir).absolute()), name)
+    with _JOB_STATUS_GUARD:
+        _JOB_STATUS[key] = _JOB_STATUS.get(key, 0) + 1
+
+
+def release_staged(scope_dir: Path, names: List[str]) -> None:
+    """Mark staged files known-inactive (their job finished).
+
+    Callers release only on confirmed completion; a cancelled, failed or
+    still-queued job is never released, so its references stay protected
+    from eviction. Releasing more often than staging is clamped.
+    """
+    with _JOB_STATUS_GUARD:
+        for name in names:
+            key = (str(Path(scope_dir).absolute()), Path(name).name)
+            if key in _JOB_STATUS:
+                _JOB_STATUS[key] = max(0, _JOB_STATUS[key] - 1)
+
+
+def _job_status(scope_dir: Path, name: str) -> str:
+    """'active', 'released' (known inactive) or 'unknown'."""
+    key = (str(Path(scope_dir).absolute()), name)
+    with _JOB_STATUS_GUARD:
+        count = _JOB_STATUS.get(key)
+    if count is None:
+        return "unknown"
+    return "active" if count > 0 else "released"
 
 
 def _lock_for(path: Path) -> threading.Lock:
@@ -244,6 +286,7 @@ class QwenRefStager:
                     except OSError:
                         pass
                     stats["staging_sec"] = round(time.monotonic() - started, 6)
+                    _register_active(scope_dir, dest.name)
                     return name, stats
                 # Corrupt/tampered staged file: fall through and atomically
                 # replace it with verified bytes (self-heal, never serve it).
@@ -265,6 +308,7 @@ class QwenRefStager:
                     pass
             stats["bytes_copied"] = size
         stats["staging_sec"] = round(time.monotonic() - started, 6)
+        _register_active(scope_dir, dest.name)
         return name, stats
 
     @staticmethod
@@ -289,15 +333,23 @@ class QwenRefStager:
             os.fsync(out.fileno())
         return digest.hexdigest(), total
 
-    def evict_stale(self, active_names: List[str]) -> Dict[str, Any]:
-        """Bound scope disk use; only own stale staging files are removed.
+    def release(self, names: List[str]) -> None:
+        """Mark this scope's staged files known-inactive (job finished)."""
+        release_staged(self.scope_dir, names)
 
-        Never removes: files staged by the current call (``active_names``),
-        fresh files (possibly another in-flight job in this scope),
-        symlinks, files not matching the staging pattern, or anything in
-        other scopes. The cap is therefore soft while files are active.
+    def evict_stale(self, active_names: List[str]) -> Dict[str, Any]:
+        """Bound scope disk use without ever deleting a live reference.
+
+        Only files that are known inactive -- staged by this process and
+        explicitly released after their job finished -- stale, and over
+        the cap are removed, oldest first. Active files (staged, not yet
+        released: their job may still be queued/running however old the
+        file is), unknown-status files (other process/restart), the
+        current call's files, fresh files, symlinks, non-staging files
+        and other scopes are preserved; the cap stays soft for them.
         """
-        result = {"evicted_files": 0, "evicted_bytes": 0, "scope_bytes": 0}
+        result = {"evicted_files": 0, "evicted_bytes": 0, "scope_bytes": 0,
+                  "preserved_active_files": 0, "preserved_unknown_files": 0}
         scope_dir = self.scope_dir
         if scope_dir.is_symlink() or not scope_dir.is_dir():
             return result
@@ -324,10 +376,17 @@ class QwenRefStager:
                 break
             if entry.name in active or now - mtime < self.stale_after_sec:
                 continue
+            status = _job_status(scope_dir, entry.name)
+            if status != "released":
+                # Age > stale threshold is not proof the job is done.
+                result[f"preserved_{status}_files"] += 1
+                continue
             try:
                 entry.unlink()
             except OSError:
                 continue
+            with _JOB_STATUS_GUARD:
+                _JOB_STATUS.pop((str(scope_dir.absolute()), entry.name), None)
             total -= size
             result["evicted_files"] += 1
             result["evicted_bytes"] += size

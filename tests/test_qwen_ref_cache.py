@@ -315,6 +315,7 @@ class StableStagingTests(unittest.TestCase):
             other_name, _ = other.stage(str(ref_a))
             os.utime(input_dir / other_name, (old, old))
             name_b, _ = stager.stage(str(ref_b))
+            stager.release([name_a])  # job finished: known inactive
             result = stager.evict_stale([name_b])
             self.assertEqual(result["evicted_files"], 1)
             self.assertFalse((input_dir / name_a).exists())
@@ -431,15 +432,35 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.assertIsNone(perf.history_cached_nodes(None))
 
 
-def p2_row(seed, wall, mode, encode_state="cached", experiment=None, **kw):
+def p2_row(seed, wall, mode, encode_state="cached", experiment=None,
+           reused=None, sha=None, prompt=PROMPT, **kw):
+    if reused is None:
+        reused = mode == "stable"
+    content_sha = sha or "a" * 64
+    pair = perf.QWEN_CACHE_EXPERIMENTS.get(experiment, ("cpu", "int8"))
     row = {
-        "seed": seed, "cli_wall_sec": wall, "t_stage2": 5.0,
+        "seed": seed, "cli_wall_sec": wall,
+        "t_stage1": 1.0, "t_stage2": 5.0, "t_stage3": 0.5,
         "output_dimensions_ok": True,
         "attention_effective": perf.ATTENTION_PYTORCH,
-        "ref_staging": {"mode": mode,
-                        "refs": [{"reused": True}] if mode == "stable" else [{}],
-                        "reuse_count": 1 if mode == "stable" else 0},
+        "prompt": prompt,
+        "ref_content_sha256": [content_sha],
+        "params": {"steps": 8, "cfg": 1.0, "width": 768, "height": 768,
+                   "qwen_ref_staging": mode,
+                   "qwen_cache_experiment": experiment},
+        "ref_staging": {
+            "mode": mode,
+            "refs": [{"reused": reused, "staging_sec": 0.01,
+                      "bytes_copied": 0 if reused else 123,
+                      "sha256": content_sha if mode == "stable" else None}],
+            "reuse_count": 1 if reused else 0,
+            "miss_count": 0 if reused else 1,
+            "bytes_copied": 0 if reused else 123,
+            "staging_sec": 0.01,
+        },
         "qwen_cache_experiment": experiment,
+        "qwen_cache_config": {"device": pair[0], "dtype": pair[1],
+                              "node_present": True},
         "execution_evidence": {"text_encode_state": encode_state},
     }
     row.update(kw)
@@ -465,16 +486,26 @@ class P2ComparisonGateTests(unittest.TestCase):
         self.assertIsNone(result["speedup_pct"])
 
     def test_p2a_correctness_cases_never_claim_speedup(self):
-        baseline = [p2_row(s, 20.0, "legacy", "executed") for s in (42, 43, 44)]
-        executed = [p2_row(s, 16.0, "stable", "executed") for s in (42, 43, 44)]
+        baseline = [p2_row(s, 20.0, "legacy", "executed", sha=f"{s:064x}")
+                    for s in (42, 43, 44)]
+        executed = [p2_row(s, 16.0, "stable", "executed", reused=False,
+                           sha=f"{s:064x}") for s in (42, 43, 44)]
         result = perf.benchmark_comparison_p2(
             baseline, executed, "p2a_staging", case="changed_content_same_path")
         self.assertIsNone(result["speedup_pct"])
-        stale = [p2_row(s, 16.0, "stable", "cached") for s in (42, 43, 44)]
+        self.assertEqual(result["speedup_status"], "not_claimed")
+        self.assertEqual(result["correctness_status"], "pass",
+                         result["correctness_reasons"])
+        self.assertEqual(result["invalid_reasons"], [])
+        stale = [p2_row(s, 16.0, "stable", "cached", prompt=f"edit {s}")
+                 for s in (42, 43, 44)]
+        baseline_cp = [p2_row(s, 20.0, "legacy", "executed", prompt=f"edit {s}")
+                       for s in (42, 43, 44)]
         result = perf.benchmark_comparison_p2(
-            baseline, stale, "p2a_staging", case="changed_prompt")
+            baseline_cp, stale, "p2a_staging", case="changed_prompt")
         self.assertIsNone(result["speedup_pct"])
-        self.assertTrue(any("stale" in r for r in result["invalid_reasons"]))
+        self.assertEqual(result["correctness_status"], "fail")
+        self.assertTrue(any("stale" in r for r in result["correctness_reasons"]))
 
     def test_p2b_gates(self):
         def rows(wall, experiment, mode="legacy"):
@@ -514,6 +545,7 @@ class BenchmarkMatrixTests(unittest.TestCase):
         png = buf.getvalue()
         ref = make_ref(Path(td) / "ref.png")
         calls = []
+        encode_seen = set()
 
         class FakeBackend:
             port = 18189
@@ -550,7 +582,13 @@ class BenchmarkMatrixTests(unittest.TestCase):
                                      or c.get("15", {}).get("inputs", {}).get("device") == "auto"]
                     if len(variant_calls) > 1:
                         raise RuntimeError("CUDA out of memory")
-                encode_cached = "qwen21_refs" in json.dumps(workflow)
+                load_names = tuple(
+                    n["inputs"]["image"] for n in workflow.values()
+                    if n["class_type"] == "LoadImage")
+                encode_sig = (load_names,
+                              workflow.get("4", {}).get("inputs", {}).get("prompt"))
+                encode_cached = encode_sig in encode_seen
+                encode_seen.add(encode_sig)
                 timings = {
                     "t_stage1": 1.0, "t_stage2": 5.0, "t_stage3": 0.5,
                     "total_elapsed_sec": 7.0,
@@ -582,7 +620,8 @@ class BenchmarkMatrixTests(unittest.TestCase):
     def test_p2a_matrix_rows_and_comparison(self):
         with tempfile.TemporaryDirectory() as td:
             code, results, calls = self.run_bench(
-                td, "p2a", "t2i_control,edit1_same_ref,changed_prompt,batch4_same_ref")
+                td, "p2a", "t2i_control,edit1_same_ref,changed_prompt,"
+                           "changed_content_same_path,batch4_same_ref")
             self.assertEqual(code, 0)
             cases = results["sizes"]["768"]["cases"]
             edit = cases["edit1_same_ref"]
@@ -600,13 +639,40 @@ class BenchmarkMatrixTests(unittest.TestCase):
             baseline_rows = edit["baseline"]["renders"]
             self.assertTrue(all(r["ref_staging"]["mode"] == "legacy"
                                 for r in baseline_rows))
-            # Control/correctness cases never claim speedup.
+            # Legacy staging measured: bytes actually copied, time recorded.
+            ref_size = Path(td, "ref.png").stat().st_size
+            for row in baseline_rows:
+                self.assertEqual(row["ref_staging"]["bytes_copied"], ref_size)
+                self.assertIsInstance(row["ref_staging"]["staging_sec"], float)
+                self.assertEqual(
+                    (row["qwen_cache_config"]["device"],
+                     row["qwen_cache_config"]["dtype"]), ("cpu", "int8"))
+            # Control/correctness cases never claim speedup; correctness
+            # is reported separately from speedup status.
             self.assertIsNone(cases["t2i_control"]["speedup_pct"])
-            self.assertIsNone(cases["changed_prompt"]["speedup_pct"])
+            self.assertEqual(cases["t2i_control"]["speedup_status"], "not_claimed")
+            self.assertEqual(cases["t2i_control"]["correctness_status"],
+                             "not_applicable")
+            for case in ("changed_prompt", "changed_content_same_path"):
+                self.assertIsNone(cases[case]["speedup_pct"], case)
+                self.assertEqual(cases[case]["speedup_status"], "not_claimed")
+                self.assertEqual(cases[case]["correctness_status"], "pass",
+                                 (case, cases[case]["correctness_reasons"]))
             batch_rows = cases["batch4_same_ref"]["variant"]["renders"]
             self.assertEqual(batch_rows[0]["batch"], 4)
             self.assertEqual(len(batch_rows[0]["items"]), 4)
             self.assertEqual(batch_rows[0]["ref_staging"]["reuse_count"], 4)
+            self.assertEqual(batch_rows[0]["t_stage2"], 20.0)  # 4 items x 5s
+            self.assertEqual(
+                batch_rows[0]["resources"]["observed_peak"]["vram_used_gib"], 12.0)
+            self.assertTrue(cases["batch4_same_ref"]["comparison_valid"],
+                            cases["batch4_same_ref"]["invalid_reasons"])
+            # Peaks aggregate warm-up (4 items) + measured (3x4 items).
+            variant_resources = cases["batch4_same_ref"]["variant"]["resources"]
+            self.assertEqual(variant_resources["entries"], 16)
+            self.assertEqual(variant_resources["unobserved"]["vram_used_gib"], 0)
+            self.assertEqual(
+                variant_resources["observed_peak"]["ram_used_gib"], 9.0)
 
     def test_p2b_matrix_isolated_from_staging(self):
         with tempfile.TemporaryDirectory() as td:
@@ -625,6 +691,42 @@ class BenchmarkMatrixTests(unittest.TestCase):
                         (row["qwen_cache_config"]["device"],
                          row["qwen_cache_config"]["dtype"]), pair)
             self.assertTrue(results["qwen_cache_schema"]["node_available"])
+
+    def test_p2a_matrix_env_leak_blocked(self):
+        # Hostile env: P2B experiment + stable staging opted in globally.
+        # P2A must still lock production KV and pin staging per variant.
+        env = {"AI_STUDIO_QWEN_CACHE_EXPERIMENT": "auto_default",
+               "AI_STUDIO_QWEN_REF_STAGING": "stable"}
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict(os.environ, env, clear=True):
+                code, results, calls = self.run_bench(
+                    td, "p2a", "edit1_same_ref,batch4_same_ref")
+            self.assertEqual(code, 0)
+            for case in ("edit1_same_ref", "batch4_same_ref"):
+                entry = results["sizes"]["768"]["cases"][case]
+                self.assertTrue(entry["comparison_valid"],
+                                (case, entry["invalid_reasons"]))
+                for variant, mode in (("baseline", "legacy"),
+                                      ("variant", "stable")):
+                    for row in entry[variant]["renders"]:
+                        for item in row.get("items") or [row]:
+                            self.assertEqual(item["ref_staging"]["mode"], mode)
+                            self.assertIsNone(item["qwen_cache_experiment"])
+                            self.assertEqual(
+                                (item["qwen_cache_config"]["device"],
+                                 item["qwen_cache_config"]["dtype"]),
+                                ("cpu", "int8"))
+        # P2B remains legacy staging even with stable opted in via env.
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict(os.environ, env, clear=True):
+                code, results, calls = self.run_bench(td, "p2b", "edit1_same_ref")
+            self.assertEqual(code, 0)
+            edit = results["sizes"]["768"]["cases"]["edit1_same_ref"]
+            self.assertTrue(edit["comparison_valid"], edit["invalid_reasons"])
+            for variant in ("baseline", "variant"):
+                for row in edit[variant]["renders"]:
+                    self.assertEqual(row["ref_staging"]["mode"], "legacy")
+                    self.assertGreater(row["ref_staging"]["bytes_copied"], 0)
 
     def test_p2_oom_partial_results_no_retry(self):
         with tempfile.TemporaryDirectory() as td:
@@ -658,6 +760,254 @@ class ChangedContentCaseSetupTests(unittest.TestCase):
             self.assertEqual(len(first), len(second))
             self.assertEqual(work.stat().st_mtime, first_stat.st_mtime)
             self.assertTrue(ref.exists())  # user original never mutated
+
+
+class HotfixRegressionTests(unittest.TestCase):
+    """Belki review reproducers: benchmark validity/safety gaps."""
+
+    def batch_row(self, seed, wall, mode, encode_state):
+        items = [p2_row(seed + i * 1000, wall / 4, mode, encode_state)
+                 for i in range(4)]
+        return {"seed": seed, "seeds": [item["seed"] for item in items],
+                "cli_wall_sec": wall, "t_stage2": 20.0, "batch": 4,
+                "status": "completed", "items": items}
+
+    def test_batch4_every_item_validated_not_last(self):
+        baseline = [self.batch_row(s, 40.0, "legacy", "executed")
+                    for s in (42, 43, 44)]
+        variant = [self.batch_row(s, 32.0, "stable", "cached")
+                   for s in (42, 43, 44)]
+        result = perf.benchmark_comparison_p2(
+            baseline, variant, "p2a_staging", case="batch4_same_ref")
+        self.assertTrue(result["comparison_valid"], result["invalid_reasons"])
+        self.assertEqual(result["speedup_pct"], 20.0)
+
+        def mutated(mutate):
+            rows = copy.deepcopy(variant)
+            mutate(rows[1]["items"][1])  # middle item of middle row
+            return perf.benchmark_comparison_p2(
+                baseline, rows, "p2a_staging", case="batch4_same_ref")
+
+        mutations = [
+            lambda item: item.update(t_stage2=None),  # sampling unobserved
+            lambda item: item["execution_evidence"].update(
+                text_encode_state="unknown"),  # cache evidence unknown
+            lambda item: item["execution_evidence"].update(
+                text_encode_state="executed"),  # encode not cached
+            lambda item: item.update(output_dimensions_ok=False),
+            lambda item: item.update(output_dimensions_ok=None),
+            lambda item: item["qwen_cache_config"].update(
+                device="auto", dtype="default"),  # actual node config
+            lambda item: item["params"].update(steps=12),  # configuration
+            lambda item: item["ref_staging"].update(mode="legacy"),
+            lambda item: item["ref_staging"]["refs"][0].update(
+                reused=False, bytes_copied=123),  # staging not reused
+            lambda item: item.update(error="CUDA out of memory"),
+            lambda item: item.update(attention_effective="unverified"),
+        ]
+        for mutate in mutations:
+            result = mutated(mutate)
+            self.assertIsNone(result["speedup_pct"], result["invalid_reasons"])
+            self.assertFalse(result["comparison_valid"])
+        # Baseline middle item unknown also kills the claim.
+        bad_baseline = copy.deepcopy(baseline)
+        bad_baseline[0]["items"][2]["execution_evidence"][
+            "text_encode_state"] = "unknown"
+        result = perf.benchmark_comparison_p2(
+            bad_baseline, variant, "p2a_staging", case="batch4_same_ref")
+        self.assertIsNone(result["speedup_pct"])
+
+    def test_stage_aggregate_never_partial_sum(self):
+        self.assertEqual(perf.sum_measured_complete([1.0, 2.5]), 3.5)
+        self.assertIsNone(perf.sum_measured_complete([1.0, None, 2.5]))
+        self.assertIsNone(perf.sum_measured_complete([]))
+        peaks = perf.aggregate_observed_peaks([
+            {"observed_peak": {"vram_used_gib": 10.0, "ram_used_gib": 8.0},
+             "samples": 3},
+            {"observed_peak": {"vram_used_gib": 13.5, "ram_used_gib": None},
+             "samples": 2},
+        ])
+        self.assertEqual(peaks["observed_peak"]["vram_used_gib"], 13.5)
+        self.assertEqual(peaks["observed_peak"]["ram_used_gib"], 8.0)
+        self.assertEqual(peaks["unobserved"]["ram_used_gib"], 1)
+
+    def test_peak_gate_includes_warmup_and_fails_closed(self):
+        bench = load_benchmark()
+
+        def results(warmup_vram, item_vram=12.0):
+            def frag(vram):
+                return {"resources": {"observed_peak": {"vram_used_gib": vram}}}
+            return {"sizes": {"768": {"cases": {"batch4_same_ref": {
+                "baseline": {"warmup_items": [frag(warmup_vram)],
+                             "renders": [{"items": [frag(item_vram)] * 4}]},
+                "variant": {"warmup_items": [frag(11.0)],
+                            "renders": [{"items": [frag(12.5)] * 4}]},
+            }}}}}
+
+        # Warm-up peak counts toward the 1024 safety gate.
+        self.assertEqual(bench._observed_vram_peak_gib(results(15.0)), 15.0)
+        self.assertEqual(bench._observed_vram_peak_gib(results(10.0)), 12.5)
+        # Any unobserved item/warm-up: no safety proof.
+        self.assertIsNone(bench._observed_vram_peak_gib(results(None)))
+        self.assertIsNone(bench._observed_vram_peak_gib(results(10.0, None)))
+        self.assertIsNone(bench._observed_vram_peak_gib({"sizes": {}}))
+
+    def test_changed_cases_correctness_states(self):
+        def content_rows(mode, state, reused, hashes):
+            return [p2_row(s, 16.0, mode, state, reused=reused, sha=h)
+                    for s, h in zip((42, 43, 44), hashes)]
+
+        distinct = [f"{s:064x}" for s in (42, 43, 44)]
+        baseline = content_rows("legacy", "executed", False, distinct)
+        # Pass: new hash + staging miss + re-execute.
+        result = perf.benchmark_comparison_p2(
+            baseline, content_rows("stable", "executed", False, distinct),
+            "p2a_staging", case="changed_content_same_path")
+        self.assertEqual(result["correctness_status"], "pass",
+                         result["correctness_reasons"])
+        self.assertEqual(result["speedup_status"], "not_claimed")
+        self.assertIsNone(result["speedup_pct"])
+        # Fail: same hash reused (stale content would be served).
+        result = perf.benchmark_comparison_p2(
+            baseline, content_rows("stable", "executed", True,
+                                   ["a" * 64] * 3),
+            "p2a_staging", case="changed_content_same_path")
+        self.assertEqual(result["correctness_status"], "fail")
+        # Unverified: encode evidence unknown, nothing contradicted.
+        result = perf.benchmark_comparison_p2(
+            baseline, content_rows("stable", "unknown", False, distinct),
+            "p2a_staging", case="changed_content_same_path")
+        self.assertEqual(result["correctness_status"], "unverified")
+        # Unverified: hash unrecorded.
+        no_hash = content_rows("stable", "executed", False, distinct)
+        for row in no_hash:
+            row["ref_content_sha256"] = None
+            row["ref_staging"]["refs"][0]["sha256"] = None
+        result = perf.benchmark_comparison_p2(
+            baseline, no_hash, "p2a_staging", case="changed_content_same_path")
+        self.assertEqual(result["correctness_status"], "unverified")
+
+        def prompt_rows(mode, state, reused):
+            return [p2_row(s, 16.0, mode, state, reused=reused,
+                           prompt=f"edit {s}") for s in (42, 43, 44)]
+
+        baseline_cp = prompt_rows("legacy", "executed", False)
+        # Pass: staging reuse, same hash, encode re-executes.
+        result = perf.benchmark_comparison_p2(
+            baseline_cp, prompt_rows("stable", "executed", True),
+            "p2a_staging", case="changed_prompt")
+        self.assertEqual(result["correctness_status"], "pass",
+                         result["correctness_reasons"])
+        # Fail: staging miss on identical content.
+        result = perf.benchmark_comparison_p2(
+            baseline_cp, prompt_rows("stable", "executed", False),
+            "p2a_staging", case="changed_prompt")
+        self.assertEqual(result["correctness_status"], "fail")
+        # Unverified: encode evidence unknown.
+        result = perf.benchmark_comparison_p2(
+            baseline_cp, prompt_rows("stable", "unknown", True),
+            "p2a_staging", case="changed_prompt")
+        self.assertEqual(result["correctness_status"], "unverified")
+
+    def test_legacy_staging_measured_not_zero(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            ref = make_ref(td / "ref.bmp", size=(512, 512))
+            engine = Qwen21Engine(comfy_dir=td / "comfy")
+            with patch.dict(os.environ, {}, clear=True):
+                graph = engine.build_workflow(
+                    qwen_params(ref, qwen_ref_staging="legacy"))
+            stats = engine.last_ref_staging
+            staged = td / "comfy" / "input" / graph["31"]["inputs"]["image"]
+            self.assertEqual(stats["refs"][0]["bytes_copied"],
+                             staged.stat().st_size)
+            self.assertEqual(stats["bytes_copied"], ref.stat().st_size)
+            self.assertGreater(stats["refs"][0]["staging_sec"], 0)
+            self.assertGreater(stats["staging_sec"], 0)
+            self.assertFalse(stats["refs"][0]["reused"])
+            # PIL legacy path also measures the bytes actually written.
+            engine.build_workflow({
+                "prompt": PROMPT, "seed": 42,
+                "ref_img1": Image.new("RGB", (256, 256), (1, 2, 3)),
+                "qwen_ref_staging": "legacy"})
+            self.assertGreater(engine.last_ref_staging["bytes_copied"], 0)
+            self.assertGreater(engine.last_ref_staging["staging_sec"], 0)
+
+    def test_p2a_locks_production_kv_against_env_leak(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            ref = make_ref(td / "ref.png")
+            engine = Qwen21Engine(comfy_dir=td / "comfy")
+            env = {"AI_STUDIO_QWEN_CACHE_EXPERIMENT": "auto_default",
+                   "AI_STUDIO_QWEN_REF_STAGING": "stable"}
+            with patch.dict(os.environ, env, clear=True):
+                # Explicit None (P2A benchmark) locks production cpu/int8
+                # and explicit legacy staging beats the env opt-in.
+                graph = engine.build_workflow(qwen_params(
+                    ref, qwen_ref_staging="legacy",
+                    qwen_cache_experiment=None))
+                self.assertEqual((graph["15"]["inputs"]["device"],
+                                  graph["15"]["inputs"]["dtype"]),
+                                 ("cpu", "int8"))
+                self.assertIsNone(engine.last_qwen_cache_config["experiment"])
+                self.assertEqual(engine.last_ref_staging["mode"], "legacy")
+                # Absent param still honors the env opt-in (production).
+                graph = engine.build_workflow(qwen_params(ref))
+                self.assertEqual(graph["15"]["inputs"]["device"], "auto")
+                self.assertEqual(resolve_qwen_cache_experiment(None), None)
+                self.assertEqual(resolve_qwen_cache_experiment(), "auto_default")
+            # Gate: a leaked actual node config invalidates P2A even when
+            # the recorded experiment field claims production.
+            baseline = [p2_row(s, 20.0, "legacy", "executed")
+                        for s in (42, 43, 44)]
+            leaked = [p2_row(s, 16.0, "stable", "cached",
+                             qwen_cache_config={"device": "auto",
+                                                "dtype": "default",
+                                                "node_present": True})
+                      for s in (42, 43, 44)]
+            result = perf.benchmark_comparison_p2(baseline, leaked, "p2a_staging")
+            self.assertIsNone(result["speedup_pct"])
+            self.assertTrue(any("actual QwenImage21Cache" in r
+                                for r in result["invalid_reasons"]))
+
+    def test_eviction_preserves_active_and_unknown(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            input_dir = td / "input"
+            stager = QwenRefStager(input_dir, session="s", max_bytes=10,
+                                   stale_after_sec=60)
+            ref_a = make_ref(td / "a.bmp", color=(1, 1, 1))
+            ref_b = make_ref(td / "b.bmp", color=(2, 2, 2))
+            name_a, _ = stager.stage(str(ref_a))  # active, never released
+            # Unknown-status file: staging pattern, never registered here
+            # (another process / restart), aged far beyond the threshold.
+            unknown = stager.scope_dir / f"qwen21_ref_{'f' * 64}.bmp"
+            unknown.write_bytes(ref_b.read_bytes())
+            old = time.time() - 7200
+            os.utime(input_dir / name_a, (old, old))
+            os.utime(unknown, (old, old))
+            name_b, _ = stager.stage(str(ref_b))
+            result = stager.evict_stale([name_b])
+            self.assertEqual(result["evicted_files"], 0)
+            self.assertEqual(result["preserved_active_files"], 1)
+            self.assertEqual(result["preserved_unknown_files"], 1)
+            self.assertTrue((input_dir / name_a).exists())
+            self.assertTrue(unknown.exists())
+            # Refcounted: staged again for a second job, one release is
+            # not enough to make it known-inactive.
+            stager.stage(str(ref_a))
+            os.utime(input_dir / name_a, (old, old))
+            stager.release([name_a])
+            result = stager.evict_stale([name_b])
+            self.assertTrue((input_dir / name_a).exists())
+            # Fully released + stale + over cap: now eviction may proceed,
+            # while the unknown file still survives.
+            stager.release([name_a])
+            result = stager.evict_stale([name_b])
+            self.assertEqual(result["evicted_files"], 1)
+            self.assertFalse((input_dir / name_a).exists())
+            self.assertTrue(unknown.exists())
+            self.assertTrue((input_dir / name_b).exists())
 
 
 class CallbackParityTests(unittest.TestCase):

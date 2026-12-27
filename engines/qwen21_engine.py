@@ -10,6 +10,7 @@ Spesifikasi Resmi (Comfy-Org/Qwen-Image-2.1):
 """
 
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -19,6 +20,7 @@ from engines.base import BaseEngine
 from engines.qwen_ref_staging import (
     MODE_STABLE,
     QwenRefStager,
+    release_staged,
     resolve_ref_staging_mode,
     validate_ref_image,
 )
@@ -35,8 +37,21 @@ QWEN_CACHE_EXPERIMENTS: Dict[str, Tuple[str, str]] = {
 ENV_CACHE_EXPERIMENT = "AI_STUDIO_QWEN_CACHE_EXPERIMENT"
 
 
-def resolve_qwen_cache_experiment(explicit: Optional[str] = None) -> Optional[str]:
-    raw = explicit if explicit is not None else os.environ.get(ENV_CACHE_EXPERIMENT)
+_UNSET = object()
+
+
+def resolve_qwen_cache_experiment(explicit: Any = _UNSET) -> Optional[str]:
+    """Resolve the P2B experiment selection.
+
+    Absent (no argument) falls back to the env opt-in. An explicit
+    ``None`` locks the production policy and never inherits
+    ``AI_STUDIO_QWEN_CACHE_EXPERIMENT`` -- the P2A benchmark relies on
+    this so a stray env value cannot turn a staging comparison into a
+    combined staging+cache experiment.
+    """
+    if explicit is None:
+        return None
+    raw = explicit if explicit is not _UNSET else os.environ.get(ENV_CACHE_EXPERIMENT)
     if raw is None or str(raw).strip() == "":
         return None
     value = str(raw).strip().lower()
@@ -75,6 +90,22 @@ class Qwen21Engine(BaseEngine):
         self._ref_scope_fallback = uuid.uuid4().hex[:16]
         self.last_ref_staging: Dict[str, Any] = {}
         self.last_qwen_cache_config: Dict[str, Any] = {}
+
+    def release_ref_staging(self) -> None:
+        """Mark the last build's stable refs known-inactive.
+
+        Call only after the job using them finished; until then eviction
+        must treat them as active however old they get. Legacy staging
+        files are not registered and are never evicted by the stager.
+        """
+        staging = getattr(self, "last_ref_staging", {}) or {}
+        if staging.get("mode") != MODE_STABLE:
+            return
+        for ref in staging.get("refs") or []:
+            staged_name = ref.get("staged_name") or ""
+            if "/" in staged_name:
+                release_staged(self.input_dir / str(Path(staged_name).parent),
+                               [staged_name])
 
     @property
     def default_params(self) -> Dict[str, Any]:
@@ -137,6 +168,10 @@ class Qwen21Engine(BaseEngine):
     def sanitize_params(self, params: Dict[str, Any]) -> Dict[str, Any]:
         clean = dict(self.default_params)
         clean.update({k: v for k, v in params.items() if v is not None})
+        # Explicit None is meaningful here (lock production cache policy,
+        # ignore the env experiment); absent still means env/default.
+        if "qwen_cache_experiment" in params:
+            clean["qwen_cache_experiment"] = params["qwen_cache_experiment"]
 
         # Qwen-Image 2.1 WAJIB kelipatan 32 piksel
         clean["width"] = self.snap_multiple(int(clean.get("width", 768)), mult=32)
@@ -262,9 +297,16 @@ class Qwen21Engine(BaseEngine):
                     staged_name, stats = stager.stage(ref_item)
                     stats = {"slot": idx, **stats}
                 else:
+                    # Legacy staging is measured, not defaulted to 0: time
+                    # the copy and report the bytes actually written.
+                    started = time.monotonic()
                     staged_name = self.stage_input_image(ref_item, prefix=f"qwen21_ref{idx}")
+                    copied = (self.input_dir / staged_name).stat().st_size
                     stats = {"slot": idx, "mode": staging_mode,
-                             "staged_name": staged_name, "reused": False}
+                             "staged_name": staged_name, "reused": False,
+                             "sha256": None, "bytes": copied,
+                             "bytes_copied": copied,
+                             "staging_sec": round(time.monotonic() - started, 6)}
                 ref_stats.append(stats)
                 nodes[load_node_id] = {
                     "class_type": "LoadImage",
@@ -279,13 +321,23 @@ class Qwen21Engine(BaseEngine):
                 eviction = None
         else:
             eviction = None
+        # Aggregates are null when any ref went unmeasured; a partial sum
+        # would mask the unobserved ref as free. No refs = measured zero.
+        def _total(key: str, cast: Any) -> Any:
+            if not ref_stats:
+                return cast(0)
+            if any(not isinstance(s.get(key), (int, float)) for s in ref_stats):
+                return None
+            return cast(sum(s[key] for s in ref_stats))
+
         self.last_ref_staging = {
             "mode": staging_mode,
             "refs": ref_stats,
             "reuse_count": sum(1 for s in ref_stats if s.get("reused")),
             "miss_count": sum(1 for s in ref_stats if not s.get("reused")),
-            "bytes_copied": sum(int(s.get("bytes_copied") or 0) for s in ref_stats),
-            "staging_sec": round(sum(float(s.get("staging_sec") or 0) for s in ref_stats), 6),
+            "bytes_copied": _total("bytes_copied", int),
+            "staging_sec": (round(_total("staging_sec", float), 6)
+                            if _total("staging_sec", float) is not None else None),
             "eviction": eviction,
         }
 
@@ -295,7 +347,8 @@ class Qwen21Engine(BaseEngine):
         }
 
         sampler_model_ref = model_ref
-        cache_experiment = resolve_qwen_cache_experiment(p.get("qwen_cache_experiment"))
+        cache_experiment = resolve_qwen_cache_experiment(
+            p["qwen_cache_experiment"] if "qwen_cache_experiment" in p else _UNSET)
         if cache_experiment is not None:
             cache_device, cache_dtype = QWEN_CACHE_EXPERIMENTS[cache_experiment]
         elif valid_refs:

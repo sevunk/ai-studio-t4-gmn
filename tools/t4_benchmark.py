@@ -47,6 +47,7 @@ stops without auto-retry, and the partial report is preserved.
 
 import argparse
 import copy
+import hashlib
 import io
 import json
 import os
@@ -163,6 +164,9 @@ def build_params(engine, size: int, seed: int, args, variant_config=None,
             params[f"ref_img{index}"] = ref
         if variant_config is not None:
             params["qwen_ref_staging"] = variant_config["qwen_ref_staging"]
+            # P2A passes explicit None: lock the production KV policy,
+            # never inherit AI_STUDIO_QWEN_CACHE_EXPERIMENT from the env.
+            # P2B pins cpu_int8/auto_default with legacy staging.
             params["qwen_cache_experiment"] = variant_config["qwen_cache_experiment"]
             # Isolated stable-staging scope per experiment/variant/case so
             # priming one variant can never prime the other.
@@ -273,6 +277,31 @@ def _params_snapshot(params: dict) -> dict:
     return {k: copy.deepcopy(params.get(k)) for k in keys if k in params}
 
 
+def _ref_content_hashes(params: dict):
+    """SHA-256 of each reference source file, in slot order (or None)."""
+    hashes = []
+    for index in (1, 2, 3):
+        ref = params.get(f"ref_img{index}")
+        if ref is None:
+            continue
+        if not isinstance(ref, (str, Path)) or not Path(ref).is_file():
+            return None
+        hashes.append(hashlib.sha256(Path(ref).read_bytes()).hexdigest())
+    return hashes
+
+
+def _actual_qwen_cache_config(workflow: dict, params: dict) -> dict:
+    """Cache config read from the submitted graph node, not engine claims."""
+    for node in (workflow or {}).values():
+        if isinstance(node, dict) and node.get("class_type") == "QwenImage21Cache":
+            inputs = node.get("inputs") or {}
+            return {"experiment": params.get("qwen_cache_experiment"),
+                    "device": inputs.get("device"), "dtype": inputs.get("dtype"),
+                    "node_present": True}
+    return {"experiment": params.get("qwen_cache_experiment"),
+            "device": None, "dtype": None, "node_present": False}
+
+
 def _render_once(backend, engine, size, seed, variant, args, out_dir,
                  variant_config, case, refs, prompt, save_name):
     """One build+execute; returns (row_fragment, output_bytes)."""
@@ -286,9 +315,15 @@ def _render_once(backend, engine, size, seed, variant, args, out_dir,
                               variant_config=variant_config, case=case,
                               prompt=prompt, refs=refs)
         attention = perf.ATTENTION_PYTORCH  # P2 never varies attention
+    ref_hashes = _ref_content_hashes(params)
     workflow = engine.build_workflow(params)
     outputs, timings = backend.execute_workflow(
         engine_id=engine.engine_id, workflow=workflow, attention=attention)
+    # Job finished: its staged refs are known-inactive for eviction. On
+    # failure this is never reached, so they stay protected as unknown.
+    release = getattr(engine, "release_ref_staging", None)
+    if callable(release):
+        release()
     width, height = output_dimensions(outputs[0])
     if save_name:
         (out_dir / save_name).write_bytes(outputs[0])
@@ -302,10 +337,11 @@ def _render_once(backend, engine, size, seed, variant, args, out_dir,
         "output_dimensions_ok": (width, height) == (size, size),
         "pixel_flags": pixel_flags(outputs[0]),
         "params": _params_snapshot(params),
+        "prompt": params.get("prompt"),
+        "ref_content_sha256": ref_hashes,
         "ref_staging": copy.deepcopy(getattr(engine, "last_ref_staging", None)),
         "qwen_cache_experiment": params.get("qwen_cache_experiment"),
-        "qwen_cache_config": copy.deepcopy(
-            getattr(engine, "last_qwen_cache_config", None)),
+        "qwen_cache_config": _actual_qwen_cache_config(workflow, params),
         "execution_evidence": evidence,
         **timings,
     }
@@ -319,7 +355,9 @@ def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
                 refs=None, prompt_for_seed=None, batch=1,
                 schema_validated=None, before_render=None):
     rows = []
-    # Warm-up (discarded) then measured renders, distinct seed each.
+    warmup_items = []
+    # Warm-up (discarded for latency, kept for peaks/correctness) then
+    # measured renders, distinct seed each.
     for index, seed in enumerate([warmup_seed(seeds)] + list(seeds)):
         started = time.monotonic()
         try:
@@ -359,16 +397,20 @@ def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
                     variant_config["qwen_cache_experiment"]
                     if variant_config else None),
                 "qwen_cache_schema_validated": schema_validated,
+                "items": fragments,
+                "resources": perf.aggregate_observed_peaks(
+                    [f.get("resources") for f in fragments]),
             })
             if on_render is not None:
-                on_render(variant, rows)
+                on_render(variant, rows, warmup_items)
             raise BenchmarkRenderError(
                 f"{variant} {size}px seed={seed} failed: {exc}") from exc
         if index == 0:
+            warmup_items = fragments
             wall = round(time.monotonic() - started, 3)
             print(f"[{variant} {size}px] warm-up seed={seed} {wall}s (discarded)")
             if on_render is not None:
-                on_render(variant, rows)
+                on_render(variant, rows, warmup_items)
             continue
         wall = round(time.monotonic() - started, 3)
         if batch == 1:
@@ -380,57 +422,89 @@ def run_variant(backend, engine, size, seeds, variant, args, out_dir: Path,
                    **fragments[0]}
             row["cli_wall_sec"] = wall
         else:
-            # Batch row: totals across items, staging aggregated, evidence
-            # from the last item plus every item kept for audit. Sampler
-            # seeds differ per item so sampling itself is never cached away.
+            # Batch row: strict totals across EVERY item. An unobserved
+            # stage/staging value in any item makes the aggregate null,
+            # never a partial sum; peaks are the max across items; the
+            # validity gate re-validates each item, not this summary.
+            # Sampler seeds differ per item so sampling is never cached.
             staging_refs = [r for f in fragments
                             for r in ((f.get("ref_staging") or {}).get("refs") or [])]
+            modes = {(f.get("ref_staging") or {}).get("mode") for f in fragments}
+            encode_states = {(f.get("execution_evidence") or {}).get(
+                "text_encode_state") for f in fragments}
+            attention_states = {f.get("attention_effective") for f in fragments}
+            bytes_total = perf.sum_measured_complete(
+                [r.get("bytes_copied") for r in staging_refs])
+            staging_total = perf.sum_measured_complete(
+                [r.get("staging_sec") for r in staging_refs])
             row = {
                 "seed": seed, "seeds": [f["seed"] for f in fragments],
                 "warmup": False, "status": "completed",
                 "variant": variant, "case": case, "batch": batch,
                 "cli_wall_sec": wall,
                 "cli_wall_per_image_sec": round(wall / batch, 3),
-                "t_stage1": perf.sum_measured([f.get("t_stage1") for f in fragments]),
-                "t_stage2": perf.sum_measured([f.get("t_stage2") for f in fragments]),
-                "t_stage3": perf.sum_measured([f.get("t_stage3") for f in fragments]),
-                "total_elapsed_sec": perf.sum_measured(
+                "t_stage1": perf.sum_measured_complete(
+                    [f.get("t_stage1") for f in fragments]),
+                "t_stage2": perf.sum_measured_complete(
+                    [f.get("t_stage2") for f in fragments]),
+                "t_stage3": perf.sum_measured_complete(
+                    [f.get("t_stage3") for f in fragments]),
+                "total_elapsed_sec": perf.sum_measured_complete(
                     [f.get("total_elapsed_sec") for f in fragments]),
-                "output_width": fragments[-1]["output_width"],
-                "output_height": fragments[-1]["output_height"],
-                "output_dimensions_ok": all(f["output_dimensions_ok"] for f in fragments),
-                "pixel_flags": fragments[-1]["pixel_flags"],
-                "params": fragments[-1]["params"],
-                "ref_staging": {
-                    "mode": (fragments[-1].get("ref_staging") or {}).get("mode"),
-                    "refs": staging_refs,
-                    "reuse_count": sum(1 for r in staging_refs if r.get("reused")),
-                    "miss_count": sum(1 for r in staging_refs if not r.get("reused")),
-                    "bytes_copied": sum(int(r.get("bytes_copied") or 0)
-                                         for r in staging_refs),
-                    "staging_sec": round(sum(float(r.get("staging_sec") or 0)
-                                             for r in staging_refs), 6),
+                "output_width": fragments[0]["output_width"],
+                "output_height": fragments[0]["output_height"],
+                "output_dimensions_ok": all(
+                    f["output_dimensions_ok"] is True for f in fragments),
+                "pixel_flags": {
+                    "blank_suspect": any(
+                        (f.get("pixel_flags") or {}).get("blank_suspect")
+                        for f in fragments),
+                    "washed_suspect": any(
+                        (f.get("pixel_flags") or {}).get("washed_suspect")
+                        for f in fragments),
                 },
-                "qwen_cache_experiment": fragments[-1].get("qwen_cache_experiment"),
-                "qwen_cache_config": fragments[-1].get("qwen_cache_config"),
-                "execution_evidence": fragments[-1]["execution_evidence"],
+                "params": fragments[0]["params"],
+                "prompt": fragments[0].get("prompt"),
+                "ref_content_sha256": fragments[0].get("ref_content_sha256"),
+                "ref_staging": {
+                    "mode": modes.pop() if len(modes) == 1 else None,
+                    "refs": staging_refs,
+                    "reuse_count": sum(1 for r in staging_refs
+                                       if r.get("reused") is True),
+                    "miss_count": sum(1 for r in staging_refs
+                                      if r.get("reused") is False),
+                    "bytes_copied": (int(bytes_total)
+                                     if bytes_total is not None else None),
+                    "staging_sec": (round(staging_total, 6)
+                                    if staging_total is not None else None),
+                },
+                "qwen_cache_experiment": fragments[0].get("qwen_cache_experiment"),
+                "qwen_cache_config": fragments[0].get("qwen_cache_config"),
+                "execution_evidence": {
+                    "text_encode_state": (encode_states.pop()
+                                          if len(encode_states) == 1 else "mixed"),
+                },
                 "items": fragments,
-                "attention_effective": fragments[-1].get("attention_effective"),
-                "attention_state": fragments[-1].get("attention_state"),
-                "attention_fallback_reason": fragments[-1].get(
-                    "attention_fallback_reason"),
-                "resources": fragments[-1].get("resources"),
+                "attention_effective": (attention_states.pop()
+                                        if len(attention_states) == 1 else "mixed"),
+                "attention_state": fragments[0].get("attention_state"),
+                "attention_fallback_reason": next(
+                    (f.get("attention_fallback_reason") for f in fragments
+                     if f.get("attention_fallback_reason")), None),
+                "resources": perf.aggregate_observed_peaks(
+                    [f.get("resources") for f in fragments]),
             }
         row["qwen_cache_schema_validated"] = schema_validated
         rows.append(row)
         if on_render is not None:
-            on_render(variant, rows)
+            on_render(variant, rows, warmup_items)
         print(f"[{variant} {size}px] seed={seed} cli_wall={wall}s "
               f"sampling={row.get('t_stage2')} "
               f"state={row.get('attention_state')} "
               f"effective={row.get('attention_effective')} "
               f"encode={(row.get('execution_evidence') or {}).get('text_encode_state')}")
     return rows
+
 
 def median(rows, key):
     values = [r[key] for r in rows if isinstance(r.get(key), (int, float))]
@@ -482,16 +556,29 @@ def _case_setup(case, args, out_dir: Path):
 
 
 def _observed_vram_peak_gib(results: dict):
+    """Max observed VRAM across every item incl. warm-up, or None.
+
+    None (fail closed for the 1024 gate) when nothing was observed or
+    any render/item/warm-up lacks a VRAM observation: the max of the
+    rest would only be a lower bound, not a safety proof.
+    """
     peak = None
+    entries = 0
     for entry in results.get("sizes", {}).values():
         for case_entry in (entry.get("cases") or {}).values():
             for variant in ("baseline", "variant"):
-                for row in (case_entry.get(variant) or {}).get("renders", []):
-                    value = ((row.get("resources") or {}).get("observed_peak")
+                data = case_entry.get(variant) or {}
+                fragments = list(data.get("warmup_items") or [])
+                for row in data.get("renders", []):
+                    fragments.extend(row.get("items") or [row])
+                for fragment in fragments:
+                    entries += 1
+                    value = ((fragment.get("resources") or {}).get("observed_peak")
                              or {}).get("vram_used_gib")
-                    if isinstance(value, (int, float)):
-                        peak = value if peak is None else max(peak, value)
-    return peak
+                    if not isinstance(value, (int, float)) or isinstance(value, bool):
+                        return None
+                    peak = value if peak is None else max(peak, value)
+    return peak if entries else None
 
 
 def run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results):
@@ -545,9 +632,17 @@ def run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results):
             entry["cases"][case] = case_entry
             write_results_atomic(out_dir, results)
 
-            def persist(variant, rows, _entry=case_entry, _case=case):
+            def persist(variant, rows, warmup_items=None,
+                        _entry=case_entry, _case=case):
+                warmup_items = list(warmup_items or [])
+                fragments = warmup_items + [
+                    item for row in rows for item in (row.get("items") or [row])]
                 _entry[variant] = {
                     "renders": list(rows),
+                    "warmup_items": warmup_items,
+                    # Peak RAM/VRAM across warm-up + every measured item.
+                    "resources": perf.aggregate_observed_peaks(
+                        [f.get("resources") for f in fragments]),
                     "median_cli_wall_sec": median(rows, "cli_wall_sec"),
                     "median_sampling_sec": median(rows, "t_stage2"),
                     "median_total_sec": median(rows, "total_elapsed_sec"),
@@ -557,7 +652,9 @@ def run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results):
                 }
                 _entry.update(perf.benchmark_comparison_p2(
                     _entry["baseline"]["renders"],
-                    _entry["variant"]["renders"], kind, _case))
+                    _entry["variant"]["renders"], kind, _case,
+                    warmup_baseline=_entry["baseline"].get("warmup_items"),
+                    warmup_variant=_entry["variant"].get("warmup_items")))
                 write_results_atomic(out_dir, results)
 
             for variant in ("baseline", "variant"):
@@ -571,11 +668,16 @@ def run_p2_experiment(backend, engine, args, seeds, sizes, out_dir, results):
             print(f"[{size}px {case}] baseline median="
                   f"{case_entry['median_cli_wall_sec']['baseline']}s variant median="
                   f"{case_entry['median_cli_wall_sec']['variant']}s "
-                  f"valid={case_entry['comparison_valid']} "
-                  f"speedup={case_entry['speedup_pct']}")
+                  f"speedup_status={case_entry['speedup_status']} "
+                  f"speedup={case_entry['speedup_pct']} "
+                  f"correctness={case_entry['correctness_status']}")
             if case_entry["invalid_reasons"]:
                 print(f"[{size}px {case}] comparison pending: "
                       f"{'; '.join(case_entry['invalid_reasons'])}")
+            if case_entry["correctness_reasons"]:
+                print(f"[{size}px {case}] correctness "
+                      f"{case_entry['correctness_status']}: "
+                      f"{'; '.join(case_entry['correctness_reasons'])}")
 
 
 def main() -> int:
@@ -691,9 +793,10 @@ def main() -> int:
             results["sizes"][str(size)] = entry
             write_results_atomic(out_dir, results)
 
-            def persist(variant, rows, _entry=entry):
+            def persist(variant, rows, warmup_items=None, _entry=entry):
                 _entry[variant] = {
                     "renders": list(rows),
+                    "warmup_items": list(warmup_items or []),
                     "median_cli_wall_sec": median(rows, "cli_wall_sec"),
                     "median_sampling_sec": median(rows, "t_stage2"),
                     "median_total_sec": median(rows, "total_elapsed_sec"),

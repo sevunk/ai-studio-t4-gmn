@@ -107,6 +107,47 @@ def sum_measured(values: List[Any]) -> Optional[float]:
     return round(sum(measured), 3) if measured else None
 
 
+def sum_measured_complete(values: List[Any]) -> Optional[float]:
+    """Sum only when *every* value was observed.
+
+    A partial sum masks an unobserved stage/item as if it took no time,
+    so benchmark aggregates use this strict form: any missing value makes
+    the aggregate unavailable (``None``), never a smaller partial total.
+    """
+    if not values or any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) for v in values):
+        return None
+    return round(sum(values), 3)
+
+
+RESOURCE_PEAK_KEYS = ("ram_used_gib", "rss_gib", "cgroup_gib",
+                      "vram_used_gib", "gpu_util_pct")
+
+
+def aggregate_observed_peaks(resources_list: List[Any]) -> Dict[str, Any]:
+    """Max observed RAM/VRAM peaks across renders/items/warm-up.
+
+    ``unobserved`` counts, per peak key, how many entries had no observed
+    value: a max over the rest is then only a lower bound, and callers
+    gating on it (e.g. the 1024 safety gate) must fail closed.
+    """
+    peaks: Dict[str, Optional[float]] = {key: None for key in RESOURCE_PEAK_KEYS}
+    unobserved = {key: 0 for key in RESOURCE_PEAK_KEYS}
+    samples = 0
+    for resources in resources_list:
+        peak = (resources or {}).get("observed_peak") or {}
+        if isinstance((resources or {}).get("samples"), int):
+            samples += resources["samples"]
+        for key in RESOURCE_PEAK_KEYS:
+            value = peak.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                peaks[key] = value if peaks[key] is None else max(peaks[key], value)
+            else:
+                unobserved[key] += 1
+    return {"observed_peak": peaks, "unobserved": unobserved,
+            "samples": samples, "entries": len(resources_list)}
+
+
 # --------------------------------------------------------------------------
 # Environment snapshot (no torch import, no CUDA context)
 # --------------------------------------------------------------------------
@@ -639,116 +680,290 @@ def benchmark_comparison(baseline_rows: List[Dict[str, Any]],
     }
 
 
+def _p2_items(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every render item behind a row (batch rows carry ``items``)."""
+    items = row.get("items")
+    if isinstance(items, list) and items:
+        return items
+    return [row]
+
+
+def _p2_ref_hashes(item: Dict[str, Any]) -> Optional[List[str]]:
+    """Content hashes for an item's refs, or None when unrecorded.
+
+    Prefer the benchmark-recorded source-content hashes (available for
+    legacy staging too); fall back to stable staging's per-ref SHA-256.
+    """
+    recorded = item.get("ref_content_sha256")
+    if isinstance(recorded, list) and recorded and all(
+            isinstance(h, str) and h for h in recorded):
+        return list(recorded)
+    refs = (item.get("ref_staging") or {}).get("refs") or []
+    hashes = [r.get("sha256") for r in refs if isinstance(r, dict)]
+    if hashes and all(isinstance(h, str) and h for h in hashes):
+        return hashes
+    return None
+
+
 def benchmark_comparison_p2(baseline_rows: List[Dict[str, Any]],
                             variant_rows: List[Dict[str, Any]],
                             kind: str,
-                            case: str = "edit1_same_ref") -> Dict[str, Any]:
+                            case: str = "edit1_same_ref",
+                            warmup_baseline: Optional[List[Dict[str, Any]]] = None,
+                            warmup_variant: Optional[List[Dict[str, Any]]] = None,
+                            ) -> Dict[str, Any]:
     """Validity-gated P2 comparison; P2A and P2B are never combined.
 
-    ``kind="p2a_staging"``: baseline must stage legacy, variant stable,
-    both with the production Qwen cache config, and every measured variant
-    render must prove via runtime evidence that TextEncodeQwenImage21 was
-    served from ComfyUI's execution cache (staging file reuse alone never
-    proves that). Correctness cases (changed prompt/content) expect the
-    encode node to *execute*; they never claim a speedup.
+    Every item behind every row is validated (batch4 included): sampling
+    observed, output dimensions, attention, staging mode/measured staging,
+    cache experiment and the *actual* submitted QwenImage21Cache node
+    configuration, recorded params, and TextEncode execution evidence.
+    Any item failed or unknown keeps the speedup null; the last item
+    never speaks for the rest.
+
+    ``kind="p2a_staging"``: baseline stages legacy, variant stable, both
+    locked to the production Qwen cache config (cpu+int8 with refs,
+    auto+default T2I), and a speedup needs every measured variant item
+    proven execution-cached while baseline items prove re-execution.
 
     ``kind="p2b_cache_config"``: baseline cpu+int8, variant auto+default,
-    identical staging mode in both variants, live schema validated.
+    legacy staging in both variants, live schema validated.
 
-    Raw medians are always kept; speedup/target stay null unless valid.
+    Correctness/control cases (changed prompt/content, T2I) claim no
+    speedup (``speedup_status="not_claimed"``) and report a separate
+    ``correctness_status`` of pass/fail/unverified: changed content must
+    show a new content hash, a staging miss and TextEncode re-execution;
+    changed prompt must show staging reuse (stable) with the same hash
+    yet TextEncode re-execution. Raw medians are always kept.
     """
-    reasons: List[str] = []
-    correctness_only = case in ("changed_prompt", "changed_content_same_path", "t2i_control")
+    # (state, message): state "fail" = contradicted, "unverified" = unknown.
+    checks: List[Tuple[str, str]] = []
+
+    def fail(message: str) -> None:
+        checks.append(("fail", message))
+
+    def unverified(message: str) -> None:
+        checks.append(("unverified", message))
+
+    correctness_case = case in ("changed_prompt", "changed_content_same_path")
+    control_case = correctness_case or case == "t2i_control"
+    expected_refs = {"t2i_control": 0, "edit1_same_ref": 1, "edit3_same_ref": 3,
+                     "changed_prompt": 1, "changed_content_same_path": 1,
+                     "batch4_same_ref": 1}.get(case)
     if kind not in ("p2a_staging", "p2b_cache_config"):
-        reasons.append(f"unknown P2 comparison kind {kind!r}")
+        fail(f"unknown P2 comparison kind {kind!r}")
     if not baseline_rows or not variant_rows:
-        reasons.append("missing renders for one or both variants")
+        unverified("missing renders for one or both variants")
+    # Expected staging/experiment/actual cache config per variant.
+    production_pair = (("auto", "default") if case == "t2i_control"
+                       else ("cpu", "int8"))
+    if kind == "p2a_staging":
+        expected = {
+            "baseline": {"mode": "legacy", "experiment": None,
+                         "pair": production_pair},
+            "variant": {"mode": "stable", "experiment": None,
+                        "pair": production_pair},
+        }
+    else:
+        expected = {
+            "baseline": {"mode": "legacy", "experiment": "cpu_int8",
+                         "pair": QWEN_CACHE_EXPERIMENTS["cpu_int8"]},
+            "variant": {"mode": "legacy", "experiment": "auto_default",
+                        "pair": QWEN_CACHE_EXPERIMENTS["auto_default"]},
+        }
+
+    def check_item(label: str, row: Dict[str, Any], item: Dict[str, Any],
+                   index: int) -> None:
+        where = f"{label} seed={row.get('seed')} item={index}"
+        want = expected[label]
+        if item.get("error") or item.get("status") == "failed":
+            fail(f"{where} failed: {item.get('error') or 'status=failed'}")
+        if not isinstance(item.get("t_stage2"), (int, float)) \
+                or isinstance(item.get("t_stage2"), bool):
+            unverified(f"{where} sampler end unobserved (t_stage2 null); "
+                       "sampling not proven to have run")
+        if item.get("output_dimensions_ok") is not True:
+            state = fail if item.get("output_dimensions_ok") is False else unverified
+            state(f"{where} output dimensions "
+                  f"{'mismatch' if state is fail else 'unverified'}")
+        if item.get("attention_effective") != ATTENTION_PYTORCH:
+            unverified(f"{where} stock PyTorch attention not proven "
+                       f"(effective={item.get('attention_effective')!r})")
+        staging = item.get("ref_staging") or {}
+        if staging.get("mode") != want["mode"]:
+            fail(f"{where} staging mode={staging.get('mode')!r}, "
+                 f"expected {want['mode']!r}")
+        refs = staging.get("refs")
+        if expected_refs is not None:
+            if not isinstance(refs, list):
+                unverified(f"{where} has no staging record")
+                refs = []
+            elif len(refs) != expected_refs:
+                fail(f"{where} staged {len(refs)} refs, expected {expected_refs}")
+        for ref in refs or []:
+            if not isinstance(ref, dict) \
+                    or not isinstance(ref.get("staging_sec"), (int, float)) \
+                    or not isinstance(ref.get("bytes_copied"), (int, float)):
+                unverified(f"{where} staging time/bytes unmeasured for a ref")
+                continue
+            if want["mode"] == "legacy":
+                if ref.get("reused") is not False or not ref["bytes_copied"] > 0:
+                    fail(f"{where} legacy staging must copy every ref "
+                         f"(reused={ref.get('reused')!r}, "
+                         f"bytes_copied={ref.get('bytes_copied')!r})")
+            elif ref.get("reused") is True and ref["bytes_copied"] != 0:
+                fail(f"{where} stable reuse claimed but bytes were copied")
+            elif ref.get("reused") is False and not ref["bytes_copied"] > 0:
+                fail(f"{where} stable staging miss copied no bytes")
+            elif ref.get("reused") not in (True, False):
+                unverified(f"{where} staging reuse/miss unknown")
+        experiment = item.get("qwen_cache_experiment", row.get("qwen_cache_experiment"))
+        if experiment != want["experiment"]:
+            fail(f"{where} qwen_cache_experiment={experiment!r}, "
+                 f"expected {want['experiment']!r} "
+                 "(P2A locks production; P2B pins its pair)")
+        config = item.get("qwen_cache_config") or {}
+        if (config.get("device"), config.get("dtype")) != want["pair"]:
+            fail(f"{where} actual QwenImage21Cache node config "
+                 f"{config.get('device')}/{config.get('dtype')} != "
+                 f"{want['pair'][0]}/{want['pair'][1]}")
+        if kind == "p2b_cache_config" and (
+                item.get("qwen_cache_schema_validated",
+                         row.get("qwen_cache_schema_validated")) is not True):
+            unverified(f"{where} QwenImage21Cache live schema was not "
+                       "validated before submit")
+        if case != "t2i_control":
+            state = (item.get("execution_evidence") or {}).get("text_encode_state")
+            if state not in ("cached", "executed"):
+                unverified(f"{where} TextEncode execution evidence unknown "
+                           f"(state={state!r}); staging reuse is not proof")
+            elif correctness_case and state != "executed":
+                fail(f"{where} TextEncode state={state}; changed prompt/content "
+                     "must re-execute, never serve stale conditioning")
+            elif not control_case and kind == "p2a_staging":
+                if label == "variant" and state != "cached":
+                    fail(f"{where} TextEncode execution-cache hit not proven "
+                         f"(state={state}); staging reuse is not proof")
+                if label == "baseline" and state != "executed":
+                    fail(f"{where} baseline TextEncode state={state}; legacy "
+                         "staging must re-execute for a staging speedup claim")
+
     for label, rows in (("baseline", baseline_rows), ("variant", variant_rows)):
         seeds = [r.get("seed") for r in rows]
         if len(set(seeds)) != len(seeds):
-            reasons.append(f"{label} seeds are not distinct; sampler cache could skip work")
+            fail(f"{label} seeds are not distinct; sampler cache could skip work")
         for row in rows:
-            if row.get("error"):
-                reasons.append(f"{label} seed={row.get('seed')} failed: {row['error']}")
-            if row.get("t_stage2") is None:
-                reasons.append(
-                    f"{label} seed={row.get('seed')} sampler end unobserved "
-                    "(t_stage2 null); sampling not proven to have run")
-            if row.get("output_dimensions_ok") is False:
-                reasons.append(f"{label} seed={row.get('seed')} output dimensions mismatch")
-            if row.get("attention_effective") not in (ATTENTION_PYTORCH, None):
-                reasons.append(f"{label} seed={row.get('seed')} was not stock PyTorch attention")
+            if row.get("error") or row.get("status") == "failed":
+                fail(f"{label} seed={row.get('seed')} failed: "
+                     f"{row.get('error') or 'status=failed'}")
+            items = _p2_items(row)
+            if case == "batch4_same_ref" and len(items) != 4:
+                fail(f"{label} seed={row.get('seed')} batch has {len(items)} "
+                     "items, expected 4")
+            for index, item in enumerate(items):
+                check_item(label, row, item, index)
+            # Configuration must be identical across a batch's items.
+            snapshots = [item.get("params") for item in items]
+            if any(not isinstance(s, dict) or not s for s in snapshots):
+                unverified(f"{label} seed={row.get('seed')} params unrecorded "
+                           "for an item")
+            elif any(s != snapshots[0] for s in snapshots[1:]):
+                fail(f"{label} seed={row.get('seed')} item params differ "
+                     "within the batch")
     if baseline_rows and variant_rows:
         if [r.get("seed") for r in baseline_rows] != [r.get("seed") for r in variant_rows]:
-            reasons.append("seed lists are not paired between variants")
-    if kind == "p2a_staging":
-        for row in baseline_rows:
-            if (row.get("ref_staging") or {}).get("mode") != "legacy":
-                reasons.append(f"baseline seed={row.get('seed')} did not stage legacy")
-            if row.get("qwen_cache_experiment") is not None:
-                reasons.append("P2A baseline must keep the production Qwen cache config")
+            fail("seed lists are not paired between variants")
+        if [r.get("seeds") for r in baseline_rows] != [r.get("seeds") for r in variant_rows]:
+            fail("batch item seed lists are not paired between variants")
+        # Paired configuration: everything but the experiment's own knob.
+        for base_row, var_row in zip(baseline_rows, variant_rows):
+            for base_item, var_item in zip(_p2_items(base_row), _p2_items(var_row)):
+                base_params = {k: v for k, v in (base_item.get("params") or {}).items()
+                               if k not in ("qwen_ref_staging", "qwen_cache_experiment")}
+                var_params = {k: v for k, v in (var_item.get("params") or {}).items()
+                              if k not in ("qwen_ref_staging", "qwen_cache_experiment")}
+                if base_params and var_params and base_params != var_params:
+                    fail(f"seed={base_row.get('seed')} paired item params differ "
+                         "outside the experiment knob")
+    if not control_case and kind == "p2a_staging":
+        # Speedup case: warm-up must have primed stable staging, so every
+        # measured variant item is a full reuse.
         for row in variant_rows:
-            staging = row.get("ref_staging") or {}
-            if staging.get("mode") != "stable":
-                reasons.append(f"variant seed={row.get('seed')} did not stage stable")
-            if row.get("qwen_cache_experiment") is not None:
-                reasons.append("P2A variant must keep the production Qwen cache config "
-                               "(P2B is a separate experiment)")
-            if case not in ("t2i_control",):
-                if not staging.get("refs"):
-                    reasons.append(f"variant seed={row.get('seed')} has no staging record")
-                elif staging.get("reuse_count", 0) < len(staging["refs"]):
-                    reasons.append(
-                        f"variant seed={row.get('seed')} staging was not fully reused "
-                        "in a measured render (warm-up should have primed it)")
-            state = (row.get("execution_evidence") or {}).get("text_encode_state")
-            if correctness_only and case != "t2i_control":
-                if state != "executed":
-                    reasons.append(
-                        f"variant seed={row.get('seed')} TextEncode state={state}; "
-                        "changed prompt/content must re-execute, never serve stale "
-                        "conditioning")
-            elif case != "t2i_control" and state != "cached":
-                reasons.append(
-                    f"variant seed={row.get('seed')} TextEncode execution-cache hit "
-                    f"not proven (state={state}); staging reuse is not proof")
-    elif kind == "p2b_cache_config":
-        modes = {(r.get("ref_staging") or {}).get("mode")
-                 for r in baseline_rows + variant_rows}
-        if len(modes) > 1:
-            reasons.append(f"P2B staging mode differs between variants {sorted(m for m in modes if m)}; "
-                           "P2A must not be combined into a P2B variant")
-        for label, rows, experiment in (("baseline", baseline_rows, "cpu_int8"),
-                                        ("variant", variant_rows, "auto_default")):
-            for row in rows:
-                if row.get("qwen_cache_experiment") != experiment:
-                    reasons.append(
-                        f"{label} seed={row.get('seed')} qwen_cache_experiment="
-                        f"{row.get('qwen_cache_experiment')!r}, expected {experiment!r}")
-                config = row.get("qwen_cache_config") or {}
-                device, dtype = QWEN_CACHE_EXPERIMENTS[experiment]
-                if (config.get("device"), config.get("dtype")) != (device, dtype):
-                    reasons.append(
-                        f"{label} seed={row.get('seed')} submitted cache config "
-                        f"{config.get('device')}/{config.get('dtype')} != {device}/{dtype}")
-                if row.get("qwen_cache_schema_validated") is not True:
-                    reasons.append(
-                        f"{label} seed={row.get('seed')} QwenImage21Cache live schema "
-                        "was not validated before submit")
+            for index, item in enumerate(_p2_items(row)):
+                refs = (item.get("ref_staging") or {}).get("refs") or []
+                if refs and any(r.get("reused") is not True for r in refs):
+                    fail(f"variant seed={row.get('seed')} item={index} staging "
+                         "was not fully reused in a measured render "
+                         "(warm-up should have primed it)")
+    if correctness_case:
+        warmups = {"baseline": warmup_baseline or [], "variant": warmup_variant or []}
+        for label, rows in (("baseline", baseline_rows), ("variant", variant_rows)):
+            sequence = list(warmups[label]) + [item for row in rows
+                                               for item in _p2_items(row)]
+            measured = sequence[len(warmups[label]):]
+            hashes = [_p2_ref_hashes(item) for item in sequence]
+            if any(h is None for h in hashes):
+                unverified(f"{label} ref content hash unrecorded; "
+                           f"{case} cannot be proven")
+            elif case == "changed_content_same_path":
+                for previous, current in zip(hashes, hashes[1:]):
+                    if previous == current:
+                        fail(f"{label} changed content kept the same hash; "
+                             "new content must stage under a new hash")
+            else:  # changed_prompt: same content throughout
+                if any(h != hashes[0] for h in hashes[1:]):
+                    fail(f"{label} changed-prompt ref hash changed; "
+                         "only the prompt may change")
+            prompts = [item.get("prompt") for item in sequence]
+            if all(isinstance(p, str) and p for p in prompts):
+                if case == "changed_prompt" and len(set(prompts)) != len(prompts):
+                    fail(f"{label} changed-prompt prompts are not all distinct")
+                if case == "changed_content_same_path" and len(set(prompts)) != 1:
+                    fail(f"{label} changed-content prompt changed; "
+                         "only the content may change")
+            for item in measured:
+                refs = (item.get("ref_staging") or {}).get("refs") or []
+                if case == "changed_content_same_path":
+                    if any(r.get("reused") is not False for r in refs):
+                        fail(f"{label} changed content was staging-reused; "
+                             "new hash must be a staging miss")
+                elif expected[label]["mode"] == "stable" and refs and \
+                        any(r.get("reused") is not True for r in refs):
+                    fail(f"{label} changed prompt was not staging-reused; "
+                         "same content must reuse the staged file")
     base = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in baseline_rows])
     variant = _median([r.get("cli_wall_sec", r.get("wall_sec")) for r in variant_rows])
-    if correctness_only:
-        reasons.append(f"case {case} is a correctness/control case; no speedup claimed")
-    valid = not reasons and bool(base) and bool(variant)
-    if not valid and not reasons:
-        reasons.append("median CLI wall-clock unavailable for one or both variants")
+    if not control_case and (not base or not variant):
+        unverified("median CLI wall-clock unavailable for one or both variants")
+    if correctness_case:
+        correctness_status = ("fail" if any(s == "fail" for s, _ in checks)
+                              else "unverified" if checks else "pass")
+        speedup_status = "not_claimed"
+        valid = False
+        invalid_reasons: List[str] = []
+        correctness_reasons = [message for _, message in checks]
+    elif case == "t2i_control":
+        correctness_status = "not_applicable"
+        speedup_status = "not_claimed"
+        valid = False
+        invalid_reasons = [message for _, message in checks]
+        correctness_reasons = []
+    else:
+        correctness_status = "not_applicable"
+        valid = not checks and bool(base) and bool(variant)
+        speedup_status = "valid" if valid else "pending"
+        invalid_reasons = [message for _, message in checks]
+        correctness_reasons = []
     speedup = round(100 * (base - variant) / base, 2) if valid else None
     return {
         "comparison_kind": kind,
         "case": case,
         "comparison_valid": valid,
-        "comparison_status": "valid" if valid else "pending",
-        "invalid_reasons": reasons,
+        "comparison_status": speedup_status,
+        "speedup_status": speedup_status,
+        "correctness_status": correctness_status,
+        "correctness_reasons": correctness_reasons,
+        "invalid_reasons": invalid_reasons,
         "median_cli_wall_sec": {"baseline": base, "variant": variant},
         "speedup_pct": speedup,
         "target_10pct_met": (speedup >= 10) if speedup is not None else None,
