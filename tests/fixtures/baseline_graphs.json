@@ -1,0 +1,2156 @@
+{
+ "anima::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "anima-turbo-v1.2.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Anima_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_06b_base.safetensors",
+    "device": "default",
+    "type": "stable_diffusion"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 8
+   }
+  }
+ },
+ "anima::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "anima-turbo-v1.2.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Anima_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_06b_base.safetensors",
+    "device": "default",
+    "type": "stable_diffusion"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 12
+   }
+  }
+ },
+ "anima::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "anima-turbo-v1.2.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Anima_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_06b_base.safetensors",
+    "device": "default",
+    "type": "stable_diffusion"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 10
+   }
+  }
+ },
+ "krea2::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "Krea-2-Turbo-Q4_K_M-4.93bpw.gguf"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Krea2_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "device": "default",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 8
+   }
+  }
+ },
+ "krea2::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "Krea-2-Turbo-Q4_K_M-4.93bpw.gguf"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Krea2_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "device": "default",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 12
+   }
+  }
+ },
+ "krea2::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "Krea-2-Turbo-Q4_K_M-4.93bpw.gguf"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Krea2_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "device": "default",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 10
+   }
+  }
+ },
+ "moss::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "moss_image_sft_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "MOSS_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "19": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "moss_sft_8step_dmd_latest.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_model": 0.7
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
+    "device": "default",
+    "type": "moss_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptyFlux2LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "19",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "7",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "sgm_uniform",
+    "seed": 42,
+    "steps": 8
+   }
+  }
+ },
+ "moss::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "moss_image_sft_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "MOSS_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
+    "device": "default",
+    "type": "moss_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "blurry, low quality"
+   }
+  },
+  "6": {
+   "class_type": "EmptyFlux2LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "8": {
+   "class_type": "SkipLayerGuidanceDiTSimple",
+   "inputs": {
+    "double_layers": "",
+    "end_percent": 1.0,
+    "model": [
+     "7",
+     0
+    ],
+    "single_layers": "22",
+    "start_percent": 0.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 3.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "8",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "sgm_uniform",
+    "seed": 42,
+    "steps": 50
+   }
+  }
+ },
+ "moss::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "moss_image_sft_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "MOSS_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3.5_9b_moss_image_sft_w4a8_gptq.safetensors",
+    "device": "default",
+    "type": "moss_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "blurry, low quality"
+   }
+  },
+  "6": {
+   "class_type": "EmptyFlux2LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 2.5,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "7",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "er_sde",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 25
+   }
+  }
+ },
+ "qwen21::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Qwen21_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "15": {
+   "class_type": "QwenImage21Cache",
+   "inputs": {
+    "device": "auto",
+    "dtype": "default",
+    "model": [
+     "1",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_8b_w4a8.safetensors",
+    "device": "default",
+    "type": "qwen_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "TextEncodeQwenImage21",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "negative_prompt": "blurry, low quality",
+    "prompt": "a red cat sitting by a window, studio light",
+    "resolution": 0
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "15",
+     0
+    ],
+    "negative": [
+     "4",
+     1
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 8
+   }
+  }
+ },
+ "qwen21::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Qwen21_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "15": {
+   "class_type": "QwenImage21Cache",
+   "inputs": {
+    "device": "auto",
+    "dtype": "default",
+    "model": [
+     "1",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_8b_w4a8.safetensors",
+    "device": "default",
+    "type": "qwen_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "TextEncodeQwenImage21",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "negative_prompt": "blurry, low quality",
+    "prompt": "a red cat sitting by a window, studio light",
+    "resolution": 0
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "15",
+     0
+    ],
+    "negative": [
+     "4",
+     1
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 12
+   }
+  }
+ },
+ "qwen21::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Qwen21_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "15": {
+   "class_type": "QwenImage21Cache",
+   "inputs": {
+    "device": "auto",
+    "dtype": "default",
+    "model": [
+     "1",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_8b_w4a8.safetensors",
+    "device": "default",
+    "type": "qwen_image"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "TextEncodeQwenImage21",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "negative_prompt": "blurry, low quality",
+    "prompt": "a red cat sitting by a window, studio light",
+    "resolution": 0
+   }
+  },
+  "6": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 768,
+    "width": 768
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "15",
+     0
+    ],
+    "negative": [
+     "4",
+     1
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 10
+   }
+  }
+ },
+ "upscaler::standalone": {
+  "1": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "upscale_src_STAGED.png"
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Standalone_Upscale",
+    "images": [
+     "92",
+     0
+    ]
+   }
+  },
+  "90": {
+   "class_type": "UpscaleModelLoader",
+   "inputs": {
+    "model_name": "4x-UltraSharp.safetensors"
+   }
+  },
+  "91": {
+   "class_type": "ImageUpscaleWithModel",
+   "inputs": {
+    "image": [
+     "1",
+     0
+    ],
+    "upscale_model": [
+     "90",
+     0
+    ]
+   }
+  },
+  "92": {
+   "class_type": "ImageScaleBy",
+   "inputs": {
+    "image": [
+     "91",
+     0
+    ],
+    "scale_by": 0.5,
+    "upscale_method": "lanczos"
+   }
+  }
+ },
+ "wan21::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "CLIPLoaderGGUF",
+   "inputs": {
+    "clip_name": "umt5-xxl-encoder-Q4_K_M.gguf",
+    "type": "wan"
+   }
+  },
+  "10": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "model": [
+     "19",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "11": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "8",
+     2
+    ],
+    "model": [
+     "10",
+     0
+    ],
+    "negative": [
+     "8",
+     1
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "uni_pc",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 4
+   }
+  },
+  "12": {
+   "class_type": "VAEDecodeTiled",
+   "inputs": {
+    "overlap": 64,
+    "samples": [
+     "11",
+     0
+    ],
+    "temporal_overlap": 8,
+    "temporal_size": 64,
+    "tile_size": 256,
+    "vae": [
+     "7",
+     0
+    ]
+   }
+  },
+  "13": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Wan21_Frame",
+    "images": [
+     "12",
+     0
+    ]
+   }
+  },
+  "19": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors",
+    "model": [
+     "9",
+     0
+    ],
+    "strength_model": 1.0
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "1",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "3": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "2",
+     0
+    ]
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "wan21_start_STAGED.png"
+   }
+  },
+  "5": {
+   "class_type": "CLIPVisionLoader",
+   "inputs": {
+    "clip_name": "clip_vision_h.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "CLIPVisionEncode",
+   "inputs": {
+    "clip_vision": [
+     "5",
+     0
+    ],
+    "crop": "none",
+    "image": [
+     "4",
+     0
+    ]
+   }
+  },
+  "7": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "wan_2.1_vae.safetensors"
+   }
+  },
+  "8": {
+   "class_type": "WanImageToVideo",
+   "inputs": {
+    "batch_size": 1,
+    "clip_vision_output": [
+     "6",
+     0
+    ],
+    "height": 368,
+    "length": 49,
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_image": [
+     "4",
+     0
+    ],
+    "vae": [
+     "7",
+     0
+    ],
+    "width": 640
+   }
+  },
+  "9": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "wan2.1-i2v-14b-480p-Q4_K_S.gguf"
+   }
+  }
+ },
+ "wan21::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "CLIPLoaderGGUF",
+   "inputs": {
+    "clip_name": "umt5-xxl-encoder-Q4_K_M.gguf",
+    "type": "wan"
+   }
+  },
+  "10": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "model": [
+     "19",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "11": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.5,
+    "denoise": 1.0,
+    "latent_image": [
+     "8",
+     2
+    ],
+    "model": [
+     "10",
+     0
+    ],
+    "negative": [
+     "8",
+     1
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "uni_pc",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 8
+   }
+  },
+  "12": {
+   "class_type": "VAEDecodeTiled",
+   "inputs": {
+    "overlap": 64,
+    "samples": [
+     "11",
+     0
+    ],
+    "temporal_overlap": 8,
+    "temporal_size": 64,
+    "tile_size": 256,
+    "vae": [
+     "7",
+     0
+    ]
+   }
+  },
+  "13": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Wan21_Frame",
+    "images": [
+     "12",
+     0
+    ]
+   }
+  },
+  "19": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors",
+    "model": [
+     "9",
+     0
+    ],
+    "strength_model": 0.85
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "1",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "3": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "1",
+     0
+    ],
+    "text": "blurry, low quality"
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "wan21_start_STAGED.png"
+   }
+  },
+  "5": {
+   "class_type": "CLIPVisionLoader",
+   "inputs": {
+    "clip_name": "clip_vision_h.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "CLIPVisionEncode",
+   "inputs": {
+    "clip_vision": [
+     "5",
+     0
+    ],
+    "crop": "none",
+    "image": [
+     "4",
+     0
+    ]
+   }
+  },
+  "7": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "wan_2.1_vae.safetensors"
+   }
+  },
+  "8": {
+   "class_type": "WanImageToVideo",
+   "inputs": {
+    "batch_size": 1,
+    "clip_vision_output": [
+     "6",
+     0
+    ],
+    "height": 368,
+    "length": 49,
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_image": [
+     "4",
+     0
+    ],
+    "vae": [
+     "7",
+     0
+    ],
+    "width": 640
+   }
+  },
+  "9": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "wan2.1-i2v-14b-480p-Q4_K_S.gguf"
+   }
+  }
+ },
+ "wan21::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "CLIPLoaderGGUF",
+   "inputs": {
+    "clip_name": "umt5-xxl-encoder-Q4_K_M.gguf",
+    "type": "wan"
+   }
+  },
+  "10": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "model": [
+     "19",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "11": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "8",
+     2
+    ],
+    "model": [
+     "10",
+     0
+    ],
+    "negative": [
+     "8",
+     1
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "uni_pc",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 6
+   }
+  },
+  "12": {
+   "class_type": "VAEDecodeTiled",
+   "inputs": {
+    "overlap": 64,
+    "samples": [
+     "11",
+     0
+    ],
+    "temporal_overlap": 8,
+    "temporal_size": 64,
+    "tile_size": 256,
+    "vae": [
+     "7",
+     0
+    ]
+   }
+  },
+  "13": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "Wan21_Frame",
+    "images": [
+     "12",
+     0
+    ]
+   }
+  },
+  "19": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors",
+    "model": [
+     "9",
+     0
+    ],
+    "strength_model": 0.85
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "1",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "3": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "2",
+     0
+    ]
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "wan21_start_STAGED.png"
+   }
+  },
+  "5": {
+   "class_type": "CLIPVisionLoader",
+   "inputs": {
+    "clip_name": "clip_vision_h.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "CLIPVisionEncode",
+   "inputs": {
+    "clip_vision": [
+     "5",
+     0
+    ],
+    "crop": "none",
+    "image": [
+     "4",
+     0
+    ]
+   }
+  },
+  "7": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "wan_2.1_vae.safetensors"
+   }
+  },
+  "8": {
+   "class_type": "WanImageToVideo",
+   "inputs": {
+    "batch_size": 1,
+    "clip_vision_output": [
+     "6",
+     0
+    ],
+    "height": 368,
+    "length": 49,
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_image": [
+     "4",
+     0
+    ],
+    "vae": [
+     "7",
+     0
+    ],
+    "width": 640
+   }
+  },
+  "9": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "wan2.1-i2v-14b-480p-Q4_K_S.gguf"
+   }
+  }
+ },
+ "z_image::\u26a1 Extreme Turbo (8-Step / 4-Step LoRA)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "z_image_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "ZImage_Turbo_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+    "device": "default",
+    "type": "lumina2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "ae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "shift": 3.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "7",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "res_multistep",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 8
+   }
+  }
+ },
+ "z_image::\ud83c\udfaf High Quality": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "z_image_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "ZImage_Turbo_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+    "device": "default",
+    "type": "lumina2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "ae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "shift": 3.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "7",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "res_multistep",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 12
+   }
+  }
+ },
+ "z_image::\ud83d\ude80 Speed (Balanced + LazyCache)": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "z_image_turbo_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "9",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "ZImage_Turbo_Studio",
+    "images": [
+     "10",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+    "device": "default",
+    "type": "lumina2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "ae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a red cat sitting by a window, studio light"
+   }
+  },
+  "5": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "EmptySD3LatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1024,
+    "width": 1024
+   }
+  },
+  "7": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "shift": 3.0
+   }
+  },
+  "9": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "6",
+     0
+    ],
+    "model": [
+     "7",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "sampler_name": "res_multistep",
+    "scheduler": "simple",
+    "seed": 42,
+    "steps": 10
+   }
+  }
+ }
+}

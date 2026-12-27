@@ -5,6 +5,7 @@ import random
 import re
 import shutil
 import threading
+import time
 import traceback
 from functools import wraps
 from html import escape
@@ -31,6 +32,7 @@ from config.catalog import (
     get_other_engine_exclusive_files,
     list_local_models,
 )
+from core import perf
 from core.backend import HeadlessComfyManager
 from core.downloader import UniversalDownloader
 from core.gallery import GalleryManager
@@ -893,13 +895,13 @@ def build_fooocus_studio_app(
             )
             stepper_done = render_stepper_html(
                 s1_state="done",
-                s1_val=f"{timings['t_stage1']}s",
+                s1_val=perf.fmt_seconds(timings.get("t_stage1")),
                 s1_sub="Load Image & Spandrel Model",
                 s2_state="done",
-                s2_val=f"{timings['t_stage2']}s",
+                s2_val=perf.fmt_seconds(timings.get("t_stage2")),
                 s2_sub="512×512 Tiled Super-Resolution",
                 s3_state="done",
-                s3_val=f"{timings['t_stage3']}s",
+                s3_val=perf.fmt_seconds(timings.get("t_stage3")),
                 s3_sub=f"Lanczos {scale_str} Output",
                 banner_msg=f"Standalone Upscale ({scale_str} · {upscaler_model}) completed in {timings['total_elapsed_sec']}s.",
             )
@@ -942,6 +944,7 @@ def build_fooocus_studio_app(
             return missing
 
         def download_missing(missing, progress, cancelled):
+            started = time.monotonic()
             for spec in missing:
                 if cancelled.is_set():
                     raise InterruptedError("Generation cancelled.")
@@ -949,6 +952,7 @@ def build_fooocus_studio_app(
                 if cancelled.is_set():
                     raise InterruptedError("Generation cancelled.")
                 dl_mgr.download_spec(spec)
+            return round(time.monotonic() - started, 3)
 
         @present_as_history
         def on_main_generate(
@@ -994,6 +998,8 @@ def build_fooocus_studio_app(
             progress=gr.Progress(track_tqdm=False),
             request: gr.Request = None,
         ):
+            click_timer = perf.StageTimer()
+            click_timer.mark("click")
             eng_id = resolve_engine_id(selected_eng_val)
             eng = engines[eng_id]
 
@@ -1051,7 +1057,8 @@ def build_fooocus_studio_app(
                     video_node = workflow["8"]["inputs"]
                     sampler_node = workflow["11"]["inputs"]
                     actual_seed = sampler_node["seed"]
-                    download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
+                    click_timer.mark("preprocessed")
+                    download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generation cancelled.")
@@ -1061,6 +1068,7 @@ def build_fooocus_studio_app(
                         cancelled=cancelled,
                         progress_cb=lambda r, d: progress(r, desc=english(d)),
                     )
+                    encode_started = time.monotonic()
                     target_fps = Wan21Engine.parse_target_fps(wan_fps_choice)
                     progress(0.94, desc=f"Encoding MP4 ({target_fps} FPS True-Duration)...")
                     mp4_tmp, jpg_tmp, true_dur = Wan21Engine.encode_frames_to_mp4(
@@ -1083,7 +1091,14 @@ def build_fooocus_studio_app(
                         for node in workflow.values() if node["class_type"] == "LoraLoaderModelOnly"
                     ]
                     lightx2v = workflow.get("19", {}).get("inputs", {}).get("strength_model", 0.0)
-                    saved_mp4, saved_jpg, _ = gal_mgr.save_video_item(
+                    video_encode_sec = round(time.monotonic() - encode_started, 3)
+                    timings.update({
+                        "download_sec": download_sec,
+                        "video_encode_sec": video_encode_sec,
+                        "preprocess_sec": click_timer.duration("click", "preprocessed"),
+                    })
+                    save_started = time.monotonic()
+                    saved_mp4, saved_jpg, saved_json = gal_mgr.save_video_item(
                         mp4_src_path=mp4_tmp,
                         thumbnail_jpg_src_path=jpg_tmp,
                         engine_id=eng_id,
@@ -1120,15 +1135,20 @@ def build_fooocus_studio_app(
                             **timings,
                         },
                     )
+                    gal_mgr.update_metadata(saved_json, {
+                        "gallery_save_sec": round(time.monotonic() - save_started, 3),
+                        "end_to_end_sec": click_timer.duration("click", "done") or round(
+                            time.monotonic() - click_timer.marks["click"], 3),
+                    })
                     stepper_done = render_stepper_html(
                         s1_state="done",
-                        s1_val=f"{timings['t_stage1']}s",
+                        s1_val=perf.fmt_seconds(timings.get("t_stage1")),
                         s1_sub=f"UMT5-XXL + CLIP Vision ({output_w}×{output_h})",
                         s2_state="done",
-                        s2_val=f"{timings['t_stage2']}s",
+                        s2_val=perf.fmt_seconds(timings.get("t_stage2")),
                         s2_sub=f"Wan 14B ({sampler_node['steps']} Steps, Lightx2v {lightx2v})",
                         s3_state="done",
-                        s3_val=f"{timings['t_stage3']}s",
+                        s3_val=perf.fmt_seconds(timings.get("t_stage3")),
                         s3_sub=f"{true_dur:.6g}s Video @ {actual_fps} FPS",
                         banner_msg=(
                             f"Wan 2.1 video completed in {timings['total_elapsed_sec']}s · "
@@ -1146,7 +1166,8 @@ def build_fooocus_studio_app(
                 # ==============================================================
                 # CABANG B: 5 ENGINE GAMBAR (ANIMA, Z-IMAGE, MOSS, QWEN 2.1, KREA 2)
                 # ==============================================================
-                total_s1, total_s2, total_s3, total_all = 0.0, 0.0, 0.0, 0.0
+                stage_totals = {"t_stage1": [], "t_stage2": [], "t_stage3": [], "total_elapsed_sec": []}
+                download_sec = 0.0
                 used_seeds: List[int] = []
 
                 has_lazy = use_lazycache
@@ -1218,7 +1239,8 @@ def build_fooocus_studio_app(
                         params.update(has_lazycache=has_lazy, has_qwen_cache=has_qwen_c)
                     workflow = eng.build_workflow(params)
                     if idx == 0:
-                        download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
+                        click_timer.mark("preprocessed")
+                        download_sec = download_missing(missing_workflow_models(eng_id, workflow), progress, cancelled)
 
                     if cancelled.is_set():
                         raise InterruptedError("Generation cancelled.")
@@ -1231,10 +1253,12 @@ def build_fooocus_studio_app(
                             desc=f"[Batch {b_idx+1}/{count}] {english(d)}",
                         ),
                     )
-                    total_s1 += timings["t_stage1"]
-                    total_s2 += timings["t_stage2"]
-                    total_s3 += timings["t_stage3"]
-                    total_all += timings["total_elapsed_sec"]
+                    for _key in stage_totals:
+                        stage_totals[_key].append(timings.get(_key))
+                    timings.update({
+                        "download_sec": download_sec if idx == 0 else 0.0,
+                        "preprocess_sec": click_timer.duration("click", "preprocessed") if idx == 0 else None,
+                    })
 
                     active_loras = [
                         {"name": n, "strength": s}
@@ -1246,7 +1270,8 @@ def build_fooocus_studio_app(
                         else "Native Resolution"
                     )
                     for img_bytes in out_bytes_list:
-                        saved_img, _ = gal_mgr.save_image_item(
+                        save_started = time.monotonic()
+                        saved_img, saved_json = gal_mgr.save_image_item(
                             image_bytes=img_bytes,
                             engine_id=eng_id,
                             seed=this_seed,
@@ -1270,6 +1295,10 @@ def build_fooocus_studio_app(
                                 **timings,
                             },
                         )
+                        gal_mgr.update_metadata(saved_json, {
+                            "gallery_save_sec": round(time.monotonic() - save_started, 3),
+                            "end_to_end_sec": round(time.monotonic() - click_timer.marks["click"], 3),
+                        })
                         last_img_path_str = str(saved_img)
                         rendered_gallery_items.append(
                             (str(saved_img), f"{eng_id.upper()} · seed {this_seed} ({timings['total_elapsed_sec']}s)")
@@ -1277,16 +1306,16 @@ def build_fooocus_studio_app(
 
                 stepper_done = render_stepper_html(
                     s1_state="done",
-                    s1_val=f"{total_s1:.1f}s",
+                    s1_val=perf.fmt_seconds(perf.sum_measured(stage_totals["t_stage1"])),
                     s1_sub=f"WanGP Guard + {clip_name[:22]}",
                     s2_state="done",
-                    s2_val=f"{total_s2:.1f}s",
+                    s2_val=perf.fmt_seconds(perf.sum_measured(stage_totals["t_stage2"])),
                     s2_sub=f"{unet_name[:24]} ({steps} Steps)",
                     s3_state="done",
-                    s3_val=f"{total_s3:.1f}s",
+                    s3_val=perf.fmt_seconds(perf.sum_measured(stage_totals["t_stage3"])),
                     s3_sub="VAE Decode + Tiled Upscale" if auto_upscale else "VAE Decode",
                     banner_msg=(
-                        f"Rendered {len(rendered_gallery_items)} image(s) in {total_all:.1f}s · "
+                        f"Rendered {len(rendered_gallery_items)} image(s) in {perf.fmt_seconds(perf.sum_measured(stage_totals['total_elapsed_sec']))} · "
                         f"Engine: {eng_id.upper()} · Seed: {', '.join(map(str, used_seeds))}"
                     ),
                 )

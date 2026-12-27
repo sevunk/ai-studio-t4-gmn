@@ -177,6 +177,11 @@ class Qwen21Engine(BaseEngine):
             p.get("ref_img2"),
             p.get("ref_img3"),
         ]
+        # A supplied reference that is missing is an error, never a silent
+        # fall-through from edit mode to text-to-image.
+        for ref in raw_refs:
+            if isinstance(ref, (str, Path)) and str(ref).strip() and not Path(ref).is_file():
+                raise ValueError(f"Reference image not found: {ref}")
         valid_refs = [
             r
             for r in raw_refs

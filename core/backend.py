@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from config.catalog import BASE_DIR, COMFY_DIR
+from core import perf
 from core.memory_manager import (
     WanGPMemoryManager,
     get_gpu_vram_metrics,
@@ -66,6 +67,8 @@ class HeadlessComfyManager:
         # Cache in-memory untuk menghindari request HTTP berulang ke /object_info pada setiap klik Generate
         self._node_cache: Dict[str, bool] = {}
         self._samplers_cache: Optional[Tuple[List[str], List[str]]] = None
+        self._attention_schema_cache: Optional[Dict[str, Any]] = None
+        self._environment_cache: Optional[Dict[str, Any]] = None
 
     def is_ready(self) -> bool:
         """Memeriksa apakah endpoint `/system_stats` ComfyUI merespons HTTP 200."""
@@ -81,6 +84,7 @@ class HeadlessComfyManager:
         with self._lock:
             self._node_cache.clear()
             self._samplers_cache = None
+            self._attention_schema_cache = None
             if self.process is not None and self.process.poll() is None:
                 try:
                     self.process.terminate()
@@ -119,6 +123,7 @@ class HeadlessComfyManager:
 
             self._node_cache.clear()
             self._samplers_cache = None
+            self._attention_schema_cache = None
             self.active_engine_id = self.memory_manager.active_engine_id = None
             if not (self.comfy_dir / "main.py").exists():
                 raise RuntimeError(
@@ -388,6 +393,41 @@ class HeadlessComfyManager:
         except Exception:
             return {}
 
+
+    def attention_schema(self) -> Dict[str, Any]:
+        """Live /object_info/ModelAttentionBackend capability (cached per daemon)."""
+        if self._attention_schema_cache is not None:
+            return self._attention_schema_cache
+        schema = {"node_available": False, "options": [],
+                  "supports_comfy_kitchen": False, "has_model_input": False}
+        if self.is_ready():
+            try:
+                req = urllib.request.Request(
+                    f"{self.http_url}/object_info/{perf.ATTENTION_NODE}", method="GET")
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    schema = perf.parse_attention_schema(json.loads(resp.read().decode("utf-8")))
+                self._attention_schema_cache = schema
+            except Exception:
+                pass
+        return schema
+
+    def _system_stats(self) -> Dict[str, Any]:
+        try:
+            with urllib.request.urlopen(f"{self.http_url}/system_stats", timeout=2.0) as resp:
+                return json.load(resp)
+        except Exception:
+            return {}
+
+    def _log_delta(self, offset: Optional[int]) -> str:
+        if offset is None:
+            return ""
+        try:
+            with self.log_file.open("rb") as log:
+                log.seek(offset)
+                return log.read().decode("utf-8", errors="replace")
+        except OSError:
+            return ""
+
     def execute_workflow(
         self,
         engine_id: str,
@@ -395,6 +435,7 @@ class HeadlessComfyManager:
         progress_cb: Optional[Callable[[float, str], None]] = None,
         timeout_sec: int = 2400,
         cancelled: Optional[threading.Event] = None,
+        attention: Optional[str] = None,
     ) -> Tuple[List[bytes], Dict[str, Any]]:
         """
         Mengeksekusi workflow JSON ComfyUI dengan:
@@ -411,15 +452,62 @@ class HeadlessComfyManager:
             if cancelled is not None and cancelled.is_set():
                 raise InterruptedError("Generate dibatalkan.")
 
+        timer = perf.StageTimer()
+        timer.mark("entry")
         check_cancelled()
         if not self.is_ready():
             check_cancelled()
             self.start(engine_id=engine_id)
         check_cancelled()
+        timer.mark("daemon_ready")
 
         # 1. Jalankan Engine Transition Guard & Pre-Flight System RAM Watchdog
         self.prepare_for_engine(engine_id, cancelled=cancelled, workflow=workflow)
         check_cancelled()
+        timer.mark("prepared")
+
+        # P1 attention opt-in: validate capability BEFORE submit. Unsupported
+        # keeps the exact baseline graph with an explicit fallback reason.
+        attention_requested = perf.requested_attention(engine_id, attention)
+        attention_configured = perf.ATTENTION_PYTORCH
+        attention_effective = perf.ATTENTION_PYTORCH
+        attention_state = perf.ATTENTION_STATE_EFFECTIVE
+        attention_fallback = None
+        if attention_requested == perf.ATTENTION_COMFY_KITCHEN:
+            if engine_id not in perf.ATTENTION_ELIGIBLE_ENGINES:
+                attention_fallback = f"engine {engine_id} is not in the P1 opt-in scope (moss/qwen21/z_image)"
+            else:
+                schema = self.attention_schema()
+                if not schema["node_available"]:
+                    attention_fallback = "ModelAttentionBackend node unavailable in /object_info"
+                elif not schema["supports_comfy_kitchen"]:
+                    attention_fallback = (
+                        "'comfy kitchen attention' not offered by live schema "
+                        f"(options={schema['options']}); INT8 kernel unavailable on this runtime"
+                    )
+                elif not schema["has_model_input"]:
+                    attention_fallback = "ModelAttentionBackend schema lacks model input"
+                else:
+                    try:
+                        workflow = perf.apply_attention_patch(workflow)
+                        # Patched graph = configured only. Kernel dispatch
+                        # still needs per-job runtime evidence before any
+                        # effective-INT8 claim.
+                        attention_configured = perf.ATTENTION_COMFY_KITCHEN
+                        attention_effective = "unverified"
+                        attention_state = perf.ATTENTION_STATE_UNVERIFIED
+                    except ValueError as exc:
+                        attention_fallback = str(exc)
+            if attention_fallback:
+                attention_state = perf.ATTENTION_STATE_FALLBACK
+                print(f"[ATTENTION] Fallback to PyTorch attention: {attention_fallback}", flush=True)
+        log_offset = None
+        if self.process is not None:
+            with suppress(OSError):
+                log_offset = self.log_file.stat().st_size
+        sampler = perf.ResourceSampler(
+            pids=[os.getpid()] + ([self.process.pid] if self.process is not None else [])
+        ).start()
 
         vae_log_offset = None
         if engine_id == "moss" and self.process is not None:
@@ -434,9 +522,7 @@ class HeadlessComfyManager:
         attempts = 0
         hist_record = {}
 
-        t_start = time.time()
-        t_stage1_end = t_start
-        t_stage2_end = t_start
+        t_start = time.monotonic()
         last_ws_msg_time = t_start
         last_ratio = 0.04
         active_node = ""
@@ -489,6 +575,7 @@ class HeadlessComfyManager:
                 with urllib.request.urlopen(req, timeout=45) as resp:
                     resp_data = json.loads(resp.read().decode("utf-8"))
                     prompt_id = resp_data["prompt_id"]
+                    timer.mark("submitted")
                     self._active_prompt_id = prompt_id
                     self._last_weights = workflow_weights(workflow)
                     if cancelled is not None and cancelled.is_set():
@@ -501,7 +588,7 @@ class HeadlessComfyManager:
                 progress_cb(last_ratio, stage_desc)
 
             while True:
-                now = time.time()
+                now = time.monotonic()
                 elapsed_sec = now - t_start
                 if elapsed_sec > timeout_sec:
                     raise TimeoutError(f"Eksekusi melebihi batas waktu {timeout_sec} detik.")
@@ -521,7 +608,7 @@ class HeadlessComfyManager:
 
                 if not raw_msg:
                     check_daemon()
-                    if disconnected or time.time() - last_ws_msg_time >= 20.0:
+                    if disconnected or time.monotonic() - last_ws_msg_time >= 20.0:
                         hist_entry = self._fetch_history_entry(prompt_id)
                         status = hist_entry.get("status", {})
                         if (status.get("status_str") in ("success", "error", "interrupted")
@@ -547,7 +634,7 @@ class HeadlessComfyManager:
 
                 if data.get("prompt_id") != prompt_id:
                     continue
-                last_ws_msg_time = time.time()
+                last_ws_msg_time = time.monotonic()
 
                 if msg_type in ("executing", "progress"):
                     if msg_type == "executing":
@@ -556,6 +643,8 @@ class HeadlessComfyManager:
                         active_node = str(data["node"])
                     node_id = str(data["node"]) if data.get("node") is not None else active_node
                     node_cls = workflow.get(node_id, {}).get("class_type", "")
+                    if msg_type == "executing" and data.get("node") is not None:
+                        timer.mark("first_executing")
                     step = ""
                     fraction = 0.0
                     if msg_type == "progress":
@@ -568,7 +657,7 @@ class HeadlessComfyManager:
 
                     if "Decode" in node_cls or "Save" in node_cls or ("Upscale" in node_cls and "Loader" not in node_cls):
                         if not decoding:
-                            t_stage2_end = time.time()
+                            timer.mark("decode_start")
                         decoding = True
                         stage_desc = f"Tahap 3/3: Decoding & Post-Processing ({node_cls}){step}"
                         # Wan mulai menyusun video pada 94%.
@@ -580,7 +669,7 @@ class HeadlessComfyManager:
                         if not is_sampling_phase:
                             is_sampling_phase = True
                             ws.settimeout(15.0)
-                            t_stage1_end = time.time()
+                            timer.mark("sampler_start")
                         label = f"Step{step}" if step else f"Denoising ({node_cls})..."
                         stage_desc = f"Tahap 2/3: Sampling {label}"
                         last_ratio = max(last_ratio, 0.18, 0.15 + 0.73 * fraction)
@@ -600,18 +689,14 @@ class HeadlessComfyManager:
                     node_type = data.get("node_type", "UnknownNode")
                     raise RuntimeError(f"ComfyUI gagal pada node {node_type}: {exc_msg}")
         finally:
+            timer.mark("execution_end")
+            resources = sampler.stop()
             self._active_prompt_id = None
             try:
                 if ws is not None:
                     ws.close()
             except Exception:
                 pass
-
-        t_end = time.time()
-        if t_stage1_end <= t_start:
-            t_stage1_end = t_start + (t_end - t_start) * 0.15
-        if t_stage2_end <= t_stage1_end:
-            t_stage2_end = t_start + (t_end - t_start) * 0.85
 
         # Ambil seluruh gambar/frame yang dihasilkan oleh node SaveImage
         hist_record = hist_record or self._fetch_history_entry(prompt_id)
@@ -645,11 +730,39 @@ class HeadlessComfyManager:
         if self.memory_manager.active_profile.sequential_stage_flush:
             self.free_memory(unload_models=False, cancelled=cancelled)
 
+        timer.mark("outputs_ready")
+        attention_evidence = None
+        if attention_configured == perf.ATTENTION_COMFY_KITCHEN:
+            # Per-job log delta only; enabled/fallback/keyword lines are not
+            # dispatch proof (see perf.classify_attention_evidence).
+            attention_evidence = perf.classify_attention_evidence(
+                self._log_delta(log_offset))
+            attention_state = attention_evidence["state"]
+            if attention_state == perf.ATTENTION_STATE_EFFECTIVE:
+                attention_effective = perf.ATTENTION_COMFY_KITCHEN
+            elif attention_state == perf.ATTENTION_STATE_FALLBACK:
+                attention_effective = perf.ATTENTION_PYTORCH
+                attention_fallback = attention_fallback or (
+                    "daemon log shows fallback/PyTorch attention for this job")
+            elif attention_state == perf.ATTENTION_STATE_MIXED:
+                attention_effective = "mixed"
+            else:
+                attention_effective = "unverified"
+        if self._environment_cache is None:
+            self._environment_cache = perf.environment_snapshot(
+                self.comfy_dir, self._system_stats())
         timings: Dict[str, Any] = {
-            "t_stage1": round(max(0.1, t_stage1_end - t_start), 2),
-            "t_stage2": round(max(0.1, t_stage2_end - t_stage1_end), 2),
-            "t_stage3": round(max(0.1, t_end - t_stage2_end), 2),
-            "total_elapsed_sec": round(max(0.1, t_end - t_start), 2),
+            **perf.compute_stage_timings(timer),
+            "sampler_observed": "sampler_start" in timer.marks,
+            "decode_observed": "decode_start" in timer.marks,
+            "attention_requested": attention_requested,
+            "attention_configured": attention_configured,
+            "attention_effective": attention_effective,
+            "attention_state": attention_state,
+            "attention_evidence": attention_evidence,
+            "attention_fallback_reason": attention_fallback,
+            "resources": resources,
+            "environment": self._environment_cache,
         }
         if engine_id == "moss":
             precision = self._vae_log_precision(vae_log_offset)
