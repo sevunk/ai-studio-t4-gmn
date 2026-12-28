@@ -19,7 +19,7 @@ A Gradio workspace for image generation, multi-image editing, image-to-video and
 3. Optionally run **Cell 2: Custom Models (UNet & LoRA)** to download your own weights. Keep access tokens in Colab Secrets if required.
 4. Run **Cell 3: Launch Studio** and open the Gradio link printed in the notebook.
 
-The Gradio share link is public. Enable `ENABLE_AUTH` in Cell 3 for password protection, especially when working with private images. Keep the link, password and access tokens private.
+The Gradio share link is public and `ENABLE_AUTH` is already `True` by default in Cell 3, so the studio is password-protected out of the box. Keep the link, password and access tokens private.
 
 Available GPU memory, system RAM and disk space depend on the runtime. Check free disk space before downloading additional models.
 
@@ -79,6 +79,16 @@ Open **Advanced settings > Memory profile** to choose how ComfyUI manages memory
 Manual profile selections remain active until you select Auto again. ComfyUI restarts when its required launch flags change, including switching between MOSS's FP32 VAE and the other engines' FP16 VAE. The service requests ComfyUI memory cleanup and uses a native C++ helper for local heap trimming and model-file cache advice; this is not a guarantee of memory release in the separate ComfyUI process. Actual memory usage depends on the model, resolution and settings.
 
 The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Face or HTTP fallback when needed. It checks for incomplete files and HTML error responses before accepting downloaded weights. Custom downloads never overwrite an existing file unless overwrite is explicitly enabled; otherwise the new file is saved as `name__2.ext`. Partial (`.part`) files are resumed only for the same source they were started from. Keep provider tokens in Colab Secrets or the token fields — URLs containing an embedded token are rejected. Local launches bind `127.0.0.1` by default; a public share link or a non-loopback host always requires authentication.
+
+## Reproducible setup
+
+Upstream checkouts and dependency pins are recorded in
+[config/upstream_manifest.json](config/upstream_manifest.json) and
+[docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md): ComfyUI 0.50.0 at a
+benchmark-proven commit, a GPU-untested ComfyUI-GGUF candidate pending S2
+smoke, and comfy-kitchen 0.2.45. Setup fails closed on foreign/dirty
+checkouts and audits a pip dry-run report so the Colab CUDA runtime is never
+silently replaced.
 
 ## Compatibility and troubleshooting
 
