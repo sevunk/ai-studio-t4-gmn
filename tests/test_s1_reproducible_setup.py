@@ -318,6 +318,12 @@ class ProjectedGateTests(unittest.TestCase):
                     "protobuf==6.33.6"):
             self.assertIn(pin, reqs)
         self.assertIn("numpy==2.4.6", ci)
+        # S1.3: 0.2.3's pb2 binding needs protobuf gencode 7.36.1 and
+        # refuses the pinned 6.33.6 runtime (ydf); 0.2.2 loads.
+        self.assertIn("sentencepiece==0.2.2", colab)
+        self.assertIn("sentencepiece==0.2.2", reqs)
+        self.assertNotIn("sentencepiece==0.2.3", colab)
+        self.assertNotIn("sentencepiece==0.2.3", reqs)
 
 class PackagingGateTests(unittest.TestCase):
     """S1.2 follow-up: official packaging semantics, state-sensitive
@@ -591,3 +597,24 @@ class BytePreservationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class SentencePiecePreflightTests(unittest.TestCase):
+    """S1.3: binding must load/encode right after guarded install."""
+    def test_preflight_script_exercises_pb2_and_processor(self):
+        calls = []
+        def runner(cmd, check=True, text=True):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        rs.sentencepiece_preflight(runner=runner)
+        script = calls[0][-1]
+        self.assertIn("sentencepiece_model_pb2", script)
+        self.assertIn("ModelProto", script)
+        self.assertIn("SerializeToString", script)
+        self.assertIn("ParseFromString", script)
+        self.assertIn("SentencePieceProcessor", script)
+        self.assertIn("encode", script)
+    def test_preflight_failure_fails_closed(self):
+        def runner(cmd, check=True, text=True):
+            raise subprocess.CalledProcessError(1, cmd)
+        with self.assertRaises(RuntimeError):
+            rs.sentencepiece_preflight(runner=runner)

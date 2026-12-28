@@ -534,3 +534,45 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
     return {"protected": snapshot, "skipped_optional": skipped_optional,
             "optional_skip_reasons": skip_reasons,
             "preexisting_conflicts": sorted(before_conflicts)}
+
+# S1.3: sentencepiece 0.2.3's generated sentencepiece_model_pb2 was
+# built with protobuf gencode 7.36.1 and refuses the pinned protobuf
+# 6.33.6 runtime (kept for preinstalled ydf), which broke the Wan UMT5
+# GGUF tokenizer only after a 16 GB download. The pin is 0.2.2, and
+# this preflight proves the binding actually loads and encodes right
+# after the guarded install, before any model download.
+_SENTENCEPIECE_PREFLIGHT = r"""
+import importlib.metadata as md
+from sentencepiece import sentencepiece_model_pb2 as pb2
+import sentencepiece as spm
+m = pb2.ModelProto()
+for piece, score, typ in [("<unk>", 0, 2), ("<s>", 0, 3), ("</s>", 0, 3),
+                          ("\u2581hello", -1.0, 1), ("\u2581world", -2.0, 1),
+                          ("\u2581", -3.0, 1)]:
+    p = m.pieces.add(); p.piece = piece; p.score = score; p.type = typ
+m.trainer_spec.model_type = 1  # UNIGRAM
+m.trainer_spec.vocab_size = len(m.pieces)
+blob = m.SerializeToString()
+m2 = pb2.ModelProto(); m2.ParseFromString(blob)
+assert m == m2, "ModelProto serialize/parse roundtrip mismatch"
+sp = spm.SentencePieceProcessor(model_proto=blob)
+ids = sp.encode("hello world", out_type=int)
+assert ids and all(0 <= i < len(m.pieces) for i in ids), ids
+print("sentencepiece", md.version("sentencepiece"),
+      "protobuf", md.version("protobuf"), "preflight ids", ids)
+"""
+
+def sentencepiece_preflight(runner=None) -> None:
+    """Fail closed if the sentencepiece/protobuf binding cannot load.
+
+    Runs in a fresh interpreter so a stale in-process import cannot
+    mask a gencode/runtime mismatch.
+    """
+    try:
+        _run([sys.executable, "-c", _SENTENCEPIECE_PREFLIGHT], runner=runner)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(
+            "SentencePiece runtime preflight failed: the installed "
+            "sentencepiece_model_pb2 binding does not load/encode with "
+            "the pinned protobuf runtime. Setup stops before any model "
+            "download; check the sentencepiece/protobuf pins.") from exc

@@ -59,3 +59,17 @@ clear message. Pre-existing conflicts (e.g. ipython -> jedi on Colab)
 are reported separately and never attributed to the plan, but only
 while their state is unchanged: the same conflict breaking differently
 after the plan counts as new.
+
+S1.3 UMT5 SentencePiece compatibility: `sentencepiece==0.2.2` in
+`requirements.txt` and `constraints-colab.txt` (protobuf stays
+`6.33.6` for preinstalled ydf). The 0.2.3 wheel's generated
+`sentencepiece_model_pb2` was built with protobuf gencode 7.36.1 and
+refuses the 6.33.6 runtime, which broke the Wan UMT5 GGUF tokenizer
+in S2 after a 16.35 GB download; the 0.2.2 wheel (official cp313
+manylinux) has no such runtime-version gate and satisfies
+transformers (`sentencepiece!=0.1.92,>=0.1.91`) and the unpinned
+ComfyUI/ComfyUI-GGUF requirements. Right after the guarded install,
+setup runs a SentencePiece preflight in a fresh interpreter: import
+`sentencepiece_model_pb2`, ModelProto serialize/parse roundtrip, and
+SentencePieceProcessor load + encode. A binding mismatch now fails
+setup in seconds, before any model download.

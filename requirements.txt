@@ -18,7 +18,7 @@ torchsde==0.2.6
 kornia==0.9.2
 spandrel==0.4.2
 safetensors==0.8.0
-sentencepiece==0.2.3
+sentencepiece==0.2.2
 protobuf==6.33.6
 accelerate==1.16.0
 PyYAML==6.0.5
