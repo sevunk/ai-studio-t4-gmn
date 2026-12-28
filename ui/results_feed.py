@@ -52,7 +52,7 @@ NAV = f"""
 <nav aria-label="Workspace">
  <strong><svg width="30" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
  <path d="M16 1 31 9 16 17 1 9Z M1 13l15 8 15-8v4l-15 8L1 17Z M1 21l15 8 15-8v3l-15 8L1 24Z"/>
- </svg>AI Studio <span>T4</span></strong>
+ </svg>Colab T4 <span>Diffusion</span></strong>
  <button data-view="studio" aria-pressed="true">{icon('studio')}Studio</button>
  <button data-view="gallery" aria-pressed="false">{icon('grid')}Gallery</button>
  <button id="composer-toggle" aria-expanded="true" aria-controls="composer" aria-label="Hide generator" title="Hide generator">{icon('composer')}</button>
