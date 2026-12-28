@@ -11,10 +11,20 @@ from typing import Callable, Iterable, Optional
 PROTECTED = ("torch", "torchvision", "torchaudio", "triton", "xformers")
 Runner = Callable[..., subprocess.CompletedProcess]
 
-def _run(cmd, runner=None, check=True):
-    runner = runner or (lambda c, **kw: subprocess.run(c, text=True, capture_output=True, **kw))
+def _run(cmd, runner=None, check=True, binary=False):
     print("$ " + " ".join(map(str, cmd)), flush=True)
-    return runner([str(c) for c in cmd], check=check)
+    argv = [str(c) for c in cmd]
+    if runner is None:
+        return subprocess.run(argv, text=not binary, capture_output=True, check=check)
+    if binary:
+        # Preserve runner injection: pass text=False when the runner
+        # accepts it (subprocess.run-compatible), else call legacy style.
+        import inspect
+        params = inspect.signature(runner).parameters
+        if "text" in params or any(p.kind is inspect.Parameter.VAR_KEYWORD
+                                   for p in params.values()):
+            return runner(argv, check=check, text=False)
+    return runner(argv, check=check)
 
 def load_manifest(root: Path) -> dict:
     data = json.loads((root / "config" / "upstream_manifest.json").read_text(encoding="utf-8"))
@@ -27,8 +37,9 @@ def load_manifest(root: Path) -> dict:
 def _marker(path: Path) -> Path:
     return path.parent / f".colab-t4-diffusion-managed-{path.name}.json"
 
-def _git(path, *args, runner=None, check=True):
-    return _run(["git", "-C", str(path), *args], runner=runner, check=check)
+def _git(path, *args, runner=None, check=True, binary=False):
+    return _run(["git", "-C", str(path), *args], runner=runner, check=check,
+                binary=binary)
 
 def _head(path, runner=None):
     r = _git(path, "rev-parse", "HEAD", runner=runner, check=False)
@@ -96,10 +107,12 @@ def ensure_managed_checkout(path: Path, spec: dict, *, required_file: str,
     print(f"[OK] Pinned checkout installed: {path} @ {sha[:12]}", flush=True)
     return path
 
-def _patched_loader(upstream: str) -> str:
-    if '"krea2"' in upstream or "'krea2'" in upstream:
+def _patched_loader(upstream: bytes) -> bytes:
+    """Deterministic byte patch: CRLF and every other byte preserved."""
+    if b'"krea2"' in upstream or b"'krea2'" in upstream:
         return upstream
-    patched = upstream.replace("IMG_ARCH_LIST = {", 'IMG_ARCH_LIST = {"krea2", ', 1)
+    patched = upstream.replace(b"IMG_ARCH_LIST = {",
+                               b'IMG_ARCH_LIST = {"krea2", ', 1)
     if patched == upstream:
         raise RuntimeError("GGUF loader.py IMG_ARCH_LIST not found; Krea2 patch cannot apply")
     return patched
@@ -123,11 +136,15 @@ def patch_krea2_allowlist(gguf_dir: Path, spec: dict, runner=None) -> bool:
     if m.get("commit") != spec["commit"]:
         raise RuntimeError("Refusing to patch GGUF checkout at unexpected commit")
     current = loader.read_bytes()
-    r = _git(gguf_dir, "show", "HEAD:loader.py", runner=runner, check=False)
+    # Binary mode: text mode would translate CRLF in the upstream blob
+    # (pin 6ea2651 loader.py has 506 CRLF) and shrink it, breaking the
+    # exact byte comparison against the fresh checkout.
+    r = _git(gguf_dir, "show", "HEAD:loader.py", runner=runner, check=False,
+             binary=True)
     if r.returncode != 0:
         raise RuntimeError("Cannot read upstream loader.py blob (git show HEAD:loader.py failed); refusing to patch")
     upstream = r.stdout.encode("utf-8") if isinstance(r.stdout, str) else r.stdout
-    patched = _patched_loader(upstream.decode("utf-8")).encode("utf-8")
+    patched = _patched_loader(upstream)
     if current == patched:
         return False
     if current != upstream:
