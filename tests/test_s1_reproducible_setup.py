@@ -56,6 +56,11 @@ class PipTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        state = {e["name"]: e for e in (rs._meta_entry(n, v, [], [])
+                 for n, v in [("gradio", "6.34.0"), ("spandrel", "0.4.2"),
+                              ("requests", "2.34.2"), ("kornia", "0.9.2")])}
+        patcher = patch.object(rs, "installed_metadata", return_value=state)
+        patcher.start(); self.addCleanup(patcher.stop)
     def runner_factory(self, plan):
         calls = []
         def run(cmd, check=True):
@@ -159,6 +164,143 @@ class PipTests(unittest.TestCase):
         self.assertEqual(m["comfyui_gguf"]["status"], "candidate-gpu-untested")
         self.assertEqual(m["packages"]["comfy-kitchen"]["version"], "0.2.45")
 
+
+class ProjectedGateTests(unittest.TestCase):
+    """S1.2 projected dependency gate (installed overlay + dry-run)."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+    def state(self, *entries):
+        return {e["name"]: e for e in
+                (rs._meta_entry(n, v, r, x) for n, v, r, x in entries)}
+    def colab_state(self):
+        return self.state(
+            ("datasets", "5.0.1", ["huggingface-hub<2.0,>=0.25.0"], []),
+            ("numba", "0.64.0", ["numpy<2.5,>=1.22"], []),
+            ("ydf", "0.15.0", ["protobuf<7.0.0,>=5.29.1"], []),
+            ("huggingface-hub", "1.33.0", [], []),
+            ("numpy", "2.4.6", [], []),
+            ("protobuf", "6.33.6", [], []),
+            ("transformers", "5.24.1", ["huggingface-hub>=0.34.0"], []),
+            ("ipython", "9.0", ["jedi>=0.16"], []))
+    def runner_factory(self, plan):
+        calls = []
+        def run(cmd, check=True):
+            calls.append(cmd)
+            if "check" in cmd:
+                return subprocess.CompletedProcess(
+                    cmd, 0, "ipython 9.0 requires jedi, which is not installed.\n", "")
+            if "--report" in cmd:
+                Path(cmd[cmd.index("--report") + 1]).write_text(
+                    json.dumps({"install": plan}))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return run, calls
+    def guarded(self, reqs, plan, installed, **kw):
+        run, calls = self.runner_factory(plan)
+        with patch.object(rs, "protected_snapshot", return_value={}), \
+             patch.object(rs, "installed_metadata", return_value=installed):
+            out = rs.guarded_pip_install(reqs, constraints=[],
+                                         work_dir=self.root, runner=run, **kw)
+        return out, calls
+    def test_three_s2_conflicts_abort_before_install(self):
+        plan = [{"metadata": {"name": n, "version": v}} for n, v in
+                [("huggingface-hub", "2.8.0"), ("numpy", "2.5.5"),
+                 ("protobuf", "7.37.0")]]
+        run, calls = self.runner_factory(plan)
+        with patch.object(rs, "protected_snapshot", return_value={}), \
+             patch.object(rs, "installed_metadata",
+                          return_value=self.colab_state()):
+            with self.assertRaises(RuntimeError) as ctx:
+                rs.guarded_pip_install(
+                    ["huggingface-hub==2.8.0", "numpy==2.5.5",
+                     "protobuf==7.37.0"],
+                    constraints=[], work_dir=self.root, runner=run)
+        msg = str(ctx.exception)
+        for name in ("datasets", "numba", "ydf"):
+            self.assertIn(name, msg)
+        self.assertEqual(
+            [c for c in calls if "install" in c and "--dry-run" not in c], [])
+    def test_clean_candidate_passes_jedi_baseline_separate(self):
+        out, calls = self.guarded(
+            ["huggingface-hub==1.33.0", "numpy==2.4.6",
+             "protobuf==6.33.6", "transformers==5.24.1"],
+            [], self.colab_state())
+        self.assertEqual(out["skipped_optional"], [])
+        self.assertTrue(any("jedi" in c for c in out["preexisting_conflicts"]))
+        self.assertTrue([c for c in calls
+                         if "install" in c and "--dry-run" not in c])
+    def test_missing_dependency_and_marker_and_extra(self):
+        installed = self.state(("lib", "1.0", [], []))
+        report = self.root / "r.json"
+        report.write_text(json.dumps({"install": [{"metadata": {
+            "name": "app", "version": "1.0",
+            "requires_dist": ['gone>=1; python_version >= "3.0"',
+                              'gone2>=1; python_version < "2.0"',
+                              'lib[feat]>=1; extra == "full"'],
+            "provides_extra": ["full"]}}]}))
+        conflicts = rs.projected_new_conflicts(report, [], installed=installed)
+        self.assertTrue(any("gone>=" in c for c in conflicts))
+        self.assertFalse(any("gone2" in c for c in conflicts))
+        # extra-gated requirement activates only when the extra is demanded
+        self.assertFalse(any("feat" in c for c in conflicts))
+        conflicts = rs.projected_new_conflicts(report, ["app[full]"],
+                                               installed=installed)
+        self.assertTrue(any("feat" in c for c in conflicts))
+        # missing top-level mandatory requirement is a conflict
+        conflicts = rs.projected_new_conflicts(report, ["nope==1.0"],
+                                               installed=installed)
+        self.assertTrue(any("nope" in c for c in conflicts))
+    def test_optional_conflict_skipped_with_reason_after_mandatory(self):
+        installed = self.state(
+            ("datasets", "5.0.1", ["huggingface-hub<2.0"], []),
+            ("huggingface-hub", "1.33.0", [], []),
+            ("gradio", "6.34.0", [], []))
+        plans = [[], [{"metadata": {"name": "huggingface-hub",
+                                     "version": "2.8.0"}}]]
+        calls = []
+        def run(cmd, check=True):
+            calls.append(cmd)
+            if "check" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, "No broken requirements found.\n", "")
+            if "--report" in cmd:
+                Path(cmd[cmd.index("--report") + 1]).write_text(
+                    json.dumps({"install": plans.pop(0)}))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with patch.object(rs, "protected_snapshot", return_value={}), \
+             patch.object(rs, "installed_metadata", return_value=installed):
+            out = rs.guarded_pip_install(
+                ["gradio==6.34.0", "huggingface-hub==2.8.0"], constraints=[],
+                work_dir=self.root, runner=run, optional=("huggingface-hub",))
+        self.assertEqual(out["skipped_optional"], ["huggingface-hub==2.8.0"])
+        self.assertIn("datasets",
+                      out["optional_skip_reasons"]["huggingface-hub==2.8.0"])
+        installs = [c for c in calls if "install" in c and "--dry-run" not in c]
+        self.assertEqual(len(installs), 1)  # mandatory only
+        self.assertIn("gradio==6.34.0", installs[0])
+    def test_malformed_metadata_and_report_rejected(self):
+        report = self.root / "r.json"
+        for plan in ([{"metadata": {"name": "x", "version": "1.0",
+                                     "requires_dist": "not-a-list"}}],
+                     [{"metadata": {"name": "x", "version": "1.0",
+                                     "requires_dist": ["!!!bad"]}}],
+                     [{"metadata": {"name": "x", "version": "not a version!"}}],
+                     [{"metadata": {"name": "x", "version": "1.0",
+                                     "requires_dist": ['y; bogus_var == "1"']}}]):
+            report.write_text(json.dumps({"install": plan}))
+            with self.assertRaises(RuntimeError, msg=repr(plan)):
+                rs.projected_new_conflicts(report, [], installed={})
+    def test_colab_compatible_pins(self):
+        root = Path(__file__).resolve().parents[1]
+        colab = (root / "constraints-colab.txt").read_text()
+        reqs = (root / "requirements.txt").read_text()
+        ci = (root / "constraints-ci.txt").read_text()
+        for pin in ("huggingface-hub==1.33.0", "transformers==5.24.1",
+                    "numpy==2.4.6", "protobuf==6.33.6"):
+            self.assertIn(pin, colab)
+        for pin in ("huggingface-hub==1.33.0", "numpy==2.4.6",
+                    "protobuf==6.33.6"):
+            self.assertIn(pin, reqs)
+        self.assertIn("numpy==2.4.6", ci)
 
 class RealGitAndLegacyTests(unittest.TestCase):
     """Real local git checkout + sentinel files, not mocks only."""
