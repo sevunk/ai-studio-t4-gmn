@@ -10,16 +10,18 @@ SPEC = {"repository": "https://example.invalid/repo.git", "commit": SHA}
 class FakeGit:
     def __init__(self, head=SHA, dirty="", fail_fetch=False):
         self.head, self.dirty, self.fail_fetch, self.calls = head, dirty, fail_fetch, []
-    def __call__(self, cmd, check=True):
+    def __call__(self, cmd, check=True, text=True):
         self.calls.append(cmd)
         out, rc = "", 0
         if "rev-parse" in cmd: out = self.head + "\n"
-        elif "show" in cmd: out = 'IMG_ARCH_LIST = {"wan"}\n'
+        elif "show" in cmd:
+            out = 'IMG_ARCH_LIST = {"wan"}\r\n'
+            if not text: out = out.encode()
         elif "status" in cmd: out = self.dirty
         elif "fetch" in cmd and self.fail_fetch: rc = 1
         elif "checkout" in cmd:
             Path(cmd[2], "main.py").write_text("x")
-            Path(cmd[2], "loader.py").write_text('IMG_ARCH_LIST = {"wan"}\n')
+            Path(cmd[2], "loader.py").write_bytes(b'IMG_ARCH_LIST = {"wan"}\r\n')
         if check and rc: raise subprocess.CalledProcessError(rc, cmd)
         return subprocess.CompletedProcess(cmd, rc, out, "")
 
@@ -227,6 +229,65 @@ class RealGitAndLegacyTests(unittest.TestCase):
         moss = cn / "moss-image"; moss.mkdir(); (moss / "sentinel.txt").write_text("keep")
         self.assertIn("NOT deleted", rs.legacy_moss_notice(cn))
         self.assertEqual((moss / "sentinel.txt").read_text(), "keep")
+
+class BytePreservationTests(unittest.TestCase):
+    """S1.1: CRLF loader blob must survive git show + patch byte-exact."""
+    def make(self, loader_bytes):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name); src = root / "upstream"; src.mkdir()
+        (src / "__init__.py").write_text("")
+        (src / "loader.py").write_bytes(loader_bytes)
+        def git(*a, cwd=src):
+            subprocess.run(["git", "-C", str(cwd), *a], check=True,
+                           capture_output=True)
+        git("init", "-q"); git("config", "user.email", "t@t")
+        git("config", "user.name", "t"); git("config", "core.autocrlf", "false")
+        git("add", "."); git("commit", "-qm", "init")
+        sha = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        spec = {"repository": str(src), "commit": sha}
+        gguf = root / "custom_nodes" / "ComfyUI_GGUF"
+        gguf.parent.mkdir(parents=True)
+        rs.ensure_managed_checkout(gguf, spec, required_file="__init__.py",
+                                   allowed_dirty=("loader.py",))
+        return root, gguf, spec
+    def test_crlf_and_lf_fresh_patch_rerun_foreign_rejected(self):
+        for eol in (b"\r\n", b"\n"):
+            with self.subTest(eol=eol):
+                upstream = (b"# header" + eol +
+                            b'IMG_ARCH_LIST = {"wan"}' + eol +
+                            b"# tail" + eol)
+                root, gguf, spec = self.make(upstream)
+                self.assertEqual((gguf / "loader.py").read_bytes(), upstream)
+                self.assertTrue(rs.patch_krea2_allowlist(gguf, spec))
+                patched = (gguf / "loader.py").read_bytes()
+                self.assertEqual(patched, upstream.replace(
+                    b"IMG_ARCH_LIST = {", b'IMG_ARCH_LIST = {"krea2", ', 1))
+                self.assertEqual(patched.count(b"\r\n"), upstream.count(b"\r\n"))
+                self.assertFalse(rs.patch_krea2_allowlist(gguf, spec))
+                self.assertEqual((gguf / "loader.py").read_bytes(), patched)
+                foreign = patched + b"# user tweak" + eol
+                (gguf / "loader.py").write_bytes(foreign)
+                with self.assertRaises(RuntimeError):
+                    rs.patch_krea2_allowlist(gguf, spec)
+                self.assertEqual((gguf / "loader.py").read_bytes(), foreign)
+    def test_git_show_failure_rejected_unchanged(self):
+        upstream = b'IMG_ARCH_LIST = {"wan"}\r\n'
+        root, gguf, spec = self.make(upstream)
+        def failing(cmd, check=True, text=True):
+            return subprocess.CompletedProcess(cmd, 1, b"" if not text else "", b"boom")
+        with self.assertRaises(RuntimeError):
+            rs.patch_krea2_allowlist(gguf, spec, runner=failing)
+        self.assertEqual((gguf / "loader.py").read_bytes(), upstream)
+    def test_symlink_crlf_sentinel_untouched(self):
+        upstream = b'IMG_ARCH_LIST = {"wan"}\r\n'
+        root, gguf, spec = self.make(upstream)
+        outside = root / "outside.py"; outside.write_bytes(upstream)
+        (gguf / "loader.py").unlink()
+        (gguf / "loader.py").symlink_to(outside)
+        with self.assertRaises(RuntimeError):
+            rs.patch_krea2_allowlist(gguf, spec)
+        self.assertEqual(outside.read_bytes(), upstream)
 
 if __name__ == "__main__":
     unittest.main()
