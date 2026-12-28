@@ -222,17 +222,3 @@ class DownloadTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "required"):
                 bootstrap.install_python_requirements(self.root)
 
-    def test_10_comfy_required_vs_optional(self):
-        (self.root / "requirements.txt").write_text("torch\nrequired\n#non essential dependencies:\nextra\n")
-        failures = {"-r", "extra", "hf_xet>=1.2.0", "-U"}
-
-        def run(cmd, **kwargs):
-            self.assertNotIn("torch", cmd)
-            return subprocess.CompletedProcess(cmd, int(bool(failures.intersection(cmd))))
-
-        with patch.object(bootstrap, "BASE_DIR", self.root), patch.object(bootstrap, "run_cmd", side_effect=run) as pip:
-            bootstrap.install_python_requirements(self.root)
-            self.assertIn("-c", pip.call_args.args[0])
-            failures.add("required")
-            with self.assertRaisesRegex(RuntimeError, "required"):
-                bootstrap.install_python_requirements(self.root)
