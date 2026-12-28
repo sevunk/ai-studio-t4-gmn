@@ -1,14 +1,37 @@
 """S1 reproducible setup: pinned upstream checkouts + guarded pip installs.
 
-Pure stdlib. Never deletes, hard-resets, or overwrites a foreign/dirty
+Never deletes, hard-resets, or overwrites a foreign/dirty
 checkout; existing installs that are not Studio-managed fail closed.
 """
 from __future__ import annotations
-import functools, importlib.metadata as md, json, re, subprocess, sys
+import importlib.metadata as md, json, re, subprocess, sys
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 PROTECTED = ("torch", "torchvision", "torchaudio", "triton", "xformers")
+
+# The projected dependency gate uses the official packaging library
+# (PEP 440/508) instead of a homemade parser, so its semantics match
+# pip check. It is verified before the gate runs and never installed
+# silently: if it is unavailable the gate fails closed.
+try:
+    from packaging.markers import Marker as _Marker
+    from packaging.requirements import Requirement as _Requirement
+    from packaging.specifiers import SpecifierSet as _SpecifierSet
+    from packaging.utils import canonicalize_name as _canonicalize_name
+    from packaging.version import Version as _Version
+    _PACKAGING_ERROR = None
+except Exception as _exc:  # pragma: no cover - exercised via patching
+    _Marker = _Requirement = _SpecifierSet = _canonicalize_name = _Version = None
+    _PACKAGING_ERROR = _exc
+
+def _require_packaging():
+    if _PACKAGING_ERROR is not None:
+        raise RuntimeError(
+            "The 'packaging' library is required for the projected "
+            f"dependency gate but is not available ({_PACKAGING_ERROR}); "
+            "refusing to install and not installing it silently. "
+            "Install packaging in this runtime yourself and re-run setup.")
 Runner = Callable[..., subprocess.CompletedProcess]
 
 def _run(cmd, runner=None, check=True, binary=False):
@@ -179,7 +202,10 @@ def legacy_moss_notice(custom_nodes_dir: Path):
                 "it conflicts.")
     return None
 
-def _norm(name): return re.sub(r"[-_.]+", "-", name).lower()
+def _norm(name):
+    if _canonicalize_name is not None:
+        return _canonicalize_name(name)
+    return re.sub(r"[-_.]+", "-", name).lower()  # pre-gate fallback only
 
 def protected_snapshot() -> dict:
     snap = {}
@@ -234,200 +260,36 @@ def pip_check(runner=None) -> set:
 # a preinstalled package (datasets/numba/ydf in S2) aborts pre-install
 # instead of failing the final pip check after the fact.
 
-def _version_key(v):
-    if not isinstance(v, str) or not v.strip():
-        raise ValueError(f"malformed version {v!r}")
-    s = v.strip().lower().split("+", 1)[0]
-    m = re.fullmatch(r"(?:(\d+)!)?(\d+(?:\.\d+)*)"
-                     r"(?:[-_.]?(a|alpha|b|beta|c|rc|pre|preview)[-_.]?(\d*))?"
-                     r"(?:[-_.]?post[-_.]?(\d*))?(?:[-_.]?dev[-_.]?(\d*))?", s)
-    if not m:
-        raise ValueError(f"malformed version {v!r}")
-    epoch, release, pre, pre_n, post, dev = m.groups()
-    rel = tuple(int(x) for x in release.split("."))
-    while rel and rel[-1] == 0:
-        rel = rel[:-1]
-    pre_rank = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "c": 2, "rc": 2,
-                "pre": 2, "preview": 2}
-    if pre is None and post is None and dev is not None:
-        phase = (0, 0)          # 1.0.devN sorts before any prerelease
-    elif pre is not None:
-        phase = (1, pre_rank[pre])
-    elif post is None:
-        phase = (2, 0)          # final
-    else:
-        phase = (3, 0)          # post
-    return (int(epoch or 0), rel, phase, int(pre_n or 0),
-            int(post or 0) if post is not None else -1,
-            0 if dev is not None else 1, int(dev or 0))
-
-def _spec_ok(version, spec):
-    """Evaluate one PEP 440 specifier clause; malformed raises ValueError."""
-    m = re.fullmatch(r"(===|==|!=|<=|>=|~=|<|>)\s*([^\s,;]+)", spec.strip())
-    if not m:
-        raise ValueError(f"malformed specifier {spec!r}")
-    op, want = m.groups()
-    if op == "===":
-        return version.lower() == want.lower()
-    if want.endswith(".*"):
-        if op not in ("==", "!="):
-            raise ValueError(f"malformed specifier {spec!r}")
-        prefix = want[:-2].lower().split(".")
-        got = version.lower().split("+", 1)[0].split(".")[:len(prefix)]
-        # strip prerelease suffixes from the compared release segments
-        got = [re.match(r"\d+", g).group(0) if re.match(r"\d+", g) else g
-               for g in got]
-        hit = got == prefix
-        return hit if op == "==" else not hit
-    kv, kw = _version_key(version), _version_key(want)
-    if op == "==":
-        # local version ignored unless the specifier carries one
-        if "+" in want:
-            return version.lower() == want.lower()
-        return kv == kw
-    if op == "!=":
-        return kv != kw
-    if op == "<":
-        return kv < kw
-    if op == "<=":
-        return kv <= kw
-    if op == ">":
-        return kv > kw
-    if op == ">=":
-        return kv >= kw
-    # ~= compatible release: >= want, == prefix of want minus last segment
-    if kv < kw:
-        return False
-    rel = want.lower().split("+", 1)[0]
-    rel = re.match(r"(?:\d+!)?(\d+(?:\.\d+)*)", rel).group(1).split(".")
-    if len(rel) < 2:
-        raise ValueError(f"malformed specifier {spec!r}")
-    return _spec_ok(version, "==" + ".".join(rel[:-1]) + ".*")
-
-def _marker_env(extra=""):
-    import platform
-    return {
-        "os_name": __import__("os").name, "sys_platform": sys.platform,
-        "platform_system": platform.system(),
-        "platform_release": platform.release(),
-        "platform_version": platform.version(),
-        "platform_machine": platform.machine(),
-        "platform_python_implementation": platform.python_implementation(),
-        "python_version": ".".join(map(str, sys.version_info[:2])),
-        "python_full_version": ".".join(map(str, sys.version_info[:3])),
-        "implementation_name": sys.implementation.name,
-        "implementation_version": ".".join(map(str, sys.version_info[:3])),
-        "extra": extra,
-    }
-
-_VERSION_MARKERS = {"python_version", "python_full_version",
-                    "implementation_version"}
-
-@functools.lru_cache(maxsize=None)
-def _marker_ok(marker, extra=""):
-    """Evaluate an environment marker; malformed raises ValueError."""
-    if marker is None or not str(marker).strip():
-        return True
-    env = _marker_env(extra)
-    tokens = re.findall(r'"[^"]*"|\'[^\']*\'|\(|\)|===|==|!=|<=|>=|<|>'
-                        r'|[A-Za-z_][A-Za-z0-9_.]*', str(marker))
-    if "".join(tokens).replace(" ", "") != re.sub(r"\s+", "", str(marker)):
-        raise ValueError(f"malformed marker {marker!r}")
-    pos = [0]
-    def peek():
-        return tokens[pos[0]] if pos[0] < len(tokens) else None
-    def take():
-        t = peek(); pos[0] += 1; return t
-    def operand():
-        t = take()
-        if t is None:
-            raise ValueError(f"malformed marker {marker!r}")
-        if t[:1] in "\"'":
-            return ("str", t[1:-1])
-        if t in env:
-            return ("var", t)
-        raise ValueError(f"unknown marker variable {t!r}")
-    def compare():
-        if peek() == "(":
-            take(); val = parse_or()
-            if take() != ")":
-                raise ValueError(f"malformed marker {marker!r}")
-            return val
-        left = operand()
-        op = take()
-        if op == "not":
-            if take() != "in":
-                raise ValueError(f"malformed marker {marker!r}")
-            op = "not in"
-        if op not in ("==", "!=", "<", "<=", ">", ">=", "===", "in", "not in"):
-            raise ValueError(f"malformed marker {marker!r}")
-        right = operand()
-        lv = env[left[1]] if left[0] == "var" else left[1]
-        rv = env[right[1]] if right[0] == "var" else right[1]
-        var = left[1] if left[0] == "var" else right[1] if right[0] == "var" else None
-        if op in ("in", "not in"):
-            hit = lv in rv
-            return hit if op == "in" else not hit
-        if var in _VERSION_MARKERS and op != "===":
-            return _spec_ok(lv, op + rv)
-        if op == "===":
-            return lv == rv
-        if op == "==" and rv.endswith(".*"):
-            return _spec_ok(lv, "==" + rv)
-        return {"==": lv == rv, "!=": lv != rv, "<": lv < rv,
-                "<=": lv <= rv, ">": lv > rv, ">=": lv >= rv}[op]
-    def parse_and():
-        val = compare()
-        while peek() == "and":
-            take(); val = compare() and val
-        return val
-    def parse_or():
-        val = parse_and()
-        while peek() == "or":
-            take(); val = parse_and() or val
-        return val
-    # 'not' prefix on a parenthesised/comparison expression
-    def parse_top():
-        if peek() == "not":
-            take(); return not parse_top()
-        return parse_or()
-    val = parse_top()
-    if pos[0] != len(tokens):
-        raise ValueError(f"malformed marker {marker!r}")
-    return val
-
-@functools.lru_cache(maxsize=None)
 def _parse_requirement(text):
-    """(name, extras, spec_text, marker); malformed raises ValueError."""
+    """packaging Requirement; malformed raises ValueError (fail closed)."""
+    _require_packaging()
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f"malformed requirement {text!r}")
-    head, _, marker = text.partition(";")
-    m = re.fullmatch(r"\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)"
-                     r"\s*(?:\[([^\]]*)\])?\s*(@.*|\([^;]*\)|(?:[<>=!~][^;]*)?)\s*", head)
-    if not m:
-        raise ValueError(f"malformed requirement {text!r}")
-    name, extras, rest = m.groups()
-    extras = tuple(sorted({_norm(e.strip()) for e in (extras or "").split(",")
-                           if e.strip()}))
-    if extras and any(not re.fullmatch(r"[a-z0-9-]+", e) for e in extras):
-        raise ValueError(f"malformed extras in {text!r}")
-    rest = rest.strip()
-    if rest.startswith("(") and rest.endswith(")"):
-        rest = rest[1:-1].strip()  # legacy parenthesised specifier
-    if rest.startswith("@"):
-        spec = ""  # direct reference: presence/version from the plan itself
-    else:
-        spec = rest
-        for clause in [c for c in spec.split(",") if c.strip()]:
-            _spec_ok("0", clause)  # validate syntax (result ignored)
-    if marker.strip():
-        _marker_ok(marker)  # validate syntax
-    return _norm(name), extras, spec, marker.strip()
+    try:
+        return _Requirement(text.strip())
+    except Exception as exc:
+        raise ValueError(f"malformed requirement {text!r}: {exc}") from exc
+
+def _marker_active(marker, extra=""):
+    """Marker evaluation with pip-check semantics (default environment,
+    extra context only for explicitly demanded extras)."""
+    if marker is None:
+        return True
+    try:
+        return marker.evaluate({"extra": extra})
+    except Exception as exc:
+        raise ValueError(f"malformed marker {marker}: {exc}") from exc
 
 def _meta_entry(name, version, requires, extras):
+    _require_packaging()
     if not isinstance(name, str) or not name.strip():
         raise ValueError("metadata entry missing name")
-    _version_key(version)  # malformed version raises
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError(f"malformed version {version!r}")
+    try:
+        _Version(version)
+    except Exception as exc:
+        raise ValueError(f"malformed version {version!r}: {exc}") from exc
     if requires is None:
         requires = []
     if not isinstance(requires, (list, tuple)) or \
@@ -463,12 +325,20 @@ def installed_metadata() -> dict:
 def _conflicts(state, top_requirements=()):
     """Active-requirement conflicts in a (projected) state.
 
-    Identity is (requirer, target, spec, extras) so a pre-existing
-    conflict (e.g. ipython -> jedi) is not re-reported as new when an
-    unrelated pin changes. Requested extras are only those explicitly
-    demanded by the top-level requirements or by active requirements in
-    the graph (fixpoint); installed extras are never invented.
+    Returns {identity: (state_signature, message)}. Identity is
+    (requirer, target, specifier, extras, marker, url); the signature
+    captures the target state relevant to the conflict (missing,
+    version for spec conflicts, provided extras for extra conflicts),
+    so a pre-existing conflict is exempt only while its state is
+    unchanged -- the same identity breaking differently (e.g. hub
+    2.8 -> 2.9 against datasets<2.0) is reported as new. Specifier and
+    marker evaluation use packaging, matching pip check (including
+    prereleases=True for installed versions). Requested extras are only
+    those explicitly demanded by the top-level requirements or by
+    active requirements in the graph (fixpoint); installed extras are
+    never invented.
     """
+    _require_packaging()
     requested = {}
     def note(name, extras):
         cur = requested.setdefault(name, set())
@@ -476,40 +346,51 @@ def _conflicts(state, top_requirements=()):
         cur |= set(extras)
         return bool(new)
     parsed_top = [_parse_requirement(r) for r in top_requirements]
-    for name, extras, _spec, _marker in parsed_top:
-        note(name, extras)
+    for req in parsed_top:
+        note(_norm(req.name), {_norm(e) for e in req.extras})
     found = {}
     def check(requirer, text, extra_ctx):
-        name, extras, spec, marker = _parse_requirement(text)
-        if not _marker_ok(marker, extra_ctx):
+        req = _parse_requirement(text)
+        if not _marker_active(req.marker, extra_ctx):
             return False
+        name = _norm(req.name)
+        extras = tuple(sorted({_norm(e) for e in req.extras}))
         changed = note(name, extras)
         target = state.get(name)
-        key = (requirer, name, spec, extras)
+        key = (requirer, name, str(req.specifier), extras,
+               str(req.marker) if req.marker else "", req.url or "")
         if target is None:
-            found[key] = f"{requirer} requires {text.strip()} but it is not installed"
-        elif spec and not all(_spec_ok(target["version"], c)
-                              for c in spec.split(",") if c.strip()):
-            found[key] = (f"{requirer} requires {text.strip()} but "
-                          f"{name}=={target['version']} is projected")
-        elif extras and not set(extras) <= target["extras"]:
-            found[key] = (f"{requirer} requires {text.strip()} but {name} "
-                          f"does not provide extra(s) "
-                          f"{sorted(set(extras) - target['extras'])}")
+            found[key] = (("missing",),
+                          f"{requirer} requires {text.strip()} but it is not installed")
+        else:
+            # Direct references (req.url) carry no specifier: presence
+            # is what the plan itself proves, as in pip check. The
+            # signature captures only the state relevant to this
+            # conflict kind, so an identical extra-missing conflict
+            # across a version bump stays pre-existing, while a spec
+            # conflict at a different version counts as changed.
+            if str(req.specifier) and not _SpecifierSet(
+                    str(req.specifier)).contains(
+                        _Version(target["version"]), prereleases=True):
+                found[key] = (("version", target["version"]),
+                              f"{requirer} requires {text.strip()} but "
+                              f"{name}=={target['version']} is projected")
+            elif extras and not set(extras) <= target["extras"]:
+                found[key] = (("extras", tuple(sorted(target["extras"]))),
+                              f"{requirer} requires {text.strip()} but {name} "
+                              f"does not provide extra(s) "
+                              f"{sorted(set(extras) - target['extras'])}")
         return changed
-    for name, extras, spec, marker in parsed_top:
-        text = name + (f"[{','.join(extras)}]" if extras else "") + spec
-        if marker:
-            text += f"; {marker}"
-        check("<studio>", text, "")
+    for req in parsed_top:
+        check("<studio>", str(req), "")
     # Fixpoint: extras demanded by active requirements activate that
     # package's extra-gated requirements in turn.
     for _ in range(len(state) + 2):
         changed = False
         for entry in state.values():
             for extra_ctx in [""] + sorted(requested.get(entry["name"], ())):
-                for req in entry["requires"]:
-                    if check(entry["name"], req, extra_ctx):
+                for req_text in entry["requires"]:
+                    if check(entry["name"], req_text, extra_ctx):
                         changed = True
         if not changed:
             break
@@ -519,9 +400,10 @@ def projected_new_conflicts(report_path: Path, top_requirements=(),
                             installed=None) -> list:
     """New conflicts a dry-run plan would introduce, before installing.
 
-    Malformed report/metadata raises (fail closed); pre-existing
-    conflicts are excluded by identity.
+    Malformed report/metadata raises (fail closed); a pre-existing
+    conflict is excluded only while its state is unchanged.
     """
+    _require_packaging()
     if not report_path.is_file():
         raise RuntimeError(f"pip dry-run report missing: {report_path}; refusing to install")
     try:
@@ -532,7 +414,7 @@ def projected_new_conflicts(report_path: Path, top_requirements=(),
         raise RuntimeError("pip dry-run report malformed: expected object with 'install' list; refusing to install")
     try:
         base = installed if installed is not None else installed_metadata()
-        baseline = _conflicts(base)
+        baseline = _conflicts(base, top_requirements)
         projected = {k: dict(v, requires=list(v["requires"]),
                              extras=set(v["extras"])) for k, v in base.items()}
         for item in data["install"]:
@@ -547,7 +429,14 @@ def projected_new_conflicts(report_path: Path, top_requirements=(),
     except ValueError as exc:
         raise RuntimeError(f"Malformed dependency metadata/report: {exc}; "
                            "refusing to install") from exc
-    return sorted(after[k] for k in after if k not in baseline)
+    # Exempt a pre-existing conflict only if its state signature is
+    # unchanged; same identity in a changed state counts as new.
+    # Top-level (<studio>) requirements are never exempt: mandatory
+    # completeness means a missing/wrong mandatory package aborts even
+    # if it was already broken before the plan.
+    return sorted(msg for k, (sig, msg) in after.items()
+                  if k[0] == "<studio>"
+                  or baseline.get(k, (None,))[0] != sig)
 
 def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
                         work_dir: Path, runner=None, optional=(), mandatory=()) -> dict:
@@ -560,12 +449,17 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
     failures are recorded, never silently substituted. Any protected
     install/reinstall in a plan aborts before installation.
     """
+    _require_packaging()
     reqs = list(requirements)
     # Mandatory wins: a Studio direct dependency that also appears in an
     # upstream "non essential" section (kornia, spandrel) is never
     # downgraded to optional/skippable by name matching.
     optional_names = {_norm(o) for o in optional} - {_norm(m) for m in mandatory}
-    def req_name(r): return _norm(re.split(r"[<>=!~ \[]", r)[0])
+    def req_name(r):
+        try:
+            return _norm(_parse_requirement(r).name)
+        except ValueError as exc:
+            raise RuntimeError(str(exc) + "; refusing to install") from exc
     mandatory = [r for r in reqs if req_name(r) not in optional_names]
     optional_reqs = [r for r in reqs if req_name(r) in optional_names]
     snapshot = protected_snapshot()
@@ -579,7 +473,7 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
         for c in all_c: base += ["-c", c]
         return base
 
-    def validate(items):
+    def validate(items, top_requirements):
         """(ok, reason). Protected/malformed raise; resolution failure and
         projected new conflicts return a reason (mandatory aborts on it,
         optional skips with it recorded). Installed metadata is read
@@ -594,7 +488,7 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
         if bad:
             raise RuntimeError("pip plan would install/reinstall protected CUDA runtime: "
                                + "; ".join(bad) + ". Aborting; nothing installed.")
-        conflicts = projected_new_conflicts(report, items)
+        conflicts = projected_new_conflicts(report, top_requirements)
         if conflicts:
             return False, "projected new conflicts: " + "; ".join(conflicts)
         return True, ""
@@ -604,7 +498,7 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
         return res.returncode == 0
 
     if mandatory:
-        ok, reason = validate(mandatory)
+        ok, reason = validate(mandatory, mandatory)
         if not ok:
             raise RuntimeError(
                 f"Mandatory dependency gate failed ({reason}); nothing "
@@ -615,7 +509,9 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
                                + ", ".join(mandatory))
     skip_reasons = {}
     for req in optional_reqs:
-        ok, reason = validate([req])  # re-dry-run vs post-mandatory state
+        # Re-dry-run vs post-mandatory state, and mandatory
+        # requirements must stay fulfilled after the optional plan.
+        ok, reason = validate([req], mandatory + [req])
         if ok and install([req]):
             continue
         if ok:

@@ -49,6 +49,13 @@ installed metadata and every active (marker-aware) requirement is
 evaluated; a mandatory plan that would introduce a new conflict aborts
 before anything installs, an optional package that would conflict is
 skipped with the reason recorded after a fresh dry-run against the
-post-mandatory state, and malformed metadata/reports fail closed.
-Pre-existing conflicts (e.g. ipython -> jedi on Colab) are reported
-separately and never attributed to the plan.
+post-mandatory state (with mandatory requirements re-validated, so an
+optional plan cannot break them), and malformed metadata/reports fail
+closed. Requirement, version, specifier, and marker evaluation use the
+official `packaging` library (PEP 440/508), matching `pip check`
+semantics; `packaging` is verified before the gate runs and is never
+installed silently -- if it is unavailable the gate fails closed with a
+clear message. Pre-existing conflicts (e.g. ipython -> jedi on Colab)
+are reported separately and never attributed to the plan, but only
+while their state is unchanged: the same conflict breaking differently
+after the plan counts as new.
