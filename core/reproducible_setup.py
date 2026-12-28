@@ -346,8 +346,9 @@ def _conflicts(state, top_requirements=()):
         cur |= set(extras)
         return bool(new)
     parsed_top = [_parse_requirement(r) for r in top_requirements]
-    for req in parsed_top:
-        note(_norm(req.name), {_norm(e) for e in req.extras})
+    # Top extras are noted only inside check(), after the marker
+    # check: pre-noting them here would activate extra-gated
+    # requirements for a top requirement whose marker is false.
     found = {}
     def check(requirer, text, extra_ctx):
         req = _parse_requirement(text)
@@ -414,7 +415,10 @@ def projected_new_conflicts(report_path: Path, top_requirements=(),
         raise RuntimeError("pip dry-run report malformed: expected object with 'install' list; refusing to install")
     try:
         base = installed if installed is not None else installed_metadata()
-        baseline = _conflicts(base, top_requirements)
+        # Baseline is the installed graph alone, without top
+        # requirements: a conflict that only appears because the top
+        # set demands an extra is new, not pre-existing.
+        baseline = _conflicts(base)
         projected = {k: dict(v, requires=list(v["requires"]),
                              extras=set(v["extras"])) for k, v in base.items()}
         for item in data["install"]:

@@ -372,6 +372,25 @@ class PackagingGateTests(unittest.TestCase):
         self.assertTrue(any("feat" in c for c in out), out)
         # Even with the extra demanded, a false environment marker wins.
         self.assertFalse(any("gone3" in c for c in out), out)
+    def test_top_extra_with_false_marker_stays_inactive(self):
+        # Gemini reproduction: extras from a top requirement whose
+        # marker is false must not be noted before the marker check,
+        # or they spuriously activate extra-gated requirements.
+        installed = self.state(
+            ("app", "1.0", ['gone; extra == "full"'], ["full"]))
+        self.assertEqual(self.conflicts(
+            installed, [], top=['app[full]; python_version < "2.0"']), [])
+    def test_baseline_excludes_top_requirements(self):
+        # Gemini reproduction: baseline is the installed graph alone.
+        # Demanding an extra at top level that pulls a broken
+        # dependency is a new conflict, not pre-existing, even though
+        # nothing in the plan changes.
+        installed = self.state(
+            ("app", "1.0", ['gone; extra == "full"'], ["full"]))
+        out = self.conflicts(installed, [], top=["app[full]"])
+        self.assertTrue(any("gone" in c for c in out), out)
+        # Without the top demand the same state is clean.
+        self.assertEqual(self.conflicts(installed, []), [])
     def test_prerelease_installed_matches_pip_check(self):
         installed = self.state(("app", "1.0", ["lib>=1.0"], []),
                                ("lib", "0.9", [], []))
