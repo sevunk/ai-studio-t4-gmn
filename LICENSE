@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Scope: this license covers only the original code and documentation of
-Colab T4 Diffusion in this repository. It does not cover third-party
-software, model weights, LoRAs, quantized or repackaged weight files, or
-other assets downloaded or used by the studio; those remain under their own
-licenses. See THIRD_PARTY_NOTICES.md.
