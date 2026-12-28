@@ -197,8 +197,29 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(self.dl.download_spec(self.spec).read_bytes(), b"complete")
 
     def test_10_pip_failure(self):
-        with patch.object(bootstrap, "run_cmd", return_value=subprocess.CompletedProcess([], 1)):
+        (self.root / "requirements.txt").write_text("torch\n")
+        with patch("core.reproducible_setup.guarded_pip_install",
+                   side_effect=RuntimeError("Required dependency install failed: gradio==6.34.0")):
             with self.assertRaisesRegex(RuntimeError, "gradio"):
+                bootstrap.install_python_requirements(self.root)
+
+    def test_10_comfy_required_vs_optional(self):
+        (self.root / "requirements.txt").write_text("torch\nrequired\n#non essential dependencies:\nextra\n")
+        captured = {}
+        def fake(reqs, **kwargs):
+            captured["reqs"] = list(reqs); captured.update(kwargs)
+            return {"skipped_optional": [], "preexisting_conflicts": []}
+        with patch.object(bootstrap, "BASE_DIR", self.root), \
+                patch("core.reproducible_setup.guarded_pip_install", side_effect=fake), \
+                patch.object(bootstrap, "run_cmd", return_value=subprocess.CompletedProcess([], 0)):
+            bootstrap.install_python_requirements(self.root)
+        self.assertNotIn("torch", captured["reqs"])
+        self.assertIn("required", captured["reqs"])
+        self.assertIn("extra", captured["optional"])
+        self.assertTrue(any("constraints-colab" in str(c) for c in captured["constraints"]))
+        with patch("core.reproducible_setup.guarded_pip_install",
+                   side_effect=RuntimeError("Required dependency install failed: required")):
+            with self.assertRaisesRegex(RuntimeError, "required"):
                 bootstrap.install_python_requirements(self.root)
 
     def test_10_comfy_required_vs_optional(self):
