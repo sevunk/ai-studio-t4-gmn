@@ -40,7 +40,7 @@ jobs:
             "pyyaml>=6.0.0" \
             "psutil>=5.9.0"
           echo "Installed versions:"
-          python -m pip list --format=freeze | grep -iE "gradio==|websocket-client==|requests==|imageio==|imageio-ffmpeg==|pillow==|numpy==|pyyaml==|psutil=="
+          python -m pip list --format=freeze | grep -iE "^(gradio|websocket-client|requests|imageio|imageio-ffmpeg|pillow|numpy|pyyaml|psutil)=="
           python -m pip check
 
       - name: Compile Python modules
