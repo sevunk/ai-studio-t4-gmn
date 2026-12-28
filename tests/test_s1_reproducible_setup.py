@@ -161,7 +161,7 @@ class PipTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         m = rs.load_manifest(root)
         self.assertEqual(m["comfyui"]["commit"], "3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed")
-        self.assertEqual(m["comfyui_gguf"]["status"], "candidate-gpu-untested")
+        self.assertEqual(m["comfyui_gguf"]["status"], "proven")
         self.assertEqual(m["packages"]["comfy-kitchen"]["version"], "0.2.45")
 
 

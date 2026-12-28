@@ -85,8 +85,7 @@ The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Fa
 Upstream checkouts and dependency pins are recorded in
 [config/upstream_manifest.json](config/upstream_manifest.json) and
 [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md): ComfyUI 0.50.0 at a
-benchmark-proven commit, a GPU-untested ComfyUI-GGUF candidate pending S2
-smoke, and comfy-kitchen 0.2.45. Setup fails closed on foreign/dirty
+benchmark-proven commit, a ComfyUI-GGUF revision proven in the S2 T4 smoke, and comfy-kitchen 0.2.45. Setup fails closed on foreign/dirty
 checkouts and audits a pip dry-run report so the Colab CUDA runtime is never
 silently replaced.
 
@@ -127,7 +126,9 @@ The following results were reported for the workspace redesign at commit [`0a3e7
 
 The MOSS-Image updates in [PR #9](https://github.com/sevunk/colab-t4-diffusion/pull/9), commit [`c69e857`](https://github.com/sevunk/colab-t4-diffusion/commit/c69e8576fc20511fd18f8b049a7235c4394b2a7d), report 94 tests and 102 subtests passed in the cloud environment, including Chromium. CPU daemon startup verified that switching between MOSS and other engines applies the requested VAE precision flags; this does not establish GPU decode precision or visual quality on every render.
 
-The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Full GPU inference, peak VRAM measurements, controlled VAE/scheduler A/B comparisons, real checkpoint downloads and full Wan video generation have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
+Native Tesla T4 smoke (S2, 2026-12-29): all six engines — Anima, MOSS, Krea 2, Qwen-Image 2.1, Z-Image and Wan 2.1 — plus the standalone upscaler passed production-bootstrap smoke renders (768×768 Turbo images; Wan 640×368, 17 frames at 16 FPS), including the opt-in P2A and P3B paths on their own tests (both remain opt-in, defaults unchanged). This verifies the tested presets/resolutions only, not every preset or resolution. Evidence: [docs/benchmark-evidence/2026-12-29-s2-smoke/](docs/benchmark-evidence/2026-12-29-s2-smoke/README.md).
+
+The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Controlled VAE/scheduler A/B comparisons and every preset/resolution combination have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
 
 See [tests/](tests/) for the regression and opt-in browser suites.
 

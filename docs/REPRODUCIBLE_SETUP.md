@@ -5,7 +5,7 @@ Source of truth: `config/upstream_manifest.json`.
 | Component | Pin | Evidence |
 | :--- | :--- | :--- |
 | ComfyUI | 0.50.0 @ `3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed` | Proven in the 2026-12-27 T4 P1/P2/P3 benchmarks. This is post-tag master (v0.50.0 tag is `908b255d`); `__version__` is still 0.50.0. |
-| ComfyUI-GGUF | `6ea2651e7df66d7585f6ffee804b20e92fb38b8a` | No GGUF SHA was recorded in benchmark evidence. Candidate audited statically (Wan upstream; Krea2 via the local allowlist patch). **GPU-untested** — S2 T4 smoke required before calling it compatible. |
+| ComfyUI-GGUF | `6ea2651e7df66d7585f6ffee804b20e92fb38b8a` | No GGUF SHA was recorded in benchmark evidence. Candidate audited statically (Wan upstream; Krea2 via the local allowlist patch). **Proven** in S2 native T4 smoke (Krea2 G2 + Wan G5, 2026-12-29); see docs/benchmark-evidence/2026-12-29-s2-smoke/. |
 | comfy-kitchen | 0.2.45 | T4-proven; no unbounded upgrade. |
 
 Fresh installs fetch the exact SHA, verify HEAD, and record a Studio-managed
