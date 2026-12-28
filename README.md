@@ -1,6 +1,6 @@
-# AI Studio T4
+# Colab T4 Diffusion
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sevunk/colab-t4-diffusion/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb)
 
 A Gradio workspace for image generation, multi-image editing, image-to-video and upscaling, backed by headless ComfyUI. Designed for Google Colab with a Tesla T4 GPU, with on-demand model downloads and configurable memory profiles.
 
@@ -14,7 +14,7 @@ A Gradio workspace for image generation, multi-image editing, image-to-video and
 
 ## Quick start on Colab
 
-1. Open the [launcher notebook](https://colab.research.google.com/github/sevunk/ai-studio-t4-gmn/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb) and select a T4 GPU under **Runtime > Change runtime type**.
+1. Open the [launcher notebook](https://colab.research.google.com/github/sevunk/colab-t4-diffusion/blob/main/notebooks/AI_Studio_Colab_Launcher.ipynb) and select a T4 GPU under **Runtime > Change runtime type**.
 2. Run **Cell 1: Setup & Base Models**. Select one or two engines to start. Choose **Full Bundle** for the default weights or **TE & VAE Only** if you plan to supply a compatible custom UNet.
 3. Optionally run **Cell 2: Custom Models (UNet & LoRA)** to download your own weights. Keep access tokens in Colab Secrets if required.
 4. Run **Cell 3: Launch Studio** and open the Gradio link printed in the notebook.
@@ -89,15 +89,41 @@ The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Fa
 
 ## Validation
 
-The following results were reported for the workspace redesign at commit [`0a3e7ac`](https://github.com/sevunk/ai-studio-t4-gmn/commit/0a3e7ac9661d5862c051cc380f21d1b1acc4ae6d), integrated in [PR #7](https://github.com/sevunk/ai-studio-t4-gmn/pull/7).
+The following results were reported for the workspace redesign at commit [`0a3e7ac`](https://github.com/sevunk/colab-t4-diffusion/commit/0a3e7ac9661d5862c051cc380f21d1b1acc4ae6d), integrated in [PR #7](https://github.com/sevunk/colab-t4-diffusion/pull/7).
 
 | Environment | Reported result |
 | :--- | :--- |
 | Cloud, Python 3.12.14 / Gradio 6.34.0 / Chromium | 82 tests and 72 subtests passed, including browser tests at three screen sizes |
 | Colab T4 | 80 tests and 69 subtests passed; two browser tests skipped because Chromium was unavailable |
 
-The MOSS-Image updates in [PR #9](https://github.com/sevunk/ai-studio-t4-gmn/pull/9), commit [`c69e857`](https://github.com/sevunk/ai-studio-t4-gmn/commit/c69e8576fc20511fd18f8b049a7235c4394b2a7d), report 94 tests and 102 subtests passed in the cloud environment, including Chromium. CPU daemon startup verified that switching between MOSS and other engines applies the requested VAE precision flags; this does not establish GPU decode precision or visual quality on every render.
+The MOSS-Image updates in [PR #9](https://github.com/sevunk/colab-t4-diffusion/pull/9), commit [`c69e857`](https://github.com/sevunk/colab-t4-diffusion/commit/c69e8576fc20511fd18f8b049a7235c4394b2a7d), report 94 tests and 102 subtests passed in the cloud environment, including Chromium. CPU daemon startup verified that switching between MOSS and other engines applies the requested VAE precision flags; this does not establish GPU decode precision or visual quality on every render.
 
 The tests cover UI interactions, model workflow construction, history management, backend queueing and cancellation with simulated inference. Full GPU inference, peak VRAM measurements, controlled VAE/scheduler A/B comparisons, real checkpoint downloads and full Wan video generation have not been independently verified across all supported engines. Gradio 4 and 5 compatibility has not been tested for the redesign.
 
 See [tests/](tests/) for the regression and opt-in browser suites.
+
+## Credits and sources
+
+This studio is a workspace and launcher built around models and software created by others. The models below are **not** created by this project, and each remains under its own license. Several engines carry non-commercial terms or a revenue threshold, so check the official license before any commercial use. Quantized or repackaged weight files downloaded by the catalogue (for example the Comfy-Org, byteshape, city96, nif0 and lodestones files) are community conversions/repacks, not official releases by the model creators.
+
+| Model | Creator | Official source | License |
+| :--- | :--- | :--- | :--- |
+| Krea 2 Turbo | Krea AI | [github.com/krea-ai/krea-2](https://github.com/krea-ai/krea-2) | Krea 2 Community License — free commercial use only below US$1M annual revenue; above that an enterprise license is required |
+| MOSS-Image-SFT | OpenMOSS Team | [huggingface.co/OpenMOSS-Team/MOSS-Image-SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | Apache-2.0 (its FLUX.2 VAE is by Black Forest Labs; text encoder by Qwen) |
+| Anima | CircleStone Labs with Comfy Org | [huggingface.co/circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) | CircleStone Non-Commercial License plus NVIDIA Open Model License — weights non-commercial; paid hosting needs a separate license |
+| Qwen-Image 2.1 Turbo | Alibaba Qwen | [huggingface.co/Qwen](https://huggingface.co/Qwen) | Qwen Research License — non-commercial (unlike the older Apache-2.0 Qwen-Image) |
+| Z-Image-Turbo | Tongyi-MAI, Alibaba | [huggingface.co/Tongyi-MAI/Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | Apache-2.0 |
+| Wan 2.1 I2V | Wan-AI, Alibaba | [github.com/Wan-Video/Wan2.1](https://github.com/Wan-Video/Wan2.1) | Apache-2.0 (LightX2V step-distill LoRA also Apache-2.0) |
+
+### Upscaler weights
+
+| Weights | Creator | License |
+| :--- | :--- | :--- |
+| UltraSharp, UltraSharpV2, AnimeSharp | [Kim2091](https://huggingface.co/Kim2091) | CC BY-NC-SA 4.0 — non-commercial, attribution required, share-alike |
+| RealESRGAN anime | Xintao Wang et al., [github.com/xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | BSD-3-Clause |
+
+### Software
+
+- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) by Comfy Org (GPL-3.0) — the headless inference backend this studio drives; it is not part of this project's code.
+- [Gradio](https://github.com/gradio-app/gradio) (Apache-2.0) — the workspace UI framework.
+- [Spandrel](https://github.com/chaiNNer-org/spandrel) (MIT) — tiled upscaler model loading.
