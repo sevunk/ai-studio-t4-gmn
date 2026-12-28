@@ -51,6 +51,10 @@ def ensure_managed_checkout(path: Path, spec: dict, *, required_file: str,
     clean Studio-managed checkout at the exact SHA is reused."""
     sha, repo = spec["commit"], spec["repository"]
     marker = _marker(path)
+    if path.is_symlink() or marker.is_symlink():
+        raise RuntimeError(
+            f"Refusing symlinked managed checkout/marker {path}; "
+            "replace it with a real directory yourself. Nothing was touched.")
     recovery = (f"Recovery: move {path} aside yourself (nothing was deleted or "
                 f"overwritten) and re-run setup, or point the Studio at an empty folder.")
     if path.exists() and (not path.is_dir() or any(path.iterdir())):
@@ -63,6 +67,10 @@ def ensure_managed_checkout(path: Path, spec: dict, *, required_file: str,
                 owned = False
         if not owned:
             raise RuntimeError(f"{path} exists but is not a Studio-managed checkout of {repo}@{sha}. {recovery}")
+        if (path / required_file).is_symlink() or any((path / d).is_symlink() for d in allowed_dirty):
+            raise RuntimeError(
+                f"Managed checkout {path} contains a symlinked required/patched file; "
+                f"refusing to follow it. {recovery}")
         if not (path / required_file).is_file():
             raise RuntimeError(f"Managed checkout {path} is incomplete (missing {required_file}). {recovery}")
         head = _head(path, runner)
@@ -104,12 +112,16 @@ def patch_krea2_allowlist(gguf_dir: Path, spec: dict, runner=None) -> bool:
     user modification and is rejected untouched.
     """
     marker = _marker(gguf_dir)
+    loader = gguf_dir / "loader.py"
+    if gguf_dir.is_symlink() or marker.is_symlink() or loader.is_symlink():
+        raise RuntimeError(
+            f"Refusing to patch symlinked GGUF checkout/loader {loader}; "
+            "nothing was touched.")
     if not marker.is_file():
         raise RuntimeError(f"Refusing to patch unmanaged GGUF checkout {gguf_dir}")
     m = json.loads(marker.read_text(encoding="utf-8"))
     if m.get("commit") != spec["commit"]:
         raise RuntimeError("Refusing to patch GGUF checkout at unexpected commit")
-    loader = gguf_dir / "loader.py"
     current = loader.read_bytes()
     r = _git(gguf_dir, "show", "HEAD:loader.py", runner=runner, check=False)
     if r.returncode != 0:
@@ -200,7 +212,7 @@ def pip_check(runner=None) -> set:
     return {l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip() and "No broken" not in l}
 
 def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
-                        work_dir: Path, runner=None, optional=()) -> dict:
+                        work_dir: Path, runner=None, optional=(), mandatory=()) -> dict:
     """Guarded install with identical constraints on every path.
 
     The whole mandatory set is dry-run validated (report audited) before
@@ -211,7 +223,10 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
     install/reinstall in a plan aborts before installation.
     """
     reqs = list(requirements)
-    optional_names = {_norm(o) for o in optional}
+    # Mandatory wins: a Studio direct dependency that also appears in an
+    # upstream "non essential" section (kornia, spandrel) is never
+    # downgraded to optional/skippable by name matching.
+    optional_names = {_norm(o) for o in optional} - {_norm(m) for m in mandatory}
     def req_name(r): return _norm(re.split(r"[<>=!~ \[]", r)[0])
     mandatory = [r for r in reqs if req_name(r) not in optional_names]
     optional_reqs = [r for r in reqs if req_name(r) in optional_names]

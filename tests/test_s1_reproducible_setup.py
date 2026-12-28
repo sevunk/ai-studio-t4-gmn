@@ -128,6 +128,28 @@ class PipTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 rs.guarded_pip_install(["gradio==6.34.0"], constraints=[], work_dir=self.root, runner=run)
         self.assertEqual([c for c in calls if "install" in c and "--dry-run" not in c], [])
+    def test_mandatory_studio_dep_wins_over_upstream_optional(self):
+        # kornia/spandrel are Studio direct deps also listed optional by
+        # ComfyUI: failure must abort as mandatory, never skip as optional.
+        run, calls = self.runner_factory([])
+        orig = run
+        def failing(cmd, check=True):
+            if "install" in cmd and "--dry-run" not in cmd and any("kornia" in c for c in cmd):
+                calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 1, "", "boom")
+            return orig(cmd, check)
+        with patch.object(rs, "protected_snapshot", return_value={}):
+            with self.assertRaises(RuntimeError):
+                rs.guarded_pip_install(
+                    ["kornia==0.9.2", "spandrel==0.4.2", "hf-xet==1.8.2"],
+                    constraints=[], work_dir=self.root, runner=failing,
+                    optional=("kornia", "spandrel", "hf-xet"),
+                    mandatory=("kornia", "spandrel"))
+        installs = [c for c in calls if "install" in c and "--dry-run" not in c]
+        # Installed once as the mandatory whole set, not per-package optional.
+        self.assertEqual(len(installs), 1)
+        self.assertTrue(any("kornia==0.9.2" in c and "spandrel==0.4.2" in c
+                            and "hf-xet==1.8.2" not in c for c in installs))
     def test_manifest_pins(self):
         root = Path(__file__).resolve().parents[1]
         m = rs.load_manifest(root)
@@ -167,6 +189,29 @@ class RealGitAndLegacyTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             rs.patch_krea2_allowlist(self.gguf, self.spec)
         self.assertEqual((self.gguf / "loader.py").read_text(), tampered)
+    def test_symlinked_loader_and_checkout_rejected_sentinel_safe(self):
+        rs.ensure_managed_checkout(self.gguf, self.spec, required_file="__init__.py",
+                                   allowed_dirty=("loader.py",))
+        # Loader replaced by symlink to an outside file holding exact
+        # upstream bytes: must be rejected, outside sentinel untouched.
+        outside = self.root / "outside-loader.py"
+        outside.write_text('IMG_ARCH_LIST = {"wan"}\n')
+        (self.gguf / "loader.py").unlink()
+        (self.gguf / "loader.py").symlink_to(outside)
+        with self.assertRaises(RuntimeError):
+            rs.patch_krea2_allowlist(self.gguf, self.spec)
+        with self.assertRaises(RuntimeError):
+            rs.ensure_managed_checkout(self.gguf, self.spec, required_file="__init__.py",
+                                       allowed_dirty=("loader.py",))
+        self.assertEqual(outside.read_text(), 'IMG_ARCH_LIST = {"wan"}\n')
+        self.assertTrue((self.gguf / "loader.py").is_symlink())
+        # Symlinked checkout directory itself is rejected outright.
+        link = self.root / "linked-checkout"
+        link.symlink_to(self.gguf, target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            rs.ensure_managed_checkout(link, self.spec, required_file="__init__.py",
+                                       allowed_dirty=("loader.py",))
+        self.assertEqual(outside.read_text(), 'IMG_ARCH_LIST = {"wan"}\n')
     def test_legacy_conflicts_and_moss_sentinel_untouched(self):
         cn = self.gguf.parent
         legacy_dir = cn / "ComfyUI-GGUF"; legacy_dir.mkdir()

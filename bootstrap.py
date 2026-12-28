@@ -200,10 +200,12 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
         if optional_section:
             optional.append(pkg)
     studio_req = REPO_ROOT / "requirements.txt"
+    studio_names = set()
     for raw in studio_req.read_text(encoding="utf-8").splitlines():
         s = raw.strip()
         if s and not s.startswith("#"):
             reqs.append(s)
+            studio_names.add(re.split(r"[<>=!~ \[]", s)[0].lower().replace("_", "-"))
     # De-duplicate by package name, studio exact pins win.
     by_name = {}
     for r in reqs:
@@ -212,6 +214,9 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
         list(by_name.values()),
         constraints=[REPO_ROOT / "constraints-colab.txt"],
         work_dir=BASE_DIR, optional=tuple(optional) + ("hf-xet",),
+        # Studio direct deps are mandatory even when ComfyUI lists them
+        # under "non essential" (kornia, spandrel); hf-xet stays optional.
+        mandatory=tuple(studio_names - {"hf-xet"}),
     )
     if result["skipped_optional"]:
         print(f"[WARN] Optional packages recorded unavailable: {result['skipped_optional']}", flush=True)
