@@ -289,6 +289,23 @@ class ProjectedGateTests(unittest.TestCase):
             report.write_text(json.dumps({"install": plan}))
             with self.assertRaises(RuntimeError, msg=repr(plan)):
                 rs.projected_new_conflicts(report, [], installed={})
+    def test_shadowed_duplicate_first_wins(self):
+        class Dist:
+            def __init__(self, version):
+                self.version = version; self.requires = []
+                self.metadata = {"Name": "pyparsing"}
+            def get_all(self, key): return []
+        # metadata.get_all is used via dist.metadata.get_all
+        dists = []
+        for v in ("3.3.4", "3.1.1"):
+            d = Dist(v)
+            class Meta(dict):
+                def get_all(self, key): return []
+            d.metadata = Meta(Name="pyparsing")
+            dists.append(d)
+        with patch.object(rs.md, "distributions", return_value=dists):
+            state = rs.installed_metadata()
+        self.assertEqual(state["pyparsing"]["version"], "3.3.4")
     def test_colab_compatible_pins(self):
         root = Path(__file__).resolve().parents[1]
         colab = (root / "constraints-colab.txt").read_text()

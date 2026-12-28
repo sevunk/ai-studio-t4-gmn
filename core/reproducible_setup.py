@@ -452,16 +452,12 @@ def installed_metadata() -> dict:
                                "refusing to guess its identity")
         entry = _meta_entry(name, dist.version, dist.requires,
                             dist.metadata.get_all("Provides-Extra") or [])
-        prev = state.get(entry["name"])
-        if prev and prev["version"] != entry["version"]:
-            raise RuntimeError(
-                f"Duplicate installed distributions for {entry['name']} "
-                f"({prev['version']} and {entry['version']}); refusing to guess")
-        if prev:
-            prev["requires"] = sorted(set(prev["requires"]) | set(entry["requires"]))
-            prev["extras"] |= entry["extras"]
-        else:
-            state[entry["name"]] = entry
+        # Shadowed duplicates exist on Colab (pyparsing 3.3.4 in
+        # dist-packages, 3.1.1 in the system path): the first
+        # distribution in sys.path order is the effective one, exactly
+        # as pip/importlib.metadata.version resolve it. Later shadowed
+        # copies are ignored, never merged.
+        state.setdefault(entry["name"], entry)
     return state
 
 def _conflicts(state, top_requirements=()):
