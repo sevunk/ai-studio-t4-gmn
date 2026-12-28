@@ -1,0 +1,30 @@
+# Reproducible setup (S1)
+
+Source of truth: `config/upstream_manifest.json`.
+
+| Component | Pin | Evidence |
+| :--- | :--- | :--- |
+| ComfyUI | 0.50.0 @ `3640a9fa3db75e9cfc47a5f6f80e20f0ed6008ed` | Proven in the 2026-12-27 T4 P1/P2/P3 benchmarks. This is post-tag master (v0.50.0 tag is `908b255d`); `__version__` is still 0.50.0. |
+| ComfyUI-GGUF | `6ea2651e7df66d7585f6ffee804b20e92fb38b8a` | No GGUF SHA was recorded in benchmark evidence. Candidate audited statically (Wan upstream; Krea2 via the local allowlist patch). **GPU-untested** — S2 T4 smoke required before calling it compatible. |
+| comfy-kitchen | 0.2.45 | T4-proven; no unbounded upgrade. |
+
+Fresh installs fetch the exact SHA, verify HEAD, and record a Studio-managed
+marker next to the checkout. Existing checkouts that are foreign, dirty, at a
+different SHA, or incomplete fail closed with recovery instructions; setup
+never hard-resets, deletes, or overwrites them, and never falls back to
+latest. The Krea2 allowlist patch is idempotent and managed-checkout only.
+
+Dependencies: `requirements.txt` holds exact candidate direct pins,
+`constraints-colab.txt` the Colab Python 3.13 candidate set (including
+ComfyUI's pinned requirements), and `constraints-ci.txt` the CPU Python 3.12
+CI subset. Before installing, bootstrap snapshots the installed
+torch/torchvision/torchaudio/triton/xformers and NVIDIA CUDA packages into a
+runtime constraints file, runs `pip install --dry-run --report`, and aborts
+if the plan would install or change any protected package. Batch and
+per-package retries use identical constraints. `pip check` conflicts are
+compared before/after so pre-existing conflicts are distinguished from new
+ones; unavailable optional packages are recorded, never silently substituted.
+
+Upgrade: change the manifest/constraints in a PR, run CI, then S2 GPU smoke.
+Rollback: revert that PR and move the managed checkout aside yourself; setup
+will not downgrade an existing checkout silently.

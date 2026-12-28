@@ -4,7 +4,7 @@
 Bootstrap Script — Unified Multi-Engine AI Studio (T4 Edition)
 Menginstal paket sistem (aria2c, ffmpeg, git-lfs), meng-clone ComfyUI,
 memasang extra_model_paths.yaml, menginstal ComfyUI_GGUF (beserta patch 'krea2'),
-menggunakan dukungan native ComfyUI v0.42+ untuk MOSS-Image, dan memasang dependensi Python
+menggunakan dukungan native ComfyUI untuk MOSS-Image, dan memasang dependensi Python
 tanpa menimpa PyTorch/CUDA bawaan Google Colab T4.
 """
 
@@ -105,17 +105,10 @@ def install_system_packages() -> None:
 
 
 def setup_comfyui_core(comfy_dir: Path = COMFY_DIR) -> None:
-    """Meng-clone ComfyUI dan menyalin extra_model_paths.yaml."""
-    if not (comfy_dir / "main.py").is_file():
-        if comfy_dir.exists() and (not comfy_dir.is_dir() or any(comfy_dir.iterdir())):
-            raise RuntimeError(
-                f"Instalasi ComfyUI tidak lengkap di {comfy_dir}. "
-                "Pulihkan main.py atau pilih folder kosong dengan STUDIO_COMFY_DIR."
-            )
-        print(f"[SETUP] Meng-clone ComfyUI ke {comfy_dir}...", flush=True)
-        run_cmd(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(comfy_dir)])
-    else:
-        print(f"[OK] ComfyUI sudah tersedia di {comfy_dir}.", flush=True)
+    """Install/verify pinned ComfyUI (S1 manifest) + extra_model_paths.yaml."""
+    from core.reproducible_setup import ensure_managed_checkout, load_manifest
+    manifest = load_manifest(REPO_ROOT)
+    ensure_managed_checkout(comfy_dir, manifest["comfyui"], required_file="main.py")
 
     ensure_model_directories(comfy_dir / "models")
     (comfy_dir / "input").mkdir(parents=True, exist_ok=True)
@@ -133,40 +126,24 @@ def setup_comfyui_core(comfy_dir: Path = COMFY_DIR) -> None:
 
 
 def patch_gguf_krea2_allowlist(gguf_node_dir: Path) -> None:
-    """
-    Memastikan ComfyUI_GGUF/loader.py menyertakan 'krea2' di dalam IMG_ARCH_LIST
-    agar model Krea 2 Turbo 12B GGUF dapat dimuat tanpa error arsitektur.
-    """
-    loader_py = gguf_node_dir / "loader.py"
-    if not loader_py.exists():
-        return
-    txt = loader_py.read_text(encoding="utf-8", errors="ignore")
-    if '"krea2"' not in txt and "'krea2'" not in txt:
-        patched = txt.replace("IMG_ARCH_LIST = {", 'IMG_ARCH_LIST = {"krea2", ')
-        if patched != txt:
-            loader_py.write_text(patched, encoding="utf-8")
-            print("[OK] Berhasil mem-patch ComfyUI_GGUF/loader.py dengan arsitektur 'krea2'.", flush=True)
+    """Idempotent Krea2 allowlist patch, managed checkout only (S1)."""
+    from core.reproducible_setup import load_manifest, patch_krea2_allowlist
+    patch_krea2_allowlist(gguf_node_dir, load_manifest(REPO_ROOT)["comfyui_gguf"])
 
 
 def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
-    """Memasang ComfyUI_GGUF (dengan patch krea2) dan node resmi OpenMOSS MOSS-Image."""
+    """Install pinned ComfyUI-GGUF candidate; MOSS is native in ComfyUI."""
+    from core.reproducible_setup import ensure_managed_checkout, load_manifest
     custom_nodes_dir = comfy_dir / "custom_nodes"
     custom_nodes_dir.mkdir(parents=True, exist_ok=True)
-
-    # 1. ComfyUI_GGUF (gunakan underscore agar dapat diimpor sebagai modul Python jika diperlukan)
     gguf_dir = custom_nodes_dir / "ComfyUI_GGUF"
     legacy_gguf_dir = custom_nodes_dir / "ComfyUI-GGUF"
-    if legacy_gguf_dir.exists() and not gguf_dir.exists():
-        shutil.move(str(legacy_gguf_dir), str(gguf_dir))
-
-    if not (gguf_dir / "__init__.py").exists():
-        if gguf_dir.exists():
-            shutil.rmtree(gguf_dir, ignore_errors=True)
-        print("[SETUP] Meng-clone custom node city96/ComfyUI-GGUF...", flush=True)
-        run_cmd(["git", "clone", "--depth", "1", "https://github.com/city96/ComfyUI-GGUF.git", str(gguf_dir)])
+    if legacy_gguf_dir.is_symlink() and not gguf_dir.exists():
+        raise RuntimeError(f"Legacy GGUF symlink {legacy_gguf_dir} points elsewhere; move it aside and re-run.")
+    manifest = load_manifest(REPO_ROOT)
+    ensure_managed_checkout(gguf_dir, manifest["comfyui_gguf"], required_file="__init__.py",
+                            allowed_dirty=("loader.py",))
     patch_gguf_krea2_allowlist(gguf_dir)
-
-    # Buat symlink ComfyUI-GGUF -> ComfyUI_GGUF jika belum ada untuk kompatibilitas penuh
     if not legacy_gguf_dir.exists():
         try:
             legacy_gguf_dir.symlink_to(gguf_dir, target_is_directory=True)
@@ -194,117 +171,54 @@ def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
 
 
 def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
+    """Guarded install: exact candidate pins + runtime CUDA constraints.
+
+    ComfyUI requirements come from the pinned checkout; protected
+    torch/CUDA packages are filtered and constrained to installed versions.
+    A pip dry-run report is audited before anything is installed (S1).
     """
-    Menginstal requirements ComfyUI dan requirements Studio TANPA menimpa
-    paket PyTorch/CUDA/Triton/xFormers bawaan Google Colab.
-    """
+    from core.reproducible_setup import guarded_pip_install
     excluded = {"torch", "torchvision", "torchaudio", "triton", "xformers"}
-    failed: List[str] = []
-
-    def retry_package(requirement: str, optional: bool = False) -> None:
-        result = run_cmd(
-            [sys.executable, "-m", "pip", "install", "-q", "--upgrade-strategy", "only-if-needed", requirement],
-            check=False,
-        )
-        if result.returncode != 0:
-            if optional:
-                print(f"[WARN] Paket opsional gagal diinstal: {requirement}", flush=True)
-            else:
-                failed.append(requirement)
-
+    reqs, optional = [], []
     comfy_req = comfy_dir / "requirements.txt"
-    if comfy_req.exists():
-        filtered_lines: List[str] = []
-        optional_lines = set()
-        optional_section = False
-        for raw in comfy_req.read_text(encoding="utf-8", errors="ignore").splitlines():
-            s = raw.strip()
-            if s.lstrip("# ").lower().startswith("non essential dependencies"):
-                optional_section = True
-            if not s or s.startswith("#") or s.startswith("-"):
-                continue
-            m = re.match(r"^([A-Za-z0-9_.-]+)", s)
-            pkg = m.group(1).lower().replace("_", "-") if m else ""
-            if pkg in excluded:
-                continue
-            filtered_lines.append(s)
-            if optional_section:
-                optional_lines.add(s)
-
-        filtered_req_path = BASE_DIR / "comfy_requirements_no_torch.txt"
-        filtered_req_path.write_text("\n".join(filtered_lines) + "\n", encoding="utf-8")
-        print("[SETUP] Menginstal dependensi ComfyUI (mempertahankan PyTorch Colab)...", flush=True)
-        res = run_cmd(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "--upgrade-strategy",
-                "only-if-needed",
-                "-r",
-                str(filtered_req_path),
-            ],
-            check=False,
-        )
-        if res.returncode != 0:
-            print("[WARN] Instalasi ComfyUI gagal, mencoba setiap paket...", flush=True)
-            for line in filtered_lines:
-                retry_package(line, optional=line in optional_lines)
-
-    # Instal paket inti Studio & akselerator (tanpa gagal jika salah satu wheel opsional belum rilis di Python 3.13)
-    core_studio_pkgs = [
-        "gradio>=4.44.0",
-        "websocket-client>=1.6.0",
-        "requests>=2.31.0",
-        "huggingface_hub>=0.24.0",
-        "hf_xet>=1.2.0",
-        "gguf>=0.13.0",
-        "imageio>=2.34.0",
-        "imageio-ffmpeg>=0.4.9",
-        "einops>=0.7.0",
-        "torchsde",
-        "kornia",
-        "spandrel",
-        "safetensors>=0.4.2",
-        "sentencepiece",
-        "protobuf>=4.25.0",
-        "accelerate",
-        "pyyaml>=6.0.0",
-        "psutil>=5.9.0",
-    ]
-    print("[SETUP] Menginstal dependensi AI Studio...", flush=True)
-    res_studio = run_cmd(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "-q",
-            "--upgrade-strategy",
-            "only-if-needed",
-            *core_studio_pkgs,
-        ],
-        check=False,
+    if not comfy_req.exists():
+        raise RuntimeError(f"Pinned ComfyUI requirements missing: {comfy_req}")
+    optional_section = False
+    for raw in comfy_req.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = raw.strip()
+        if s.lstrip("# ").lower().startswith("non essential dependencies"):
+            optional_section = True
+        if not s or s.startswith("#") or s.startswith("-"):
+            continue
+        m = re.match(r"^([A-Za-z0-9_.-]+)", s)
+        pkg = m.group(1).lower().replace("_", "-") if m else ""
+        if pkg in excluded:
+            continue
+        reqs.append(s)
+        if optional_section:
+            optional.append(pkg)
+    studio_req = REPO_ROOT / "requirements.txt"
+    for raw in studio_req.read_text(encoding="utf-8").splitlines():
+        s = raw.strip()
+        if s and not s.startswith("#"):
+            reqs.append(s)
+    # De-duplicate by package name, studio exact pins win.
+    by_name = {}
+    for r in reqs:
+        by_name[re.split(r"[<>=!~ \[]", r)[0].lower().replace("_", "-")] = r
+    result = guarded_pip_install(
+        list(by_name.values()),
+        constraints=[REPO_ROOT / "constraints-colab.txt"],
+        work_dir=BASE_DIR, optional=tuple(optional) + ("hf-xet",),
     )
-    if res_studio.returncode != 0:
-        for pkg in core_studio_pkgs:
-            retry_package(pkg, optional=pkg.startswith("hf_xet"))
-
-    if failed:
-        raise RuntimeError("Instalasi dependensi wajib gagal: " + ", ".join(failed))
-
-    print("[SETUP] Memasang comfy-kitchen (Fused INT8/SiLU kernel speedup)...", flush=True)
-    upgrade = run_cmd([sys.executable, "-m", "pip", "install", "-q", "-U", "comfy-kitchen"], check=False)
-    if upgrade.returncode != 0:
-        print("[WARN] Pembaruan opsional comfy-kitchen gagal.", flush=True)
-
-    # Uji di interpreter baru agar modul yang sudah dimuat tidak menutupi kegagalan instalasi.
-    run_cmd([
-        sys.executable, "-c",
-        "import gradio, websocket, requests, huggingface_hub, gguf, imageio, imageio_ffmpeg, PIL, numpy",
-    ])
+    if result["skipped_optional"]:
+        print(f"[WARN] Optional packages recorded unavailable: {result['skipped_optional']}", flush=True)
+    if result["preexisting_conflicts"]:
+        print(f"[WARN] Pre-existing pip conflicts (not introduced by setup): {result['preexisting_conflicts']}", flush=True)
+    run_cmd([sys.executable, "-c",
+             "import gradio, websocket, requests, huggingface_hub, gguf, imageio, imageio_ffmpeg, PIL, numpy; "
+             "import importlib.metadata as m; print('gradio', m.version('gradio')); "
+             "print('comfy-kitchen', m.version('comfy-kitchen'))"])
 
 
 def download_selected_bundles(
