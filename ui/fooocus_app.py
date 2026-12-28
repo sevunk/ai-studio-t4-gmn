@@ -1,4 +1,4 @@
-"""AI Studio T4 — Gradio workspace facade and declarative event wiring."""
+"""Colab T4 Diffusion — Gradio workspace facade and declarative event wiring."""
 import inspect
 import os
 import random
@@ -118,7 +118,7 @@ def build_fooocus_studio_app(
     )
 
     blocks_kwargs: Dict[str, Any] = {
-        "title": "AI Studio T4",
+        "title": "Colab T4 Diffusion",
         "analytics_enabled": False,
     }
     try:

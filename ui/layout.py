@@ -1,4 +1,4 @@
-"""Modular Gradio layout builders for AI Studio T4."""
+"""Modular Gradio layout builders for Colab T4 Diffusion."""
 from typing import Dict, List, Tuple
 
 import gradio as gr

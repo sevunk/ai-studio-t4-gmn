@@ -87,6 +87,25 @@ The downloader uses `aria2c` with up to 16 connections, followed by a Hugging Fa
 - If Hugging Face downloads stall, try setting `HF_HUB_DISABLE_XET=1`.
 - Download only the engines you need. Model downloads, generated outputs and temporary files all use runtime disk space.
 
+## Opt-in experiments (P2/P3)
+
+Production defaults stay on the legacy paths. The experiments below are
+opt-in only, via environment variables (the `AI_STUDIO_` prefix is kept for
+compatibility), and rollback is simply unsetting the variable before
+launch. None of them is required for normal use.
+
+| Experiment | Opt in | Default / rollback | Notes |
+| :--- | :--- | :--- | :--- |
+| P2A — Qwen reference stable staging | `AI_STUDIO_QWEN_REF_STAGING=stable` | Legacy staging | Content-addressed (SHA-256) reference staging so identical Qwen references can hit ComfyUI's native execution cache. See [docs/T4_PERFORMANCE_LAB.md](docs/T4_PERFORMANCE_LAB.md). |
+| P2B — Qwen KV-cache config experiment | `AI_STUDIO_QWEN_CACHE_EXPERIMENT=cpu_int8` or `auto_default` | Production `cpu`+`int8` with references, `auto`+`default` for text-to-image | Benchmarking only; never changes staging. See [docs/T4_PERFORMANCE_LAB.md](docs/T4_PERFORMANCE_LAB.md). |
+| P3B — MOSS explicit FP32 VAE loader | `AI_STUDIO_MOSS_VAE_LOADER=explicit_fp32` | Legacy `--fp32-vae` daemon flag | Avoids the Anima ↔ MOSS daemon restart for the VAE flag alone; falls back to legacy before submit if unsupported. See [docs/P3B_MOSS_FP32_VAE.md](docs/P3B_MOSS_FP32_VAE.md). |
+
+Related opt-in: per-engine INT8 attention via
+`AI_STUDIO_ATTENTION_MOSS` / `AI_STUDIO_ATTENTION_QWEN21` /
+`AI_STUDIO_ATTENTION_Z_IMAGE` set to `comfy-kitchen` (stock PyTorch
+attention remains the default), documented in
+[docs/T4_PERFORMANCE_LAB.md](docs/T4_PERFORMANCE_LAB.md).
+
 ## Validation
 
 The following results were reported for the workspace redesign at commit [`0a3e7ac`](https://github.com/sevunk/colab-t4-diffusion/commit/0a3e7ac9661d5862c051cc380f21d1b1acc4ae6d), integrated in [PR #7](https://github.com/sevunk/colab-t4-diffusion/pull/7).
@@ -111,7 +130,7 @@ This studio is a workspace and launcher built around models and software created
 | Krea 2 Turbo | Krea AI | [github.com/krea-ai/krea-2](https://github.com/krea-ai/krea-2) | Krea 2 Community License — free commercial use only below US$1M annual revenue; above that an enterprise license is required |
 | MOSS-Image-SFT | OpenMOSS Team | [huggingface.co/OpenMOSS-Team/MOSS-Image-SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | Apache-2.0 (its FLUX.2 VAE is by Black Forest Labs; text encoder by Qwen) |
 | Anima | CircleStone Labs with Comfy Org | [huggingface.co/circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) | CircleStone Non-Commercial License plus NVIDIA Open Model License — weights non-commercial; paid hosting needs a separate license |
-| Qwen-Image 2.1 Turbo | Alibaba Qwen | [huggingface.co/Qwen](https://huggingface.co/Qwen) | Qwen Research License — non-commercial (unlike the older Apache-2.0 Qwen-Image) |
+| Qwen-Image 2.1 Turbo | Alibaba Qwen | [huggingface.co/Qwen](https://huggingface.co/Qwen) | Qwen Research License — research and evaluation use only, not merely "non-commercial" (unlike the older Apache-2.0 Qwen-Image) |
 | Z-Image-Turbo | Tongyi-MAI, Alibaba | [huggingface.co/Tongyi-MAI/Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | Apache-2.0 |
 | Wan 2.1 I2V | Wan-AI, Alibaba | [github.com/Wan-Video/Wan2.1](https://github.com/Wan-Video/Wan2.1) | Apache-2.0 (LightX2V step-distill LoRA also Apache-2.0) |
 
@@ -125,5 +144,32 @@ This studio is a workspace and launcher built around models and software created
 ### Software
 
 - [ComfyUI](https://github.com/Comfy-Org/ComfyUI) by Comfy Org (GPL-3.0) — the headless inference backend this studio drives; it is not part of this project's code.
+- [ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF) by city96 (Apache-2.0) — GGUF loader custom node cloned at setup time.
+- [comfy-kitchen](https://github.com/Comfy-Org/comfy-kitchen) by Comfy Org (Apache-2.0) — optional fused INT8 kernels, used only with the INT8 attention opt-in.
+- [tela](https://github.com/sfumato-ai/tela) by ScrapeGraphAI Inc. (d/b/a Sfumato AI) — Business Source License 1.1 (BSL 1.1), not open source; production use only under its Additional Use Grant conditions. This repo only builds `tela-cli` for Tesla T4 (`sm_75`) and ships the upstream `LICENSE` in that artifact.
 - [Gradio](https://github.com/gradio-app/gradio) (Apache-2.0) — the workspace UI framework.
 - [Spandrel](https://github.com/chaiNNer-org/spandrel) (MIT) — tiled upscaler model loading.
+
+### Quantized and LoRA sources
+
+Specific files downloaded by [config/catalog.py](config/catalog.py), as
+community conversions/repacks under the model licenses above:
+[byteshape/Krea-2-Turbo-GGUF](https://huggingface.co/byteshape/Krea-2-Turbo-GGUF),
+[Comfy-Org/Krea-2](https://huggingface.co/Comfy-Org/Krea-2),
+[Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image),
+[nif0/MOSS-Image-SFT-ComfyUI](https://huggingface.co/nif0/MOSS-Image-SFT-ComfyUI),
+[lodestones MOSS 8-step DMD LoRA](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd),
+[Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1),
+[Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo),
+[city96 Wan 2.1 GGUF](https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf),
+[city96 UMT5-XXL GGUF](https://huggingface.co/city96/umt5-xxl-encoder-gguf),
+[Comfy-Org/Wan_2.1_ComfyUI_repackaged](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged), and the
+[LightX2V Wan 2.1 step-distill LoRA](https://huggingface.co/lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill-Lightx2v) (Apache-2.0).
+
+## License
+
+This project's own original code and documentation are MIT-licensed; see
+[LICENSE](LICENSE). That license does not cover third-party software, model
+weights, LoRAs, or quantized/repackaged files — see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their creators, sources,
+and licenses.
