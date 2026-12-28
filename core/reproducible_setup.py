@@ -1,6 +1,6 @@
 """S1 reproducible setup: pinned upstream checkouts + guarded pip installs.
 
-Pure stdlib. Never deletes, hard-resets, or overwrites a foreign/dirty
+Never deletes, hard-resets, or overwrites a foreign/dirty
 checkout; existing installs that are not Studio-managed fail closed.
 """
 from __future__ import annotations
@@ -9,6 +9,29 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 PROTECTED = ("torch", "torchvision", "torchaudio", "triton", "xformers")
+
+# The projected dependency gate uses the official packaging library
+# (PEP 440/508) instead of a homemade parser, so its semantics match
+# pip check. It is verified before the gate runs and never installed
+# silently: if it is unavailable the gate fails closed.
+try:
+    from packaging.markers import Marker as _Marker
+    from packaging.requirements import Requirement as _Requirement
+    from packaging.specifiers import SpecifierSet as _SpecifierSet
+    from packaging.utils import canonicalize_name as _canonicalize_name
+    from packaging.version import Version as _Version
+    _PACKAGING_ERROR = None
+except Exception as _exc:  # pragma: no cover - exercised via patching
+    _Marker = _Requirement = _SpecifierSet = _canonicalize_name = _Version = None
+    _PACKAGING_ERROR = _exc
+
+def _require_packaging():
+    if _PACKAGING_ERROR is not None:
+        raise RuntimeError(
+            "The 'packaging' library is required for the projected "
+            f"dependency gate but is not available ({_PACKAGING_ERROR}); "
+            "refusing to install and not installing it silently. "
+            "Install packaging in this runtime yourself and re-run setup.")
 Runner = Callable[..., subprocess.CompletedProcess]
 
 def _run(cmd, runner=None, check=True, binary=False):
@@ -179,7 +202,10 @@ def legacy_moss_notice(custom_nodes_dir: Path):
                 "it conflicts.")
     return None
 
-def _norm(name): return re.sub(r"[-_.]+", "-", name).lower()
+def _norm(name):
+    if _canonicalize_name is not None:
+        return _canonicalize_name(name)
+    return re.sub(r"[-_.]+", "-", name).lower()  # pre-gate fallback only
 
 def protected_snapshot() -> dict:
     snap = {}
@@ -228,6 +254,194 @@ def pip_check(runner=None) -> set:
     r = _run([sys.executable, "-m", "pip", "check"], runner=runner, check=False)
     return {l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip() and "No broken" not in l}
 
+# --- S1.2 projected dependency gate -------------------------------------
+# Overlay installed metadata with the pip dry-run report and evaluate every
+# active requirement (marker-aware) BEFORE installing, so a pin that breaks
+# a preinstalled package (datasets/numba/ydf in S2) aborts pre-install
+# instead of failing the final pip check after the fact.
+
+def _parse_requirement(text):
+    """packaging Requirement; malformed raises ValueError (fail closed)."""
+    _require_packaging()
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError(f"malformed requirement {text!r}")
+    try:
+        return _Requirement(text.strip())
+    except Exception as exc:
+        raise ValueError(f"malformed requirement {text!r}: {exc}") from exc
+
+def _marker_active(marker, extra=""):
+    """Marker evaluation with pip-check semantics (default environment,
+    extra context only for explicitly demanded extras)."""
+    if marker is None:
+        return True
+    try:
+        return marker.evaluate({"extra": extra})
+    except Exception as exc:
+        raise ValueError(f"malformed marker {marker}: {exc}") from exc
+
+def _meta_entry(name, version, requires, extras):
+    _require_packaging()
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("metadata entry missing name")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError(f"malformed version {version!r}")
+    try:
+        _Version(version)
+    except Exception as exc:
+        raise ValueError(f"malformed version {version!r}: {exc}") from exc
+    if requires is None:
+        requires = []
+    if not isinstance(requires, (list, tuple)) or \
+            any(not isinstance(r, str) for r in requires):
+        raise ValueError(f"malformed requires_dist for {name}")
+    if extras is None:
+        extras = []
+    if not isinstance(extras, (list, tuple, set)) or \
+            any(not isinstance(e, str) for e in extras):
+        raise ValueError(f"malformed provides_extra for {name}")
+    return {"name": _norm(name), "version": version,
+            "requires": list(requires),
+            "extras": {_norm(e) for e in extras}}
+
+def installed_metadata() -> dict:
+    """Installed dist metadata for the projected gate; malformed raises."""
+    state = {}
+    for dist in md.distributions():
+        name = dist.metadata["Name"]
+        if not name:
+            raise RuntimeError("Installed distribution without a Name; "
+                               "refusing to guess its identity")
+        entry = _meta_entry(name, dist.version, dist.requires,
+                            dist.metadata.get_all("Provides-Extra") or [])
+        # Shadowed duplicates exist on Colab (pyparsing 3.3.4 in
+        # dist-packages, 3.1.1 in the system path): the first
+        # distribution in sys.path order is the effective one, exactly
+        # as pip/importlib.metadata.version resolve it. Later shadowed
+        # copies are ignored, never merged.
+        state.setdefault(entry["name"], entry)
+    return state
+
+def _conflicts(state, top_requirements=()):
+    """Active-requirement conflicts in a (projected) state.
+
+    Returns {identity: (state_signature, message)}. Identity is
+    (requirer, target, specifier, extras, marker, url); the signature
+    captures the target state relevant to the conflict (missing,
+    version for spec conflicts, provided extras for extra conflicts),
+    so a pre-existing conflict is exempt only while its state is
+    unchanged -- the same identity breaking differently (e.g. hub
+    2.8 -> 2.9 against datasets<2.0) is reported as new. Specifier and
+    marker evaluation use packaging, matching pip check (including
+    prereleases=True for installed versions). Requested extras are only
+    those explicitly demanded by the top-level requirements or by
+    active requirements in the graph (fixpoint); installed extras are
+    never invented.
+    """
+    _require_packaging()
+    requested = {}
+    def note(name, extras):
+        cur = requested.setdefault(name, set())
+        new = set(extras) - cur
+        cur |= set(extras)
+        return bool(new)
+    parsed_top = [_parse_requirement(r) for r in top_requirements]
+    # Top extras are noted only inside check(), after the marker
+    # check: pre-noting them here would activate extra-gated
+    # requirements for a top requirement whose marker is false.
+    found = {}
+    def check(requirer, text, extra_ctx):
+        req = _parse_requirement(text)
+        if not _marker_active(req.marker, extra_ctx):
+            return False
+        name = _norm(req.name)
+        extras = tuple(sorted({_norm(e) for e in req.extras}))
+        changed = note(name, extras)
+        target = state.get(name)
+        key = (requirer, name, str(req.specifier), extras,
+               str(req.marker) if req.marker else "", req.url or "")
+        if target is None:
+            found[key] = (("missing",),
+                          f"{requirer} requires {text.strip()} but it is not installed")
+        else:
+            # Direct references (req.url) carry no specifier: presence
+            # is what the plan itself proves, as in pip check. The
+            # signature captures only the state relevant to this
+            # conflict kind, so an identical extra-missing conflict
+            # across a version bump stays pre-existing, while a spec
+            # conflict at a different version counts as changed.
+            if str(req.specifier) and not _SpecifierSet(
+                    str(req.specifier)).contains(
+                        _Version(target["version"]), prereleases=True):
+                found[key] = (("version", target["version"]),
+                              f"{requirer} requires {text.strip()} but "
+                              f"{name}=={target['version']} is projected")
+            elif extras and not set(extras) <= target["extras"]:
+                found[key] = (("extras", tuple(sorted(target["extras"]))),
+                              f"{requirer} requires {text.strip()} but {name} "
+                              f"does not provide extra(s) "
+                              f"{sorted(set(extras) - target['extras'])}")
+        return changed
+    for req in parsed_top:
+        check("<studio>", str(req), "")
+    # Fixpoint: extras demanded by active requirements activate that
+    # package's extra-gated requirements in turn.
+    for _ in range(len(state) + 2):
+        changed = False
+        for entry in state.values():
+            for extra_ctx in [""] + sorted(requested.get(entry["name"], ())):
+                for req_text in entry["requires"]:
+                    if check(entry["name"], req_text, extra_ctx):
+                        changed = True
+        if not changed:
+            break
+    return found
+
+def projected_new_conflicts(report_path: Path, top_requirements=(),
+                            installed=None) -> list:
+    """New conflicts a dry-run plan would introduce, before installing.
+
+    Malformed report/metadata raises (fail closed); a pre-existing
+    conflict is excluded only while its state is unchanged.
+    """
+    _require_packaging()
+    if not report_path.is_file():
+        raise RuntimeError(f"pip dry-run report missing: {report_path}; refusing to install")
+    try:
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"pip dry-run report is malformed JSON: {exc}; refusing to install") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("install"), list):
+        raise RuntimeError("pip dry-run report malformed: expected object with 'install' list; refusing to install")
+    try:
+        base = installed if installed is not None else installed_metadata()
+        # Baseline is the installed graph alone, without top
+        # requirements: a conflict that only appears because the top
+        # set demands an extra is new, not pre-existing.
+        baseline = _conflicts(base)
+        projected = {k: dict(v, requires=list(v["requires"]),
+                             extras=set(v["extras"])) for k, v in base.items()}
+        for item in data["install"]:
+            if not isinstance(item, dict) or not isinstance(item.get("metadata"), dict):
+                raise ValueError("install item without metadata")
+            meta = item["metadata"]
+            entry = _meta_entry(meta.get("name"), meta.get("version"),
+                                meta.get("requires_dist"),
+                                meta.get("provides_extra"))
+            projected[entry["name"]] = entry
+        after = _conflicts(projected, top_requirements)
+    except ValueError as exc:
+        raise RuntimeError(f"Malformed dependency metadata/report: {exc}; "
+                           "refusing to install") from exc
+    # Exempt a pre-existing conflict only if its state signature is
+    # unchanged; same identity in a changed state counts as new.
+    # Top-level (<studio>) requirements are never exempt: mandatory
+    # completeness means a missing/wrong mandatory package aborts even
+    # if it was already broken before the plan.
+    return sorted(msg for k, (sig, msg) in after.items()
+                  if k[0] == "<studio>"
+                  or baseline.get(k, (None,))[0] != sig)
+
 def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
                         work_dir: Path, runner=None, optional=(), mandatory=()) -> dict:
     """Guarded install with identical constraints on every path.
@@ -239,12 +453,17 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
     failures are recorded, never silently substituted. Any protected
     install/reinstall in a plan aborts before installation.
     """
+    _require_packaging()
     reqs = list(requirements)
     # Mandatory wins: a Studio direct dependency that also appears in an
     # upstream "non essential" section (kornia, spandrel) is never
     # downgraded to optional/skippable by name matching.
     optional_names = {_norm(o) for o in optional} - {_norm(m) for m in mandatory}
-    def req_name(r): return _norm(re.split(r"[<>=!~ \[]", r)[0])
+    def req_name(r):
+        try:
+            return _norm(_parse_requirement(r).name)
+        except ValueError as exc:
+            raise RuntimeError(str(exc) + "; refusing to install") from exc
     mandatory = [r for r in reqs if req_name(r) not in optional_names]
     optional_reqs = [r for r in reqs if req_name(r) in optional_names]
     snapshot = protected_snapshot()
@@ -258,35 +477,52 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
         for c in all_c: base += ["-c", c]
         return base
 
-    def validate(items) -> bool:
+    def validate(items, top_requirements):
+        """(ok, reason). Protected/malformed raise; resolution failure and
+        projected new conflicts return a reason (mandatory aborts on it,
+        optional skips with it recorded). Installed metadata is read
+        fresh, so optional validation runs against the actual
+        post-mandatory state."""
         report = work_dir / "pip-dry-run-report.json"
         if report.exists(): report.unlink()
         dry = _run(base_cmd() + ["--dry-run", "--report", str(report), *items], runner=runner, check=False)
         if dry.returncode != 0:
-            return False
+            return False, "dependency resolution failed"
         bad = audit_pip_report(report, snapshot)  # raises on malformed/missing
         if bad:
             raise RuntimeError("pip plan would install/reinstall protected CUDA runtime: "
                                + "; ".join(bad) + ". Aborting; nothing installed.")
-        return True
+        conflicts = projected_new_conflicts(report, top_requirements)
+        if conflicts:
+            return False, "projected new conflicts: " + "; ".join(conflicts)
+        return True, ""
 
     def install(items) -> bool:
         res = _run(base_cmd() + ["-q", *items], runner=runner, check=False)
         return res.returncode == 0
 
     if mandatory:
-        if not validate(mandatory):
+        ok, reason = validate(mandatory, mandatory)
+        if not ok:
             raise RuntimeError(
-                "Mandatory dependency resolution failed; nothing installed and "
-                "no partial retry attempted. Fix the resolution conflict and re-run.")
+                f"Mandatory dependency gate failed ({reason}); nothing "
+                "installed and no partial retry attempted. Fix the "
+                "resolution conflict and re-run.")
         if not install(mandatory):
             raise RuntimeError("Mandatory dependency install failed after validated plan: "
                                + ", ".join(mandatory))
+    skip_reasons = {}
     for req in optional_reqs:
-        if validate([req]) and install([req]):
+        # Re-dry-run vs post-mandatory state, and mandatory
+        # requirements must stay fulfilled after the optional plan.
+        ok, reason = validate([req], mandatory + [req])
+        if ok and install([req]):
             continue
+        if ok:
+            reason = "install failed after validated plan"
         skipped_optional.append(req)
-        print(f"[WARN] Optional package unavailable, recorded: {req}", flush=True)
+        skip_reasons[req] = reason
+        print(f"[WARN] Optional package skipped, recorded: {req} ({reason})", flush=True)
     after_snapshot = protected_snapshot()
     changed = [f"{n} {snapshot.get(n)} -> {after_snapshot.get(n)}" for n in set(snapshot) | set(after_snapshot)
                if snapshot.get(n) != after_snapshot.get(n)]
@@ -296,4 +532,5 @@ def guarded_pip_install(requirements: Iterable[str], *, constraints: list,
     if new_conflicts:
         raise RuntimeError("New pip conflicts introduced: " + "; ".join(sorted(new_conflicts)))
     return {"protected": snapshot, "skipped_optional": skipped_optional,
+            "optional_skip_reasons": skip_reasons,
             "preexisting_conflicts": sorted(before_conflicts)}

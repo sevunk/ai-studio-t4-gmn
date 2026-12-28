@@ -39,3 +39,23 @@ result; other changes are rejected untouched. Legacy `moss-image` and
 legacy `ComfyUI-GGUF` directories/symlinks are never auto-deleted or
 modified; conflicts fail closed for manual recovery. CI installs its CPU
 subset with `-c constraints-ci.txt` and prints the installed versions.
+
+S1.2 Colab-compatible pins + projected gate: `huggingface-hub==1.33.0`,
+`transformers==5.24.1`, `numpy==2.4.6`, and `protobuf==6.33.6` match the
+preinstalled Colab runtime (the earlier hub 2.8.0 / numpy 2.5.5 /
+protobuf 7.37.0 pins broke preinstalled datasets/numba/ydf, found by the
+S2 setup gate). Before installing, the dry-run report is overlaid on the
+installed metadata and every active (marker-aware) requirement is
+evaluated; a mandatory plan that would introduce a new conflict aborts
+before anything installs, an optional package that would conflict is
+skipped with the reason recorded after a fresh dry-run against the
+post-mandatory state (with mandatory requirements re-validated, so an
+optional plan cannot break them), and malformed metadata/reports fail
+closed. Requirement, version, specifier, and marker evaluation use the
+official `packaging` library (PEP 440/508), matching `pip check`
+semantics; `packaging` is verified before the gate runs and is never
+installed silently -- if it is unavailable the gate fails closed with a
+clear message. Pre-existing conflicts (e.g. ipython -> jedi on Colab)
+are reported separately and never attributed to the plan, but only
+while their state is unchanged: the same conflict breaking differently
+after the plan counts as new.
