@@ -179,7 +179,8 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
     torch/CUDA packages are filtered and constrained to installed versions.
     A pip dry-run report is audited before anything is installed (S1).
     """
-    from core.reproducible_setup import guarded_pip_install
+    from core.reproducible_setup import (guarded_pip_install,
+                                       sentencepiece_preflight)
     excluded = {"torch", "torchvision", "torchaudio", "triton", "xformers"}
     reqs, optional = [], []
     comfy_req = comfy_dir / "requirements.txt"
@@ -222,6 +223,9 @@ def install_python_requirements(comfy_dir: Path = COMFY_DIR) -> None:
         print(f"[WARN] Optional packages recorded unavailable: {result['skipped_optional']}", flush=True)
     if result["preexisting_conflicts"]:
         print(f"[WARN] Pre-existing pip conflicts (not introduced by setup): {result['preexisting_conflicts']}", flush=True)
+    # S1.3: prove the sentencepiece/protobuf binding loads and encodes
+    # now, not after a 16 GB Wan download (UMT5 GGUF tokenizer).
+    sentencepiece_preflight()
     run_cmd([sys.executable, "-c",
              "import gradio, websocket, requests, huggingface_hub, gguf, imageio, imageio_ffmpeg, PIL, numpy; "
              "import importlib.metadata as m; print('gradio', m.version('gradio')); "

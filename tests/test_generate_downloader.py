@@ -211,8 +211,10 @@ class DownloadTests(unittest.TestCase):
             return {"skipped_optional": [], "preexisting_conflicts": []}
         with patch.object(bootstrap, "BASE_DIR", self.root), \
                 patch("core.reproducible_setup.guarded_pip_install", side_effect=fake), \
+                patch("core.reproducible_setup.sentencepiece_preflight") as preflight, \
                 patch.object(bootstrap, "run_cmd", return_value=subprocess.CompletedProcess([], 0)):
             bootstrap.install_python_requirements(self.root)
+        preflight.assert_called_once_with()
         self.assertNotIn("torch", captured["reqs"])
         self.assertIn("required", captured["reqs"])
         self.assertIn("extra", captured["optional"])
