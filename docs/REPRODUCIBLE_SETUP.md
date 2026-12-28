@@ -28,3 +28,14 @@ ones; unavailable optional packages are recorded, never silently substituted.
 Upgrade: change the manifest/constraints in a PR, run CI, then S2 GPU smoke.
 Rollback: revert that PR and move the managed checkout aside yourself; setup
 will not downgrade an existing checkout silently.
+
+Follow-up hardening: the pip report must exist and be well-formed, and any
+install/reinstall action for a protected package is rejected even at the
+same version. The whole mandatory set is validated before installing; a
+mandatory resolution failure installs nothing and never retries partially.
+Optional packages are attempted separately afterwards. GGUF `loader.py`
+must byte-match the upstream blob or the exact deterministic Krea2 patch
+result; other changes are rejected untouched. Legacy `moss-image` and
+legacy `ComfyUI-GGUF` directories/symlinks are never auto-deleted or
+modified; conflicts fail closed for manual recovery. CI installs its CPU
+subset with `-c constraints-ci.txt` and prints the installed versions.

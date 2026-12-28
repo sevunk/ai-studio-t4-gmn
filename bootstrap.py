@@ -133,13 +133,15 @@ def patch_gguf_krea2_allowlist(gguf_node_dir: Path) -> None:
 
 def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
     """Install pinned ComfyUI-GGUF candidate; MOSS is native in ComfyUI."""
-    from core.reproducible_setup import ensure_managed_checkout, load_manifest
+    from core.reproducible_setup import (check_legacy_gguf_link,
+                                         ensure_managed_checkout,
+                                         legacy_moss_notice, load_manifest)
     custom_nodes_dir = comfy_dir / "custom_nodes"
     custom_nodes_dir.mkdir(parents=True, exist_ok=True)
     gguf_dir = custom_nodes_dir / "ComfyUI_GGUF"
     legacy_gguf_dir = custom_nodes_dir / "ComfyUI-GGUF"
-    if legacy_gguf_dir.is_symlink() and not gguf_dir.exists():
-        raise RuntimeError(f"Legacy GGUF symlink {legacy_gguf_dir} points elsewhere; move it aside and re-run.")
+    # Detect legacy dir/symlink conflicts; never touch user files.
+    check_legacy_gguf_link(legacy_gguf_dir, gguf_dir)
     manifest = load_manifest(REPO_ROOT)
     ensure_managed_checkout(gguf_dir, manifest["comfyui_gguf"], required_file="__init__.py",
                             allowed_dirty=("loader.py",))
@@ -150,12 +152,12 @@ def setup_custom_nodes(comfy_dir: Path = COMFY_DIR) -> None:
         except Exception:
             pass
 
-    # 2. MOSS-Image kini didukung secara native oleh ComfyUI v0.42.0+ (PR #17095).
-    # Hapus plugin legacy `moss-image` jika pernah terpasang agar tidak bentrok dengan loader native.
-    legacy_moss_node = custom_nodes_dir / "moss-image"
-    if legacy_moss_node.exists():
-        print("[CLEANUP] Menghapus plugin legacy moss-image (kini native di ComfyUI v0.42+)...", flush=True)
-        shutil.rmtree(legacy_moss_node, ignore_errors=True)
+    # 2. MOSS-Image kini didukung secara native oleh ComfyUI. Plugin
+    # legacy `moss-image` TIDAK pernah dihapus otomatis; beri peringatan
+    # dan biarkan pengguna memutuskan.
+    notice = legacy_moss_notice(custom_nodes_dir)
+    if notice:
+        print(notice, flush=True)
 
     # 3. Studio-owned MOSS FP32 VAE loader (P3B opt-in). Installed
     # always so capability validation can find it, used only when

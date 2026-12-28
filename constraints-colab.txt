@@ -29,7 +29,7 @@ comfyui-workflow-templates==0.11.145
 comfyui-embedded-docs==0.5.21
 comfy-aimdo==0.6.2
 transformers==5.27.1
-tokenizers==1.0.1
+tokenizers==0.23.3
 aiohttp==3.14.5
 yarl==1.25.1
 scipy==1.18.1
